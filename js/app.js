@@ -315,7 +315,8 @@
           <div class="row space">
             <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} <b>${idx + 1}. ${esc(item.text)}</b></div>
             <div class="row">
-              <label class="btn small green">📸 拍照检查指导<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
+              <label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
+              <label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-school="${item.id}"></label>
               ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
             </div>
           </div>
@@ -334,7 +335,7 @@
             <div>${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
             <div class="row">
               ${item.action && schoolAllDone ? `<button class="btn small orange" data-go-act="${item.action}">⚡ 去练习</button>` : ''}
-              ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
+              ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>

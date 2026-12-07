@@ -133,13 +133,15 @@
           <div class="muted" style="margin-top:10px;line-height:1.7" id="syncInfoBox"></div>
         </div>
 
-        <h2>📸 今日钉钉作业发布（${Store.today()}）</h2>
+        <h2>📸 今日家校作业发布（${Store.today()}）</h2>
         <div class="card" style="border-top:4px solid #0284c7">
-          <div class="muted" style="margin-bottom:10px">上传钉钉老师发的作业截图（或直接按 <b>Ctrl+V</b> 粘贴截图 / 粘贴作业文字），系统自动拆分成<b>① 学校当天作业清单</b>和<b>② 课外拓展清单</b>并同步给孩子端。</div>
+          <div class="muted" style="margin-bottom:10px">支持直接<b>📸 拍手写家校本照片</b>，或<b>🖼️ 从相册选钉钉截图</b>（电脑端也支持 Ctrl+V 粘贴截图 / 粘贴文字），AI 自动拆分成<b>① 学校当天作业清单</b>和<b>② 课外拓展清单</b>并同步给孩子端。</div>
           <div class="row" style="margin-bottom:10px">
-            <label class="btn small">📷 选择钉钉作业截图<input type="file" id="ddImgFile" accept="image/*" class="hidden"></label>
-            <span id="ddImgStatus" class="muted">未选择截图（也可以直接在此区域按 Ctrl+V 粘贴截图）</span>
+            <label class="btn small green">📸 拍照上传（家校本）<input type="file" id="ddCamFile" accept="image/*" capture="environment" class="hidden"></label>
+            <label class="btn small">🖼️ 相册选图（钉钉截图）<input type="file" id="ddImgFile" accept="image/*" class="hidden"></label>
+            <span id="ddImgStatus" class="muted">未选择照片</span>
           </div>
+          <div id="ddImgPreview" class="hidden" style="margin-bottom:10px"><img id="ddPreviewImg" style="max-height:180px;border-radius:10px;border:1px solid var(--border)"></div>
           <textarea id="ddRawText" rows="3" style="width:100%;margin-bottom:10px" placeholder="（可选）也可以直接把钉钉群里的作业文字粘贴在这里（即使没配 AI Key 也能免 Key 自动按科目拆分）"></textarea>
           <div class="row">
             <button class="btn green" id="ddParseBtn">🤖 智能生成今日学校清单 + 课外清单</button>
@@ -238,25 +240,25 @@
 
     $('#lockBtn').onclick = () => { unlocked = false; render(); };
 
-    // 钉钉截图上传 & Ctrl+V 粘贴截图 & AI 拆单
+    // 拍照上传家校本 / 相册选钉钉截图 / Ctrl+V 粘贴截图 & AI 拆单
     let ddImgData = null;
-    $('#ddImgFile').onchange = async e => {
-      const f = e.target.files[0]; if (!f) return;
-      try { ddImgData = await AIHelper.compressImage(f, 1280, 0.82); $('#ddImgStatus').innerHTML = '<b style="color:var(--green)">✅ 已载入截图：' + esc(f.name) + '</b>'; }
-      catch (err) { UI.toast('读取图片失败：' + err.message); }
+    const loadDdImage = async (file, label) => {
+      if (!file) return;
+      try {
+        ddImgData = await AIHelper.compressImage(file, 1280, 0.84);
+        $('#ddImgStatus').innerHTML = '<b style="color:var(--green)">✅ 已载入：' + esc(label || file.name) + '</b>';
+        $('#ddPreviewImg').src = ddImgData;
+        $('#ddImgPreview').classList.remove('hidden');
+      } catch (err) { UI.toast('读取图片失败：' + err.message); }
     };
+    $('#ddCamFile').onchange = e => loadDdImage(e.target.files[0], '家校本拍照照片');
+    $('#ddImgFile').onchange = e => loadDdImage(e.target.files[0]);
     document.onpaste = async e => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
       for (const it of items) {
         if (it.type && it.type.startsWith('image/')) {
           const f = it.getAsFile();
-          if (f) {
-            ddImgData = await AIHelper.compressImage(f, 1280, 0.82);
-            const stEl = $('#ddImgStatus');
-            if (stEl) stEl.innerHTML = '<b style="color:var(--green)">✅ 已通过 Ctrl+V 粘贴钉钉截图！</b>';
-            UI.toast('📷 已粘贴作业截图，点击「智能生成」即可拆单');
-            break;
-          }
+          if (f) { await loadDdImage(f, 'Ctrl+V 粘贴的截图'); UI.toast('📷 已粘贴作业截图，点击「智能生成」即可拆单'); break; }
         }
       }
     };
