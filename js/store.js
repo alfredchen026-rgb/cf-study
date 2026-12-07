@@ -117,6 +117,8 @@
     syncListeners.forEach(fn => { try { fn(st, updatedFromRemote); } catch (e) {} });
   }
 
+  let lastCloudError = '';
+
   async function pushToServer() {
     const cloud = getCloud();
     if (cloud) {
@@ -144,8 +146,9 @@
             body: JSON.stringify({ files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
           });
         }
-        if (res.ok) { notifySync('cloud', false); return true; }
-      } catch (e) {}
+        if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
+        lastCloudError = 'HTTP ' + res.status + ' ' + (await res.text().catch(() => '')).slice(0, 80);
+      } catch (e) { lastCloudError = String(e.message || e); }
       notifySync('offline', false);
       return false;
     }
@@ -330,6 +333,34 @@
       const data = await res.json();
       Store.setCloud(token, data.id, provider);
       return data.id;
+    },
+    get lastCloudError() { return lastCloudError; },
+    async pullFromCloudForce() {
+      const cloud = getCloud();
+      if (!cloud) return { ok: false, msg: '尚未配置云同步' };
+      try {
+        let res;
+        if (cloud.provider === 'gitee') {
+          res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId + '?access_token=' + encodeURIComponent(cloud.token) + '&_=' + Date.now(), { cache: 'no-store' });
+        } else {
+          res = await fetch('https://api.github.com/gists/' + cloud.gistId + '?_=' + Date.now(), { headers: { 'Authorization': 'token ' + cloud.token }, cache: 'no-store' });
+        }
+        if (!res.ok) return { ok: false, msg: '拉取失败 HTTP ' + res.status };
+        const gist = await res.json();
+        const fileObj = gist.files && gist.files['cf_study_state.json'];
+        const remote = (fileObj && fileObj.content) ? JSON.parse(fileObj.content) : null;
+        if (!remote || !remote.version) return { ok: false, msg: '云端存档目前还是空的，请先在电脑端点击「⬆️ 上传本机到云端」' };
+        state = deepMerge(defaultState(), remote);
+        localStorage.setItem(KEY, JSON.stringify(state));
+        notifySync('cloud', true);
+        return { ok: true, msg: '已从云端拉取最新配置与战绩！' };
+      } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
+    },
+    async pushToCloudForce() {
+      state.updatedAt = Date.now();
+      localStorage.setItem(KEY, JSON.stringify(state));
+      const ok = await pushToServer();
+      return ok ? { ok: true, msg: '本机数据与 AI Key 已强制上传到云端！' } : { ok: false, msg: '上传失败：' + (lastCloudError || '请检查网络和令牌') };
     },
     onSync(fn) { syncListeners.push(fn); },
     sync: syncWithServer,
