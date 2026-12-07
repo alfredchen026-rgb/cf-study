@@ -179,11 +179,12 @@
 
         <h2>🤖 AI 识图拆作业 & 拍照批改错题配置</h2>
         <div class="card">
-          <div class="muted" style="margin-bottom:10px">配置后，既能直接<b>多图识别钉钉/家校本</b>，也能让孩子拍作业照片给 AI 自动批改！推荐<b>阿里通义千问（Qwen-VL-Plus）</b>或<b>硅基流动</b>（均已实测支持 iPhone/安卓/电脑直接调用，国内直连无需翻墙）。</div>
+          <div class="muted" style="margin-bottom:10px">首推<b>🏆 魔搭社区 ModelScope</b>（阿里旗下，国内直连、支持跨域、<b>每天 2000 次长期免费</b>，直接用顶配 72B 视觉模型！）或<b>硅基流动永久免费视觉模型</b>。</div>
           <div class="grid grid-4">
             <label class="field">服务商预设<select id="aiProvider">
-              <option value="qwen" ${aiCfg.provider === 'qwen' ? 'selected' : ''}>阿里通义千问（Qwen-VL-Plus 推荐）</option>
-              <option value="siliconflow" ${aiCfg.provider === 'siliconflow' ? 'selected' : ''}>硅基流动（Qwen2.5-VL 免费额度）</option>
+              <option value="modelscope" ${aiCfg.provider === 'modelscope' ? 'selected' : ''}>🏆 魔搭社区（每天2000次长期免费 · 推荐）</option>
+              <option value="siliconflow" ${aiCfg.provider === 'siliconflow' ? 'selected' : ''}>硅基流动（GLM-4.1V 永久免费）</option>
+              <option value="qwen" ${aiCfg.provider === 'qwen' ? 'selected' : ''}>阿里百炼通义千问（Qwen-VL）</option>
               <option value="custom" ${aiCfg.provider === 'custom' ? 'selected' : ''}>自定义 OpenAI 兼容</option>
             </select></label>
             <label class="field">接口地址 Base URL<input type="text" id="aiBaseUrl" value="${esc(aiCfg.baseUrl)}"></label>

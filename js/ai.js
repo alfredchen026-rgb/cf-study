@@ -6,14 +6,15 @@
  */
 (function () {
   const PRESETS = {
-    qwen:        { name: '阿里通义千问（Qwen-VL-Plus · 国内直连推荐）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-plus' },
-    siliconflow: { name: '硅基流动（Qwen2.5-VL · 国内直连支持跨域）', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct' },
-    custom:      { name: '自定义 OpenAI 兼容接口（需支持跨域）',       baseUrl: '', model: '' }
+    modelscope:  { name: '🏆 魔搭社区 ModelScope（每天2000次长期免费 · 72B视觉）', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct' },
+    siliconflow: { name: '硅基流动（GLM-4.1V-9B · 永久免费视觉模型）', baseUrl: 'https://api.siliconflow.cn/v1', model: 'THUDM/GLM-4.1V-9B-Thinking' },
+    qwen:        { name: '阿里百炼通义千问（Qwen-VL-Plus）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-plus' },
+    custom:      { name: '自定义 OpenAI 兼容接口（需支持跨域）', baseUrl: '', model: '' }
   };
 
   function getConfig() {
     const c = (Store.state.settings && Store.state.settings.aiConfig) || {};
-    const prov = PRESETS[c.provider] ? c.provider : 'qwen';
+    const prov = PRESETS[c.provider] ? c.provider : 'modelscope';
     return {
       provider: prov,
       baseUrl: (c.baseUrl || PRESETS[prov].baseUrl).replace(/\/+$/, ''),
