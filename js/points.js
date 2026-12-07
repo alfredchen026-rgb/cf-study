@@ -1,0 +1,339 @@
+/*
+ * 积分系统（1 积分 = 1 元人民币，精确到 0.01 元）
+ * 设计目标：正常完成每日学习任务约赚 1.00 元/天
+ * 严格门槛：
+ *   1. 每日作业完成率必须 > 95% 才发放当日作业积分（<= 95% 为 0 分）
+ *   2. 考卷一次得分必须 > 90 分才发放积分（<= 90 分为 0 分）；91~99 分逐分递增；100 分额外奖励
+ */
+(function () {
+  const round2 = x => Math.round((Number(x) || 0) * 100) / 100;
+  const fmt = x => round2(x).toFixed(2);
+
+  const RULES = {
+    checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（¥0.10）' },
+    streak:          { name: '连续签到奖励', tiers: [[3, 0.20], [7, 0.50], [14, 1.00], [30, 2.00]], desc: '连续签到第 3/7/14/30 天额外奖励' },
+    lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 ¥0.20）' },
+    homeworkPass:    { name: '每日作业达标（>95%）', value: 0.40, desc: '当天开启的科目作业完成率必须高于 95% 才发分，低于或等于 95% 为 0 分' },
+    perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 > 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
+    earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 > 95%）' },
+    weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 > 95%' },
+    examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：≤90 分为 0 分；91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
+    examPerfect:     { name: '考卷 100 分额外奖励', value: 1.00, desc: '首次考卷获得 100 分：基础 2.00 + 额外满分奖励 1.00 = 3.00 元' },
+    examImprove:     { name: '考卷进步奖', value: 0.50, desc: '同科考卷首次得分 > 90 分且比上次提高 10 分及以上' },
+    examRetryPass:   { name: '考卷订正达标', value: 0.20, desc: '首次未达 95 分的考卷，订正重考首次达到 95 分以上（每卷一次）' },
+    repeat:          { name: '英语复读准确率', tiers: [[90, 0.05], [75, 0.03], [60, 0.01]], desc: '每句跟读准确率 90%+/75%+/60%+（每句每天按最高分计）' },
+    repeatCap:       { name: '英语复读每日上限', value: 0.20, desc: '英语复读每天最多获得的积分' },
+    mistakeFix:      { name: '错题订正', value: 0.02, desc: '在错题本中重做并答对一道错题' },
+    mistakeFixCap:   { name: '错题订正每日上限', value: 0.10, desc: '错题订正每天最多获得的积分' },
+    oral:            { name: '口算挑战', tiers: [[25, 0.15], [20, 0.10], [15, 0.05]], desc: '60 秒口算答对 15/20/25 题（每天按最高档发一次）' },
+    oralRecord:      { name: '口算新纪录', value: 0.20, desc: '打破自己的口算最高纪录' },
+    recite:          { name: '背诵打卡', value: 0.20, desc: '古诗/课文背诵，家长确认后发放' },
+    schoolHwAll:     { name: '学校钉钉作业全完成', value: 0.30, desc: '当天学校布置的全部作业完成后发放，并解锁课外作业清单' },
+    extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务奖励' },
+    extraHwCap:      { name: '课外拓展每日上限', value: 0.30, desc: '课外拓展作业每天最多获得的积分' },
+    parent:          { name: '家长奖惩', desc: '家长手动奖励或扣除' },
+    redeem:          { name: '赏金兑换', desc: '在赏金商城兑换零花钱或奖励' }
+  };
+
+  /* 穿越火线风格军衔体系（按本学期累计积分晋升，新学期自动清零重头开始；兑换零花钱不降军衔） */
+  const LEVELS = [
+    [0,   '🔰 列兵'],
+    [3,   '⚔️ 下士'],
+    [10,  '🛡️ 中士'],
+    [20,  '🎖️ 上士'],
+    [35,  '⭐ 少尉'],
+    [55,  '⭐⭐ 中尉'],
+    [80,  '⭐⭐⭐ 上尉'],
+    [110, '🏅 少校'],
+    [150, '👑 枪王大元帅']
+  ];
+
+  const BADGES = [
+    { id: 'first_checkin', ico: '🎯', name: '首战报到', test: s => s.checkins.length >= 1 },
+    { id: 'streak7',       ico: '🔥', name: '七日连战', test: () => Points.streak() >= 7 },
+    { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', test: () => Points.streak() >= 30 },
+    { id: 'correct100',    ico: '🔫', name: '百发百中(100题)', test: s => s.stats.correct >= 100 },
+    { id: 'correct500',    ico: '🏆', name: '特战神枪手(500题)', test: s => s.stats.correct >= 500 },
+    { id: 'exam100',       ico: '💯', name: 'ACE 满分王', test: s => s.stats.perfectExams >= 1 },
+    { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', test: s => s.stats.perfectExams >= 5 },
+    { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', test: s => s.stats.repeatCount >= 50 },
+    { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', test: s => s.stats.fixed >= 20 },
+    { id: 'oral25',        ico: '⚡', name: '极速连射(25口算)', test: s => s.oral.best >= 25 },
+    { id: 'pts100',        ico: '💰', name: '百元赏金猎人', test: s => s.points.total >= 100 },
+    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', test: s => s.stats.allDone >= 1 }
+  ];
+
+  function S() {
+    const s = Store.state;
+    if (!s.stats) s.stats = { correct: 0, perfectExams: 0, repeatCount: 0, fixed: 0, allDone: 0 };
+    return s;
+  }
+  function val(id) {
+    const ov = Store.state.settings.ruleValues[id];
+    return (ov !== undefined && ov !== '' && !isNaN(ov)) ? Number(ov) : RULES[id].value;
+  }
+  function tier(id, x) {
+    for (const [th, p] of RULES[id].tiers) if (x >= th) return p;
+    return 0;
+  }
+  let listeners = [];
+
+  const Points = {
+    RULES, LEVELS, BADGES, val, tier, round2, fmt,
+    onChange(fn) { listeners.push(fn); },
+    seasonPoints() {
+      const s = S(), sid = window.Course ? Course.semesterId() : 'default';
+      if (!s.points.season) {
+        s.points.season = {};
+        s.points.season[sid] = round2(s.points.total || 0);
+        Store.save();
+      }
+      if (s.points.season[sid] === undefined) {
+        s.points.season[sid] = 0; // 新学期自动清零，从列兵开始
+        Store.save();
+      }
+      return round2(s.points.season[sid]);
+    },
+    award(rule, pts, note, silent) {
+      pts = round2(pts);
+      if (!pts) return 0;
+      const s = S();
+      s.points.balance = round2(s.points.balance + pts);
+      if (pts > 0 && rule !== 'redeem') {
+        s.points.total = round2(s.points.total + pts);
+        const sid = window.Course ? Course.semesterId() : 'default';
+        Points.seasonPoints(); // 确保赛季结构已初始化
+        s.points.season[sid] = round2((s.points.season[sid] || 0) + pts);
+      }
+      if (rule === 'parent' && pts < 0) s.points.balance = Math.max(0, s.points.balance);
+      s.points.log.unshift({ t: Date.now(), date: Store.today(), rule, pts, note: note || RULES[rule].name });
+      if (s.points.log.length > 2000) s.points.log.length = 2000;
+      Store.save();
+      if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（¥' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
+      Points.checkBadges();
+      listeners.forEach(f => f());
+      return pts;
+    },
+    todayPoints(rule) {
+      const d = Store.today();
+      return round2(S().points.log.filter(l => l.date === d && (!rule || l.rule === rule) && l.pts > 0).reduce((a, b) => a + b.pts, 0));
+    },
+    level() {
+      const t = Points.seasonPoints(); let cur = LEVELS[0], next = null;
+      for (let i = 0; i < LEVELS.length; i++) { if (t >= LEVELS[i][0]) { cur = LEVELS[i]; next = LEVELS[i + 1] || null; } }
+      return { name: cur[1], min: cur[0], next, seasonPts: t };
+    },
+    streak() {
+      const set = new Set(S().checkins); let n = 0; const d = new Date(Store.today() + 'T00:00:00');
+      while (set.has(Store.today(d))) { n++; d.setDate(d.getDate() - 1); }
+      return n;
+    },
+    checkBadges() {
+      const s = S();
+      BADGES.forEach(b => {
+        if (!s.badges[b.id] && b.test(s)) {
+          s.badges[b.id] = Store.today(); Store.save();
+          if (window.UI) UI.toast('🎖️ 解锁特战勋章：' + b.ico + ' ' + b.name);
+        }
+      });
+    },
+
+    /** 考卷首次得分计算：<= 90 为 0；91~99 每分 +examStep；100 分再加 examPerfect */
+    calcExamPoints(score) {
+      if (score <= 90) return { base: 0, bonus: 0, total: 0 };
+      const step = val('examStep');
+      const base = round2((score - 90) * step);
+      const bonus = score === 100 ? val('examPerfect') : 0;
+      return { base, bonus, total: round2(base + bonus) };
+    },
+
+    /** 今日作业完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算，全部交卷为 100% */
+    completionRate(date) {
+      const subs = Course.enabledSubjects();
+      const day = Store.state.daily[date || Store.today()];
+      if (!day || !subs.length) return 0;
+      const per = Store.state.settings.perSubject || 5;
+      let answered = 0, total = subs.length * per;
+      subs.forEach(x => {
+        const h = day.homework[x];
+        if (h && h.submitted) answered += (h.answered != null ? Math.min(h.answered, h.total) : h.total);
+      });
+      return Math.round(answered / total * 100);
+    },
+
+    /* ---------- 各项学习事件 ---------- */
+    checkin() {
+      const s = S(), d = Store.today();
+      if (s.checkins.includes(d)) return false;
+      s.checkins.push(d); Store.save();
+      Points.award('checkin', val('checkin'), '每日签到');
+      const st = Points.streak();
+      let bonus = 0;
+      for (const [n, p] of RULES.streak.tiers) if (st === n) bonus = p;
+      if (st > 30 && st % 30 === 0) bonus = RULES.streak.tiers[3][1];
+      if (bonus) Points.award('streak', bonus, `连续签到 ${st} 天奖励`);
+      return true;
+    },
+    lessonRead(subject) {
+      const day = Store.day(); day.flags.lesson = day.flags.lesson || {};
+      if (day.flags.lesson[subject]) return 0;
+      day.flags.lesson[subject] = true; Store.save();
+      return Points.award('lessonRead', val('lessonRead'), '课本预习：' + CURRICULUM.semesters.up.subjects[subject].name);
+    },
+    homeworkSubmitted(subject, correct, total, answered) {
+      const s = S(), day = Store.day();
+      const prev = day.homework[subject];
+      const firstTime = !prev || !prev.submitted;
+      day.homework[subject] = {
+        submitted: true,
+        correct: firstTime ? correct : prev.correct,
+        total,
+        answered: firstTime ? (answered != null ? answered : total) : prev.answered,
+        time: Date.now()
+      };
+      if (firstTime) s.stats.correct += correct;
+      Store.save();
+      return Points.updateCompletion();
+    },
+    updateCompletion() {
+      const day = Store.day(), rate = Points.completionRate();
+      let got = 0;
+      // 严格门槛：作业完成率必须 > 95% 才发放作业积分和单科全对奖
+      if (rate > 95) {
+        if (!day.flags.hwPassAwarded) {
+          day.flags.hwPassAwarded = true;
+          S().stats.allDone++;
+          Store.save();
+          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日作业完成率 ${rate}%（>95% 达标）`));
+          if (new Date().getHours() < 20) {
+            got = round2(got + Points.award('earlyBird', val('earlyBird'), '晚上 8 点前完成全部作业'));
+          }
+          got = round2(got + Points.checkWeekly());
+        }
+        // 发放所有全对科目的奖励（仅在完成率 > 95% 后生效）
+        day.flags.perfectAwarded = day.flags.perfectAwarded || {};
+        Course.enabledSubjects().forEach(sub => {
+          const h = day.homework[sub];
+          if (h && h.submitted && h.correct === h.total && !day.flags.perfectAwarded[sub]) {
+            day.flags.perfectAwarded[sub] = true;
+            Store.save();
+            const name = CURRICULUM.semesters.up.subjects[sub].name;
+            got = round2(got + Points.award('perfectHomework', val('perfectHomework'), `${name}作业全对`));
+          }
+        });
+      }
+      return got;
+    },
+    checkWeekly() {
+      const now = new Date(Store.today() + 'T00:00:00');
+      const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+      const wk = Store.today(monday);
+      let n = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday); d.setDate(monday.getDate() + i);
+        const x = Store.state.daily[Store.today(d)];
+        if (x && x.flags && x.flags.hwPassAwarded) n++;
+      }
+      Store.state.weeklyAwarded = Store.state.weeklyAwarded || {};
+      if (n >= 5 && !Store.state.weeklyAwarded[wk]) {
+        Store.state.weeklyAwarded[wk] = true; Store.save();
+        return Points.award('weeklyFull', val('weeklyFull'), '全勤周奖励（5 天作业达标）');
+      }
+      return 0;
+    },
+    examSubmitted(paperId, subject, score, title) {
+      const s = S(); const rec = s.exams[paperId];
+      let got = 0;
+      if (!rec) {
+        s.exams[paperId] = { first: score, best: score, attempts: 1, date: Store.today(), subject, title };
+        const calc = Points.calcExamPoints(score);
+        if (calc.base > 0) {
+          got = round2(got + Points.award('examStep', calc.base, `考卷一次得分 ${score} 分：${title}`));
+        }
+        if (calc.bonus > 0) {
+          s.stats.perfectExams++;
+          got = round2(got + Points.award('examPerfect', calc.bonus, `🏆 ACE 满分额外奖励：${title}`));
+        }
+        const last = s.lastExamBySubject[subject];
+        if (score > 90 && last !== undefined && score - last >= 10) {
+          got = round2(got + Points.award('examImprove', val('examImprove'), `考卷进步 ${score - last} 分`));
+        }
+        s.lastExamBySubject[subject] = score;
+      } else {
+        rec.attempts++;
+        if (score >= 95 && rec.best < 95 && !rec.retryAwarded) {
+          rec.retryAwarded = true;
+          got = round2(got + Points.award('examRetryPass', val('examRetryPass'), '订正重考达到 95 分以上'));
+        }
+        rec.best = Math.max(rec.best, score);
+      }
+      Store.save(); Points.checkBadges();
+      return got;
+    },
+    repeatScored(sentence, acc) {
+      const s = S(), d = Store.today();
+      s.repeatStats[d] = s.repeatStats[d] || { count: 0, sumAcc: 0, done: {} };
+      const r = s.repeatStats[d];
+      r.count++; r.sumAcc += acc; s.stats.repeatCount++;
+      let pts = tier('repeat', acc);
+      const prevForSentence = r.done[sentence] || 0;
+      pts = round2(Math.max(0, pts - prevForSentence));
+      const left = round2(val('repeatCap') - Points.todayPoints('repeat'));
+      pts = round2(Math.min(pts, Math.max(0, left)));
+      if (pts > 0) r.done[sentence] = round2(prevForSentence + pts);
+      Store.save();
+      return pts ? Points.award('repeat', pts, `英语跟读准确率 ${acc}%`) : 0;
+    },
+    mistakeFixed() {
+      const s = S(); s.stats.fixed++; Store.save();
+      const left = round2(val('mistakeFixCap') - Points.todayPoints('mistakeFix'));
+      if (left <= 0) { Points.checkBadges(); return 0; }
+      return Points.award('mistakeFix', Math.min(val('mistakeFix'), left), '错题订正成功');
+    },
+    oralDone(count) {
+      const s = S(), day = Store.day(); let got = 0;
+      const should = tier('oral', count), had = day.flags.oralPts || 0;
+      if (should > had) {
+        day.flags.oralPts = should;
+        got = round2(got + Points.award('oral', round2(should - had), `口算挑战答对 ${count} 题`));
+      }
+      if (count > (s.oral.best || 0)) {
+        const old = s.oral.best || 0; s.oral.best = count;
+        if (old > 0) got = round2(got + Points.award('oralRecord', val('oralRecord'), `打破口算纪录：${count} 题`));
+      }
+      Store.save(); Points.checkBadges();
+      return got;
+    },
+    checkSchoolPlan(date) {
+      const p = Store.plan(date);
+      if (!p.school.length) return 0;
+      const allDone = p.school.every(x => x.done);
+      if (allDone && !p.schoolAwarded) {
+        p.schoolAwarded = true;
+        Store.save();
+        return Points.award('schoolHwAll', val('schoolHwAll'), '🏫 完成今日全部学校作业，解锁课外拓展清单');
+      }
+      return 0;
+    },
+    extraTaskDone(date, itemId, label) {
+      const p = Store.plan(date);
+      if (p.school.length && !p.school.every(x => x.done)) return 0; // 必须先完成学校作业
+      p.extraAwarded = p.extraAwarded || {};
+      if (p.extraAwarded[itemId]) return 0;
+      const left = round2(val('extraHwCap') - Points.todayPoints('extraHwItem'));
+      if (left <= 0) return 0;
+      const pts = round2(Math.min(val('extraHwItem'), left));
+      p.extraAwarded[itemId] = true;
+      Store.save();
+      return Points.award('extraHwItem', pts, '🚀 课外拓展完成：' + (label || '').slice(0, 18));
+    },
+    redeem(reward) {
+      const s = S();
+      if (s.points.balance < reward.cost) return false;
+      s.redeemed.unshift({ t: Date.now(), date: Store.today(), name: reward.name, cost: reward.cost });
+      Points.award('redeem', -reward.cost, '兑换：' + reward.name);
+      return true;
+    }
+  };
+  window.Points = Points;
+})();

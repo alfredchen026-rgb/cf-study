@@ -1,0 +1,169 @@
+/* 语音：标准真人英语发音（有道标准美音/英音，零中式口音）+ 中文朗读 + 本地录音回放 */
+(function () {
+  const synth = window.speechSynthesis;
+  let voices = [];
+  function loadVoices() { voices = synth ? synth.getVoices() : []; }
+  if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+
+  function voiceFor(lang) {
+    const pref = lang.startsWith('en') ? ['en-US', 'en-GB', 'en'] : ['zh-CN', 'zh'];
+    for (const p of pref) { const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(p)); if (v) return v; }
+    return null;
+  }
+
+  let activeRec = null;
+  let activeAudio = null;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let lastAudioUrl = null;
+  let accent = localStorage.getItem('tbxx_en_accent') || 'us'; // 'us' (type=2) | 'uk' (type=1)
+
+  function speakSystem(text, lang, rate) {
+    if (window.AndroidBridge && window.AndroidBridge.speak) {
+      try { if (window.AndroidBridge.speak(String(text), lang, Number(rate))) return; } catch (e) {}
+    }
+    if (synth) {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang; u.rate = rate;
+      const v = voiceFor(lang); if (v) u.voice = v;
+      synth.speak(u);
+    }
+  }
+
+  const Speech = {
+    canSpeak: true,
+    canListen: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+    canRecord: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder),
+    getAccent() { return accent; },
+    setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
+
+    /** 英语优先播放标准真人词典音频（美音/英音），断网时自动回退系统朗读；中文走系统朗读 */
+    speak(text, lang, rate) {
+      if (!text) return;
+      Speech.stopAudio();
+      lang = lang || (/[\u4e00-\u9fa5]/.test(text) ? 'zh-CN' : 'en-US');
+      rate = rate || (lang.startsWith('en') ? 1.0 : 1.0);
+
+      if (lang.startsWith('en')) {
+        const type = accent === 'uk' ? 1 : 2;
+        const url = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(String(text).trim()) + '&type=' + type;
+        try {
+          const audio = new Audio(url);
+          activeAudio = audio;
+          // 慢速按钮传入 rate <= 0.65 时，按 0.72 倍清晰慢放
+          audio.playbackRate = rate < 0.75 ? 0.72 : 1.0;
+          audio.onerror = () => {
+            if (activeAudio === audio) activeAudio = null;
+            speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85);
+          };
+          const p = audio.play();
+          if (p && p.catch) p.catch(() => speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85));
+          return;
+        } catch (e) {
+          speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85);
+          return;
+        }
+      }
+
+      speakSystem(text, lang, rate);
+    },
+
+    stopAudio() {
+      if (activeAudio) { try { activeAudio.pause(); activeAudio.currentTime = 0; } catch (e) {} activeAudio = null; }
+      if (synth) synth.cancel();
+    },
+
+    stop() {
+      Speech.stopAudio();
+      if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
+      Speech.stopRecord();
+    },
+
+    /** 本地录音（离线可用），供孩子录下自己的发音并回放对比原音 */
+    async startRecord(onStop, onError) {
+      if (!Speech.canRecord) { onError && onError('当前浏览器不支持本地录音'); return false; }
+      Speech.stopRecord();
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(mediaStream);
+        mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+          if (audioChunks.length) {
+            if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
+            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            lastAudioUrl = URL.createObjectURL(blob);
+            onStop && onStop(lastAudioUrl);
+          } else {
+            onStop && onStop(null);
+          }
+          mediaRecorder = null;
+        };
+        mediaRecorder.start();
+        return true;
+      } catch (err) {
+        onError && onError('无法访问麦克风，请检查设备权限。');
+        return false;
+      }
+    },
+    stopRecord() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        try { mediaRecorder.stop(); } catch (e) {}
+      } else if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+    },
+    isRecording() { return !!(mediaRecorder && mediaRecorder.state === 'recording'); },
+
+    listen(onResult, onError, onEnd) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { onError && onError('当前浏览器不支持在线语音识别，请使用“录音对比”和下方评分。'); return null; }
+      if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
+      const rec = new SR();
+      activeRec = rec;
+      rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
+      let got = false;
+      rec.onresult = e => {
+        got = true;
+        const alts = Array.from(e.results[0]).map(a => a.transcript);
+        onResult && onResult(alts);
+      };
+      rec.onerror = e => {
+        const map = {
+          'not-allowed': '没有麦克风权限，请在浏览器/系统设置中允许使用麦克风。',
+          'no-speech': '没有听到声音，请靠近麦克风大声读。',
+          'network': '在线识别服务连不上，请直接使用【本地录音对比】+ 评分。',
+          'aborted': '浏览器在线语音识别被中断，请直接使用【本地录音对比】+ 评分！',
+          'audio-capture': '没有检测到麦克风设备。'
+        };
+        onError && onError(map[e.error] || ('识别出错：' + e.error));
+      };
+      rec.onend = () => { if (activeRec === rec) activeRec = null; onEnd && onEnd(got); };
+      try { rec.start(); } catch (err) { onError && onError(String(err)); }
+      return rec;
+    },
+
+    score(target, spoken) {
+      const norm = s => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]/g, ' ')
+        .replace(/\bi'm\b/g, 'i am').replace(/\bit's\b/g, 'it is').replace(/\bwhat's\b/g, 'what is').replace(/\bwho's\b/g, 'who is')
+        .replace(/\blet's\b/g, 'let us').replace(/\bshe's\b/g, 'she is').replace(/\bhe's\b/g, 'he is').replace(/\bi'd\b/g, 'i would')
+        .replace(/\bdon't\b/g, 'do not').replace(/\bcolor\b/g, 'colour')
+        .split(/\s+/).filter(Boolean);
+      const t = norm(target), s = norm(spoken);
+      const dp = Array.from({ length: t.length + 1 }, () => new Array(s.length + 1).fill(0));
+      for (let i = 1; i <= t.length; i++) for (let j = 1; j <= s.length; j++)
+        dp[i][j] = t[i - 1] === s[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+      const okSet = new Set(); let i = t.length, j = s.length;
+      while (i > 0 && j > 0) { if (t[i - 1] === s[j - 1]) { okSet.add(i - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; }
+      const lcs = dp[t.length][s.length];
+      const extra = Math.max(0, s.length - lcs);
+      const acc = t.length ? Math.max(0, Math.round((lcs - extra * 0.25) / t.length * 100)) : 0;
+      return { acc: Math.min(100, acc), marks: t.map((w, k) => ({ w, ok: okSet.has(k) })) };
+    }
+  };
+  window.Speech = Speech;
+})();

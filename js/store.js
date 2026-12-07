@@ -1,0 +1,379 @@
+/*
+ * 本地存储 + 多端双向自动同步引擎（电脑 PC + 安卓手机/平板）
+ * - 离线优先：所有改动立刻写入本机 localStorage，电脑关机/断网也能照常学习
+ * - 自动同步：连上家庭 Wi-Fi 同步服务器（/api/state）时，按 updatedAt 自动双向合并
+ */
+(function () {
+  const KEY = 'tbxx_state_v2';
+  const SYNC_URL_KEY = 'tbxx_sync_url';
+  const CLOUD_KEY = 'tbxx_cloud_sync';
+
+  // 支持通过 URL Hash (#sync=...) 一键绑定云同步（iPad Safari 打开一次即可记住并自动清除地址栏）
+  (function initHashSync() {
+    try {
+      if (location.hash && location.hash.startsWith('#sync=')) {
+        const b64 = decodeURIComponent(location.hash.slice(6));
+        const cfg = JSON.parse(atob(b64));
+        if (cfg && cfg.token && cfg.gistId) {
+          localStorage.setItem(CLOUD_KEY, JSON.stringify({ token: cfg.token, gistId: cfg.gistId }));
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      }
+    } catch (e) {}
+  })();
+
+  function todayStr(d) {
+    d = d || new Date();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function defaultState() {
+    return {
+      version: 2,
+      updatedAt: 0,
+      profile: { name: '小特种兵', grade: 3, avatar: 'swat' },
+      settings: {
+        parentPinHash: '',
+        pinFailCount: 0,
+        pinLockUntil: 0,
+        upStart: '2026-09-01',
+        downStart: '2027-03-01',
+        semester: 'auto',
+        perSubject: 5,
+        examSize: 20,
+        examMinutes: 30,
+        subjectsOn: { chinese: true, math: true, english: true, science: true },
+        unitOverride: {},
+        ruleValues: {},
+        aiConfig: { provider: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash', apiKey: '' }
+      },
+      points: { balance: 0, total: 0, log: [] },
+      checkins: [],
+      daily: {},
+      schoolPlan: {},
+      exams: {},
+      lastExamBySubject: {},
+      mistakes: [],
+      repeatStats: {},
+      oral: { best: 0 },
+      badges: {},
+      rewards: [
+        { id: 'r1', name: '💵 兑换 ¥1 零花钱', cost: 1 },
+        { id: 'r2', name: '💵 兑换 ¥5 零花钱', cost: 5 },
+        { id: 'r3', name: '💵 兑换 ¥10 零花钱', cost: 10 },
+        { id: 'r4', name: '🎮 自由娱乐 20 分钟', cost: 0.5 },
+        { id: 'r5', name: '📚 挑选一本课外书', cost: 20 }
+      ],
+      redeemed: []
+    };
+  }
+
+  function deepMerge(base, extra) {
+    if (!extra || typeof extra !== 'object') return base;
+    Object.keys(extra).forEach(k => {
+      if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && typeof extra[k] === 'object' && !Array.isArray(extra[k])) {
+        base[k] = deepMerge(base[k], extra[k]);
+      } else {
+        base[k] = extra[k];
+      }
+    });
+    return base;
+  }
+
+  let state;
+  try {
+    const raw = localStorage.getItem(KEY);
+    state = deepMerge(defaultState(), raw ? JSON.parse(raw) : {});
+  } catch (e) {
+    console.error(e);
+    state = defaultState();
+  }
+
+  let syncListeners = [];
+  let syncStatus = 'offline'; // 'synced' | 'syncing' | 'offline'
+  let pushTimer = null;
+
+  function getCloud() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
+      return (c && c.token && c.gistId) ? c : null;
+    } catch (e) { return null; }
+  }
+
+  function apiBase() {
+    const custom = (localStorage.getItem(SYNC_URL_KEY) || '').trim().replace(/\/+$/, '');
+    if (custom) return custom;
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      if (/github\.io$/i.test(location.hostname)) return '';
+      return location.origin;
+    }
+    return '';
+  }
+
+  function notifySync(st, updatedFromRemote) {
+    syncStatus = st;
+    syncListeners.forEach(fn => { try { fn(st, updatedFromRemote); } catch (e) {} });
+  }
+
+  async function pushToServer() {
+    const cloud = getCloud();
+    if (cloud) {
+      try {
+        notifySync('syncing', false);
+        const res = await fetch('https://api.github.com/gists/' + cloud.gistId, {
+          method: 'PATCH',
+          headers: {
+            'Authorization': 'token ' + cloud.token,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
+        });
+        if (res.ok) { notifySync('cloud', false); return true; }
+      } catch (e) {}
+      notifySync('offline', false);
+      return false;
+    }
+    const base = apiBase();
+    if (!base) { notifySync('offline', false); return false; }
+    try {
+      notifySync('syncing', false);
+      const res = await fetch(base + '/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state)
+      });
+      if (res.ok) { notifySync('synced', false); return true; }
+    } catch (e) {}
+    notifySync('offline', false);
+    return false;
+  }
+
+  let discovering = false;
+  window.onPcDiscovered = function (url) {
+    discovering = false;
+    if (url) {
+      Store.setSyncUrl(url);
+      syncWithServer().then(ok => {
+        if (ok && window.UI) UI.toast('📡 已自动找到电脑并同步：' + url);
+      });
+    } else if (window._manualDiscoverCb) {
+      window._manualDiscoverCb(null);
+      window._manualDiscoverCb = null;
+      return;
+    }
+    if (window._manualDiscoverCb) {
+      window._manualDiscoverCb(url || null);
+      window._manualDiscoverCb = null;
+    }
+  };
+
+  async function syncWithServer(allowAutoDiscover) {
+    // 优先使用 GitHub 私有 Gist 云同步（公司/家里/iPad/安卓跨网实时互通）
+    const cloud = getCloud();
+    if (cloud) {
+      try {
+        notifySync('syncing', false);
+        const res = await fetch('https://api.github.com/gists/' + cloud.gistId + '?_=' + Date.now(), {
+          headers: { 'Authorization': 'token ' + cloud.token, 'Accept': 'application/vnd.github+json' },
+          cache: 'no-store'
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const gist = await res.json();
+        const fileObj = gist.files && gist.files['cf_study_state.json'];
+        const remote = (fileObj && fileObj.content) ? JSON.parse(fileObj.content) : null;
+        const localTs = state.updatedAt || 0;
+        const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
+        if (remote && remoteTs > localTs) {
+          state = deepMerge(defaultState(), remote);
+          localStorage.setItem(KEY, JSON.stringify(state));
+          notifySync('cloud', true);
+          return true;
+        } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+          if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+          await pushToServer();
+          return true;
+        } else {
+          notifySync('cloud', false);
+          return true;
+        }
+      } catch (e) {
+        notifySync('offline', false);
+        return false;
+      }
+    }
+
+    const base = apiBase();
+    if (!base) {
+      notifySync('offline', false);
+      if (allowAutoDiscover !== false && window.AndroidBridge && !discovering) {
+        discovering = true;
+        try { window.AndroidBridge.discoverPc(); } catch (e) { discovering = false; }
+      }
+      return false;
+    }
+    try {
+      notifySync('syncing', false);
+      const res = await fetch(base + '/api/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const remote = await res.json();
+      const localTs = state.updatedAt || 0;
+      const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
+
+      if (remote && remoteTs > localTs) {
+        state = deepMerge(defaultState(), remote);
+        localStorage.setItem(KEY, JSON.stringify(state));
+        notifySync('synced', true);
+        return true;
+      } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+        if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+        await pushToServer();
+        return true;
+      } else {
+        notifySync('synced', false);
+        return true;
+      }
+    } catch (e) {
+      notifySync('offline', false);
+      // 局域网 IP 变更（比如从公司回到家）时，安卓端自动扫描当前 Wi-Fi 找电脑
+      if (allowAutoDiscover !== false && window.AndroidBridge && !discovering) {
+        discovering = true;
+        try { window.AndroidBridge.discoverPc(); } catch (err) { discovering = false; }
+      }
+      return false;
+    }
+  }
+
+  const Store = {
+    get state() { return state; },
+    get syncStatus() { return syncStatus; },
+    today: todayStr,
+    apiBase,
+    setSyncUrl(url) {
+      url = String(url || '').trim().replace(/\/+$/, '');
+      if (url) localStorage.setItem(SYNC_URL_KEY, url);
+      else localStorage.removeItem(SYNC_URL_KEY);
+    },
+    getSyncUrl() { return localStorage.getItem(SYNC_URL_KEY) || ''; },
+    getCloud,
+    setCloud(token, gistId) {
+      if (token && gistId) localStorage.setItem(CLOUD_KEY, JSON.stringify({ token: token.trim(), gistId: gistId.trim() }));
+      else localStorage.removeItem(CLOUD_KEY);
+    },
+    exportCloudCode() {
+      const c = getCloud();
+      return c ? 'CFCLOUD:' + btoa(JSON.stringify(c)) : '';
+    },
+    importCloudCode(code) {
+      code = String(code || '').trim();
+      if (code.startsWith('CFCLOUD:')) code = code.slice(8);
+      const c = JSON.parse(atob(code));
+      if (!c || !c.token || !c.gistId) throw new Error('无效同步口令');
+      Store.setCloud(c.token, c.gistId);
+      return c;
+    },
+    async createPrivateGist(token) {
+      token = String(token || '').trim();
+      if (!token) throw new Error('请输入 GitHub Token');
+      const res = await fetch('https://api.github.com/gists', {
+        method: 'POST',
+        headers: {
+          'Authorization': 'token ' + token,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          description: '火线学习营私有同步存档（请勿公开）',
+          public: false,
+          files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+        })
+      });
+      if (!res.ok) throw new Error('创建失败（HTTP ' + res.status + '），请确认 Token 勾选了 gist 权限');
+      const data = await res.json();
+      Store.setCloud(token, data.id);
+      return data.id;
+    },
+    onSync(fn) { syncListeners.push(fn); },
+    sync: syncWithServer,
+    save() {
+      state.updatedAt = Date.now();
+      localStorage.setItem(KEY, JSON.stringify(state));
+      if (pushTimer) clearTimeout(pushTimer);
+      pushTimer = setTimeout(pushToServer, 300);
+    },
+    day(date) {
+      date = date || todayStr();
+      if (!state.daily[date]) state.daily[date] = { homework: {}, flags: {} };
+      return state.daily[date];
+    },
+    plan(date) {
+      date = date || todayStr();
+      if (!state.schoolPlan) state.schoolPlan = {};
+      if (!state.schoolPlan[date]) state.schoolPlan[date] = { school: [], extra: [], schoolAwarded: false, extraAwarded: {} };
+      return state.schoolPlan[date];
+    },
+    exportJSON() { return JSON.stringify(state, null, 2); },
+    importJSON(text) {
+      const obj = JSON.parse(text);
+      state = deepMerge(defaultState(), obj);
+      Store.save();
+    },
+    reset() { state = defaultState(); Store.save(); },
+    uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
+
+    /** 家长密码哈希（带固定盐值，不存明文） */
+    hashPin(pin) {
+      const str = 'CF_STUDY_SALT_2026::' + String(pin);
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36) + '_' + ((h1 ^ h2) >>> 0).toString(36);
+    },
+    hasPin() { return !!state.settings.parentPinHash; },
+    setPin(pin) {
+      pin = String(pin || '').trim();
+      if (pin.length < 6) return { ok: false, msg: '密码至少需要 6 位，防止孩子轻易猜出' };
+      if (/^(0+|1+|123456|654321|888888|666666)$/.test(pin)) return { ok: false, msg: '密码过于简单，请换一个更安全的密码' };
+      state.settings.parentPinHash = Store.hashPin(pin);
+      delete state.settings.parentPin;
+      state.settings.pinFailCount = 0;
+      state.settings.pinLockUntil = 0;
+      Store.save();
+      return { ok: true };
+    },
+    verifyPin(pin) {
+      const st = state.settings, now = Date.now();
+      if (st.pinLockUntil && now < st.pinLockUntil) {
+        const sec = Math.ceil((st.pinLockUntil - now) / 1000);
+        return { ok: false, locked: true, msg: `连续输错次数过多，已锁定，请 ${sec} 秒后再试` };
+      }
+      if (!st.parentPinHash) return { ok: false, unset: true, msg: '请家长先打开【家长管理后台】设置专属密码' };
+      if (Store.hashPin(String(pin || '').trim()) === st.parentPinHash) {
+        st.pinFailCount = 0; st.pinLockUntil = 0; Store.save();
+        return { ok: true };
+      }
+      st.pinFailCount = (st.pinFailCount || 0) + 1;
+      if (st.pinFailCount >= 3) {
+        st.pinLockUntil = now + 5 * 60 * 1000;
+        st.pinFailCount = 0;
+        Store.save();
+        return { ok: false, locked: true, msg: '连续输错 3 次，已锁定 5 分钟！' };
+      }
+      Store.save();
+      return { ok: false, msg: `密码错误（还剩 ${3 - st.pinFailCount} 次机会）` };
+    }
+  };
+  window.Store = Store;
+
+  // 页面启动、切回前台、网络恢复时自动同步
+  setTimeout(() => Store.sync(), 200);
+  window.addEventListener('online', () => Store.sync());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.sync(); });
+})();

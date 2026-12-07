@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#111622">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="火线学习营">
+  <title>火线学习营 · 小学三年级同步特训</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/cf/hero_swat.jpg">
+  <link rel="apple-touch-icon" href="assets/cf/hero_swat.jpg">
+  <link rel="stylesheet" href="css/style.css?v=8">
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="brand" id="avatarSwitch" title="点击切换特战角色">
+        <div class="brand-top">
+          <img class="brand-avatar" id="sideAvatar" src="assets/cf/hero_swat.jpg" alt="特战角色">
+          <div>
+            <div class="brand-name">🔥 火线学习营</div>
+            <div class="brand-sub" id="brandSub">三年级特训</div>
+          </div>
+        </div>
+        <div class="brand-rank" id="sideRank">🔰 列兵</div>
+      </div>
+      <nav id="nav">
+        <a data-route="home">🎯 作战指挥部</a>
+        <a data-route="learn">📖 课本同步</a>
+        <a data-route="homework">✏️ 每日作战作业</a>
+        <a data-route="exam">📝 单元实战考卷</a>
+        <a data-route="repeat">🎧 英语无线电复读</a>
+        <a data-route="oral">⚡ 极速口算靶场</a>
+        <a data-route="mistakes">💣 错题排雷本</a>
+        <a data-route="points">💰 赏金与军衔</a>
+      </nav>
+      <div class="side-points" id="sidePoints"></div>
+    </aside>
+    <main id="view"></main>
+    <nav id="mobileNav" class="mobile-nav">
+      <a data-route="home"><span>🎯</span>指挥部</a>
+      <a data-route="learn"><span>📖</span>课本</a>
+      <a data-route="homework"><span>✏️</span>作业</a>
+      <a data-route="exam"><span>📝</span>考卷</a>
+      <a data-route="repeat"><span>🎧</span>英语</a>
+      <a data-route="points"><span>💰</span>赏金</a>
+    </nav>
+  </div>
+  <div id="toast"></div>
+  <div id="modal" class="hidden"><div class="modal-box" id="modalBox"></div></div>
+
+  <script src="js/store.js?v=8"></script>
+  <script src="js/curriculum.js?v=8"></script>
+  <script src="js/bank/chinese.js?v=8"></script>
+  <script src="js/bank/math.js?v=8"></script>
+  <script src="js/bank/english.js?v=8"></script>
+  <script src="js/bank/science.js?v=8"></script>
+  <script src="js/questions.js?v=8"></script>
+  <script src="js/points.js?v=8"></script>
+  <script src="js/speech.js?v=8"></script>
+  <script src="js/ai.js?v=8"></script>
+  <script src="js/app.js?v=8"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      navigator.serviceWorker.register('./sw.js').catch(function(){});
+    }
+  </script>
+</body>
+</html>

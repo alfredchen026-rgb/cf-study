@@ -1,0 +1,356 @@
+/* 独立家长管理后台（与孩子端完全分离，支持强密码哈希、3次试错锁定、10分钟无操作自动上锁） */
+(function () {
+  const C = CURRICULUM;
+  const $ = sel => document.querySelector(sel);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const subName = s => C.semesters.up.subjects[s].name;
+  const fmt = x => Points.fmt(x);
+
+  let unlocked = false;
+  let idleTimer = null;
+
+  const UI = window.UI = {
+    toast(msg, cls) {
+      const el = document.createElement('div');
+      el.className = 'toast-item ' + (cls || ''); el.textContent = msg;
+      $('#toast').appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    },
+    modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); },
+    close() { $('#modal').classList.add('hidden'); },
+    confirm(msg, ok) {
+      UI.modal(`<h3>${esc(msg)}</h3><div class="row" style="justify-content:flex-end;margin-top:20px"><button class="btn ghost" id="cNo">取消</button><button class="btn" id="cYes">确定</button></div>`);
+      $('#cNo').onclick = UI.close; $('#cYes').onclick = () => { UI.close(); ok(); };
+    }
+  };
+  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') UI.close(); });
+
+  function resetIdle() {
+    if (!unlocked) return;
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { unlocked = false; render(); UI.toast('🔒 超过 10 分钟未操作，已自动锁定'); }, 10 * 60 * 1000);
+  }
+  ['click', 'keydown', 'mousemove'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
+
+  function renderSetup() {
+    $('#adminApp').innerHTML = `<div class="login-card">
+      <h1 style="margin:0 0 8px">🔒 首次设置家长专属密码</h1>
+      <div class="sub">孩子端软件已完全隐藏后台入口。请设置一个至少 6 位的家长专属密码（不存明文，防止孩子偷改积分）。</div>
+      <label class="field" style="margin-bottom:12px">设置新密码（至少 6 位，如字母+数字）<input type="password" id="p1" placeholder="请输入至少 6 位密码" autocomplete="new-password"></label>
+      <label class="field" style="margin-bottom:12px">再次确认密码<input type="password" id="p2" placeholder="请再输入一次" autocomplete="new-password"></label>
+      <div id="err" style="color:var(--red);font-size:13px;min-height:20px"></div>
+      <button class="btn green big" style="width:100%;margin-top:8px" id="setupBtn">✅ 保存并进入家长后台</button>
+    </div>`;
+    const goSet = () => {
+      const a = $('#p1').value.trim(), b = $('#p2').value.trim();
+      if (a !== b) { $('#err').textContent = '两次输入的密码不一致'; return; }
+      const res = Store.setPin(a);
+      if (!res.ok) { $('#err').textContent = res.msg; return; }
+      unlocked = true; resetIdle(); UI.toast('✅ 家长专属密码已设置'); render();
+    };
+    $('#setupBtn').onclick = goSet;
+    $('#p2').onkeydown = e => { if (e.key === 'Enter') goSet(); };
+    $('#p1').focus();
+  }
+
+  function renderLogin() {
+    $('#adminApp').innerHTML = `<div class="login-card">
+      <h1 style="margin:0 0 8px">🔒 家长指挥官独立后台</h1>
+      <div class="sub">请输入家长专属密码登录（连续输错 3 次将自动锁定 5 分钟）。</div>
+      <label class="field" style="margin-bottom:12px">家长密码<input type="password" id="pinIn" placeholder="请输入家长密码" autocomplete="off" style="font-size:18px"></label>
+      <div id="err" style="color:var(--red);font-size:13px;min-height:20px"></div>
+      <button class="btn big" style="width:100%;margin-top:8px" id="loginBtn">🔓 解锁后台</button>
+    </div>`;
+    const tryLogin = () => {
+      const res = Store.verifyPin($('#pinIn').value);
+      if (res.ok) { unlocked = true; resetIdle(); render(); }
+      else { $('#err').textContent = res.msg; $('#pinIn').value = ''; $('#pinIn').focus(); }
+    };
+    $('#loginBtn').onclick = tryLogin;
+    $('#pinIn').onkeydown = e => { if (e.key === 'Enter') tryLogin(); };
+    $('#pinIn').focus();
+  }
+
+  function renderPanel() {
+    const s = Store.state, st = s.settings, semKey = Course.semesterKey(), lv = Points.level();
+    const days = []; for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() - i); days.push(Store.today(d)); }
+    const editable = ['checkin', 'lessonRead', 'homeworkPass', 'perfectHomework', 'earlyBird', 'weeklyFull', 'schoolHwAll', 'extraHwItem', 'extraHwCap', 'examStep', 'examPerfect', 'examImprove', 'examRetryPass', 'repeatCap', 'mistakeFix', 'mistakeFixCap', 'oralRecord', 'recite'];
+    const plan = Store.plan();
+    const aiCfg = AIHelper.getConfig();
+    const subLabel = k => ({ chinese: '语文', math: '数学', english: '英语', science: '科学', other: '其他' }[k] || '其他');
+    $('#adminApp').innerHTML = `<div class="admin-wrap">
+      <div class="admin-header">
+        <div>
+          <h1>🔒 家长指挥官独立后台</h1>
+          <div style="color:#94a3b8;font-size:13px;margin-top:4px">当前孩子：${esc(s.profile.name)} · ${Course.semester().label} · ${lv.name} · 可用零花钱 ¥${fmt(s.points.balance)}</div>
+        </div>
+        <div class="row">
+          <button class="btn small ghost" id="chgPinBtn">🔑 修改家长密码</button>
+          <button class="btn small red" id="lockBtn">🔒 立即锁定退出</button>
+        </div>
+      </div>
+      <div class="admin-body">
+        <div class="card" style="background:#fff7ed;border-color:#fdba74;margin-bottom:14px">
+          <b>🛡️ 安全提示：</b>孩子端已彻底移除后台入口。您可以把 <code>家长管理后台.bat</code> 剪切到私密文件夹或 U 盘里使用，或收藏 <code>http://localhost:8765/app/admin.html</code>。本页 10 分钟无操作自动锁定。
+        </div>
+        <div class="card" style="background:#f0f9ff;border-color:#7dd3fc;margin-bottom:16px" id="mobileSyncCard">
+          <b>☁️ GitHub 私有云同步（推荐：电脑带去公司，老款 iPad / 安卓手机在家照常学习并实时同步）</b>
+          <div class="muted" style="margin:6px 0 10px;line-height:1.7">
+            状态：${Store.getCloud() ? '<b style="color:var(--green)">✅ 已开启私有云同步</b>（Gist ID: ' + esc(Store.getCloud().gistId) + '）' : '未配置（当前仅局域网同步）'}
+          </div>
+          <div class="row" style="margin-bottom:8px">
+            <input type="password" id="ghToken" placeholder="GitHub Token（只需勾选 gist 权限）" style="width:280px" value="${esc(Store.getCloud() ? Store.getCloud().token : '')}">
+            <input type="text" id="ghGistId" placeholder="私有 Gist ID（留空则自动新建）" style="width:240px" value="${esc(Store.getCloud() ? Store.getCloud().gistId : '')}">
+            <button class="btn small green" id="ghSaveBtn">☁️ 一键开启 / 绑定云同步</button>
+            ${Store.getCloud() ? '<button class="btn small red" id="ghClearBtn">关闭云同步</button>' : ''}
+          </div>
+          ${Store.getCloud() ? `<div style="background:#fff;padding:10px 12px;border-radius:10px;border:1px solid #bae6fd;margin-top:8px;font-size:13px;line-height:1.8">
+            <b>📋 手机/平板同步口令（复制粘贴到安卓 App 同步弹窗里即可）：</b><br>
+            <input type="text" readonly value="${esc(Store.exportCloudCode())}" style="width:100%;font-family:monospace;font-size:12px" onclick="this.select()"><br>
+            <b>📱 老款 iPad 一键绑定链接（部署到 GitHub Pages 后，在 iPad Safari 打开一次再点“添加到主屏幕”）：</b><br>
+            <input type="text" readonly value="${esc(location.origin + location.pathname.replace('admin.html', 'index.html') + '#sync=' + encodeURIComponent(Store.exportCloudCode().slice(8)))}" style="width:100%;font-family:monospace;font-size:12px" onclick="this.select()">
+          </div>` : ''}
+          <div class="muted" style="margin-top:10px;line-height:1.7" id="syncInfoBox"></div>
+        </div>
+
+        <h2>📸 今日钉钉作业发布（${Store.today()}）</h2>
+        <div class="card" style="border-top:4px solid #0284c7">
+          <div class="muted" style="margin-bottom:10px">上传钉钉老师发的作业截图（或直接按 <b>Ctrl+V</b> 粘贴截图 / 粘贴作业文字），系统自动拆分成<b>① 学校当天作业清单</b>和<b>② 课外拓展清单</b>并同步给孩子端。</div>
+          <div class="row" style="margin-bottom:10px">
+            <label class="btn small">📷 选择钉钉作业截图<input type="file" id="ddImgFile" accept="image/*" class="hidden"></label>
+            <span id="ddImgStatus" class="muted">未选择截图（也可以直接在此区域按 Ctrl+V 粘贴截图）</span>
+          </div>
+          <textarea id="ddRawText" rows="3" style="width:100%;margin-bottom:10px" placeholder="（可选）也可以直接把钉钉群里的作业文字粘贴在这里（即使没配 AI Key 也能免 Key 自动按科目拆分）"></textarea>
+          <div class="row">
+            <button class="btn green" id="ddParseBtn">🤖 智能生成今日学校清单 + 课外清单</button>
+            <span id="ddParseMsg" class="muted"></span>
+          </div>
+
+          <div class="grid grid-2" style="margin-top:16px">
+            <div style="background:#f8fafc;padding:12px;border-radius:10px;border:1px solid var(--border)">
+              <h3>🏫 学校当天作业清单（必做优先，${plan.school.filter(x => x.done).length}/${plan.school.length}）</h3>
+              ${plan.school.map(x => `<div class="row space" style="padding:6px 0;border-bottom:1px dashed var(--border)">
+                <span>${x.done ? '✅' : '⬜'} <b>[${subLabel(x.subject)}]</b> ${esc(x.text)}</span>
+                <button class="btn small red" data-del-school="${x.id}">删</button>
+              </div>`).join('') || '<div class="muted">今天还没有发布学校作业</div>'}
+              <div class="row" style="margin-top:8px">
+                <select id="addSchSub"><option value="chinese">语文</option><option value="math">数学</option><option value="english">英语</option><option value="science">科学</option><option value="other">其他</option></select>
+                <input type="text" id="addSchTxt" placeholder="手动补充一条学校作业" style="flex:1">
+                <button class="btn small" id="addSchBtn">添加</button>
+              </div>
+            </div>
+            <div style="background:#f8fafc;padding:12px;border-radius:10px;border:1px solid var(--border)">
+              <h3>🚀 课外拓展清单（学校作业完成后解锁，${plan.extra.filter(x => x.done).length}/${plan.extra.length}）</h3>
+              ${plan.extra.map(x => `<div class="row space" style="padding:6px 0;border-bottom:1px dashed var(--border)">
+                <span>${x.done ? '✅' : '⬜'} <b>[${subLabel(x.subject)}]</b> ${esc(x.text)}</span>
+                <button class="btn small red" data-del-extra="${x.id}">删</button>
+              </div>`).join('') || '<div class="muted">今天还没有课外拓展清单</div>'}
+              <div class="row" style="margin-top:8px">
+                <select id="addExtSub"><option value="chinese">语文</option><option value="math">数学</option><option value="english">英语</option><option value="science">科学</option><option value="other">其他</option></select>
+                <input type="text" id="addExtTxt" placeholder="手动补充一条课外作业" style="flex:1">
+                <button class="btn small" id="addExtBtn">添加</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <h2>🤖 AI 识图拆作业 & 拍照批改错题配置</h2>
+        <div class="card">
+          <div class="muted" style="margin-bottom:10px">配置后，既能直接<b>识别钉钉作业截图</b>，也能让孩子做完纸质作业后<b>拍照给 AI 自动检查并指导错题</b>！推荐申请免费的<b>智谱 AI（GLM-4V-Flash）</b> API Key。</div>
+          <div class="grid grid-4">
+            <label class="field">服务商预设<select id="aiProvider">
+              <option value="zhipu" ${aiCfg.provider === 'zhipu' ? 'selected' : ''}>智谱 AI（GLM-4V-Flash 免费）</option>
+              <option value="qwen" ${aiCfg.provider === 'qwen' ? 'selected' : ''}>阿里通义千问（Qwen-VL）</option>
+              <option value="custom" ${aiCfg.provider === 'custom' ? 'selected' : ''}>自定义 OpenAI 兼容</option>
+            </select></label>
+            <label class="field">接口地址 Base URL<input type="text" id="aiBaseUrl" value="${esc(aiCfg.baseUrl)}"></label>
+            <label class="field">视觉模型名称<input type="text" id="aiModel" value="${esc(aiCfg.model)}"></label>
+            <label class="field">API Key<input type="password" id="aiKey" value="${esc(aiCfg.apiKey)}" placeholder="填入您的 API Key"></label>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn small green" id="saveAiBtn">💾 保存 AI 配置</button>
+            <span class="muted">${AIHelper.hasKey() ? '✅ 已配置 API Key（支持截图识别与拍照批改）' : '未配置 Key（当前仅支持粘贴钉钉文字自动拆单）'}</span>
+          </div>
+        </div>
+
+        <h2>📊 最近 14 天战报</h2>
+        <table><tr><th>日期</th><th>签到</th><th>完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当天赚取(¥)</th></tr>
+        ${days.map(d => { const day = s.daily[d] || { homework: {} }; const rp = s.repeatStats[d]; const pts = Points.round2(s.points.log.filter(l => l.date === d && l.pts > 0).reduce((a, b) => a + b.pts, 0));
+          return `<tr><td>${d}</td><td>${s.checkins.includes(d) ? '✅' : ''}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句 ' + Math.round(rp.sumAcc / rp.count) + '%' : '-'}</td><td><b>¥${fmt(pts)}</b></td></tr>`; }).join('')}</table>
+
+        <h2>👤 基本设置</h2>
+        <div class="card grid grid-4">
+          <label class="field">孩子代号/昵称<input type="text" id="sName" value="${esc(s.profile.name)}"></label>
+          <label class="field">当前学期<select id="sSem"><option value="auto" ${st.semester === 'auto' ? 'selected' : ''}>按日期自动</option><option value="up" ${st.semester === 'up' ? 'selected' : ''}>三年级上册</option><option value="down" ${st.semester === 'down' ? 'selected' : ''}>三年级下册</option></select></label>
+          <label class="field">每日作业每科题数<input type="number" id="sPer" min="3" max="20" value="${st.perSubject}"></label>
+          <label class="field">考卷题数<input type="number" id="sExam" min="10" max="50" value="${st.examSize}"></label>
+          <label class="field">上册开学日期<input type="date" id="sUp" value="${st.upStart}"></label>
+          <label class="field">下册开学日期<input type="date" id="sDown" value="${st.downStart}"></label>
+          <label class="field">考试时长（分钟）<input type="number" id="sMin" min="10" max="90" value="${st.examMinutes}"></label>
+        </div>
+        <div class="card" style="margin-top:12px"><b>开启的科目：</b>${C.subjectOrder.map(x => `<label style="margin-right:16px"><input type="checkbox" data-on="${x}" ${st.subjectsOn[x] !== false ? 'checked' : ''}> ${subName(x)}</label>`).join('')}</div>
+
+        <h2>📍 教材进度（${Course.semester().label}，当前第 ${Course.weekNo()} 周）</h2>
+        <div class="card grid grid-2">${C.subjectOrder.map(x => { const key = semKey + '-' + x; const ov = st.unitOverride[key]; return `<label class="field">${subName(x)}：学校实际讲到
+          <select data-ov="${key}"><option value="">按开学日期自动推算（目前：${esc(Course.subject(x).units[(() => { const t = st.unitOverride[key]; delete st.unitOverride[key]; const i = Course.unitIndex(x); if (t !== undefined) st.unitOverride[key] = t; return i; })()].title)}）</option>
+          ${Course.subject(x).units.map((u, i) => `<option value="${i}" ${String(ov) === String(i) ? 'selected' : ''}>${esc(u.title)}</option>`).join('')}</select></label>`; }).join('')}</div>
+
+        <h2>⚙️ 赏金数值调整（1 积分 = ¥1.00，支持小数如 0.05）</h2>
+        <div class="card grid grid-4">${editable.map(k => `<label class="field">${Points.RULES[k].name}<input type="number" step="0.01" data-rv="${k}" value="${Points.val(k)}"></label>`).join('')}</div>
+
+        <div class="row" style="margin-top:14px"><button class="btn green big" id="saveSet">💾 保存所有设置</button></div>
+
+        <h2>💵 赏金商城奖励管理</h2>
+        <div class="card"><table><tr><th>奖励</th><th>所需积分（元）</th><th></th></tr>${s.rewards.map(r => `<tr><td>${esc(r.name)}</td><td>¥${fmt(r.cost)}</td><td><button class="btn small red" data-delrw="${r.id}">删除</button></td></tr>`).join('')}</table>
+          <div class="row" style="margin-top:10px"><input type="text" id="rwName" placeholder="奖励名称，如：兑换 ¥20 零花钱"><input type="number" step="0.01" id="rwCost" placeholder="积分" style="width:110px"><button class="btn small" id="rwAdd">添加奖励</button></div>
+          ${s.redeemed.length ? '<h3 style="margin-top:14px">兑换记录</h3>' + s.redeemed.slice(0, 20).map(r => `<div class="muted">${r.date}　${esc(r.name)}　-¥${fmt(r.cost)}</div>`).join('') : ''}</div>
+
+        <h2>✋ 家长手动奖惩（元）</h2>
+        <div class="card row">
+          <button class="btn green" id="reciteBtn">📜 背诵打卡通过 +¥${fmt(Points.val('recite'))}</button>
+          <input type="text" id="pNote" placeholder="原因，如：主动做家务"><input type="number" step="0.01" id="pPts" placeholder="金额（可为负数）" style="width:150px"><button class="btn" id="pAward">确定</button>
+        </div>
+
+        <h2>💾 数据备份与重置</h2>
+        <div class="card row"><button class="btn ghost" id="exportBtn">导出 JSON 备份</button><label class="btn ghost">导入 JSON 备份<input type="file" id="importFile" accept=".json" class="hidden"></label><button class="btn red" id="resetBtn">清空所有学习数据</button></div>
+      </div>
+    </div>`;
+
+    $('#lockBtn').onclick = () => { unlocked = false; render(); };
+
+    // 钉钉截图上传 & Ctrl+V 粘贴截图 & AI 拆单
+    let ddImgData = null;
+    $('#ddImgFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { ddImgData = await AIHelper.compressImage(f, 1280, 0.82); $('#ddImgStatus').innerHTML = '<b style="color:var(--green)">✅ 已载入截图：' + esc(f.name) + '</b>'; }
+      catch (err) { UI.toast('读取图片失败：' + err.message); }
+    };
+    document.onpaste = async e => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          const f = it.getAsFile();
+          if (f) {
+            ddImgData = await AIHelper.compressImage(f, 1280, 0.82);
+            const stEl = $('#ddImgStatus');
+            if (stEl) stEl.innerHTML = '<b style="color:var(--green)">✅ 已通过 Ctrl+V 粘贴钉钉截图！</b>';
+            UI.toast('📷 已粘贴作业截图，点击「智能生成」即可拆单');
+            break;
+          }
+        }
+      }
+    };
+    $('#ddParseBtn').onclick = async () => {
+      const rawText = $('#ddRawText').value.trim();
+      if (!ddImgData && !rawText) return UI.toast('请先上传/粘贴钉钉作业截图，或粘贴作业文字');
+      $('#ddParseBtn').disabled = true;
+      $('#ddParseMsg').textContent = ddImgData ? '🤖 AI 正在识别钉钉截图并拆分清单（约 3~8 秒）...' : '⚡ 正在解析作业清单...';
+      try {
+        const res = await AIHelper.parseDingTalkHomework(ddImgData, rawText);
+        const p = Store.plan();
+        p.school = res.school;
+        p.extra = res.extra;
+        p.schoolAwarded = false;
+        p.extraAwarded = {};
+        Store.save();
+        UI.toast(`✅ 已生成 ${res.school.length} 项学校作业 + ${res.extra.length} 项课外作业！`);
+        render();
+      } catch (err) {
+        $('#ddParseBtn').disabled = false;
+        $('#ddParseMsg').innerHTML = '<span style="color:var(--red)">❌ ' + esc(err.message) + '</span>';
+      }
+    };
+    document.querySelectorAll('[data-del-school]').forEach(b => b.onclick = () => {
+      const p = Store.plan(); p.school = p.school.filter(x => x.id !== b.dataset.delSchool); Store.save(); render();
+    });
+    document.querySelectorAll('[data-del-extra]').forEach(b => b.onclick = () => {
+      const p = Store.plan(); p.extra = p.extra.filter(x => x.id !== b.dataset.delExtra); Store.save(); render();
+    });
+    $('#addSchBtn').onclick = () => {
+      const txt = $('#addSchTxt').value.trim(); if (!txt) return;
+      Store.plan().school.push({ id: Store.uid(), subject: $('#addSchSub').value, text: txt, done: false, feedback: '' });
+      Store.save(); render();
+    };
+    $('#addExtBtn').onclick = () => {
+      const txt = $('#addExtTxt').value.trim(); if (!txt) return;
+      Store.plan().extra.push({ id: Store.uid(), subject: $('#addExtSub').value, text: txt, action: '', done: false, feedback: '' });
+      Store.save(); render();
+    };
+    $('#aiProvider').onchange = e => {
+      const pr = AIHelper.PRESETS[e.target.value];
+      if (pr && pr.baseUrl) { $('#aiBaseUrl').value = pr.baseUrl; $('#aiModel').value = pr.model; }
+    };
+    $('#saveAiBtn').onclick = () => {
+      st.aiConfig = {
+        provider: $('#aiProvider').value,
+        baseUrl: $('#aiBaseUrl').value.trim(),
+        model: $('#aiModel').value.trim(),
+        apiKey: $('#aiKey').value.trim()
+      };
+      Store.save();
+      UI.toast('✅ AI 识图与批改配置已保存（将同步到所有设备）');
+      render();
+    };
+    $('#ghSaveBtn').onclick = async () => {
+      const tk = $('#ghToken').value.trim(), gid = $('#ghGistId').value.trim();
+      if (!tk) return UI.toast('请先填写 GitHub Token');
+      try {
+        if (gid) {
+          Store.setCloud(tk, gid);
+          const ok = await Store.sync(false);
+          UI.toast(ok ? '☁️ 已绑定私有云并同步完成！' : '⚠ 绑定失败，请检查 Token 和 Gist ID');
+        } else {
+          UI.toast('正在 GitHub 创建私有云存档...');
+          await Store.createPrivateGist(tk);
+          UI.toast('☁️ 私有云存档创建成功！现在可复制口令给手机/iPad');
+        }
+        render();
+      } catch (e) { UI.toast('❌ ' + e.message); }
+    };
+    if ($('#ghClearBtn')) $('#ghClearBtn').onclick = () => { Store.setCloud('', ''); UI.toast('已关闭 GitHub 云同步'); render(); };
+    fetch('/api/info').then(r => r.json()).then(info => {
+      const box = $('#syncInfoBox');
+      if (!box) return;
+      box.innerHTML = `局域网直连地址（同 Wi-Fi）：<b style="color:#0369a1;user-select:all">${esc(info.url)}</b>`;
+    }).catch(() => {});
+    $('#chgPinBtn').onclick = () => {
+      UI.modal(`<h3>🔑 修改家长密码</h3>
+        <label class="field" style="margin-bottom:10px">新密码（至少 6 位）<input type="password" id="np1"></label>
+        <label class="field" style="margin-bottom:10px">确认新密码<input type="password" id="np2"></label>
+        <div id="npErr" style="color:var(--red);font-size:13px"></div>
+        <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="UI.close()">取消</button><button class="btn green" id="npOk">保存新密码</button></div>`);
+      $('#npOk').onclick = () => {
+        const a = $('#np1').value.trim(), b = $('#np2').value.trim();
+        if (a !== b) { $('#npErr').textContent = '两次输入不一致'; return; }
+        const res = Store.setPin(a);
+        if (!res.ok) { $('#npErr').textContent = res.msg; return; }
+        UI.close(); UI.toast('✅ 家长密码已更新');
+      };
+    };
+    $('#saveSet').onclick = () => {
+      s.profile.name = $('#sName').value.trim() || '小特种兵';
+      st.semester = $('#sSem').value; st.upStart = $('#sUp').value || st.upStart; st.downStart = $('#sDown').value || st.downStart;
+      st.perSubject = Math.min(20, Math.max(3, Number($('#sPer').value) || 5));
+      st.examSize = Math.min(50, Math.max(10, Number($('#sExam').value) || 20));
+      st.examMinutes = Math.min(90, Math.max(10, Number($('#sMin').value) || 30));
+      document.querySelectorAll('[data-on]').forEach(c => st.subjectsOn[c.dataset.on] = c.checked);
+      document.querySelectorAll('[data-ov]').forEach(sel => { if (sel.value === '') delete st.unitOverride[sel.dataset.ov]; else st.unitOverride[sel.dataset.ov] = Number(sel.value); });
+      document.querySelectorAll('[data-rv]').forEach(inp => { const k = inp.dataset.rv; if (inp.value !== '' && Number(inp.value) !== Points.RULES[k].value) st.ruleValues[k] = Number(inp.value); else delete st.ruleValues[k]; });
+      Store.save(); UI.toast('✅ 设置已保存（孩子端刷新后同步）'); render();
+    };
+    document.querySelectorAll('[data-delrw]').forEach(b => b.onclick = () => { s.rewards = s.rewards.filter(r => r.id !== b.dataset.delrw); Store.save(); render(); });
+    $('#rwAdd').onclick = () => { const n = $('#rwName').value.trim(), c = Number($('#rwCost').value); if (!n || !c) return UI.toast('请填写奖励名称和积分'); s.rewards.push({ id: Store.uid(), name: n, cost: c }); Store.save(); render(); };
+    $('#reciteBtn').onclick = () => { Points.award('recite', Points.val('recite'), '背诵打卡（家长确认）'); render(); };
+    $('#pAward').onclick = () => { const p = Number($('#pPts').value); if (!p) return UI.toast('请输入金额'); Points.award('parent', p, '家长：' + ($('#pNote').value.trim() || (p > 0 ? '奖励' : '扣除'))); render(); };
+    $('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `火线学习营备份-${Store.today()}.json`; a.click(); };
+    $('#importFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { Store.importJSON(rd.result); UI.toast('✅ 导入成功'); render(); } catch (err) { UI.toast('导入失败：文件格式不正确'); } }; rd.readAsText(f); };
+    $('#resetBtn').onclick = () => UI.confirm('确定清空所有学习记录和赏金积分吗？此操作不可恢复！', () => { Store.reset(); unlocked = false; render(); });
+  }
+
+  function render() {
+    if (!Store.hasPin()) return renderSetup();
+    if (!unlocked) return renderLogin();
+    renderPanel();
+  }
+  render();
+})();

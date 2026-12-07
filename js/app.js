@@ -1,0 +1,772 @@
+/* 主程序：火线学习营（CF 特战风格 + 1:1 零花钱积分） */
+(function () {
+  const C = CURRICULUM;
+  const $ = sel => document.querySelector(sel);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const subName = s => C.semesters.up.subjects[s].name;
+  const subTag = s => `<span class="subject-tag s-${s}">${C.subjectIcon[s]} ${subName(s)}</span>`;
+  const fmt = x => Points.fmt(x);
+
+  const AVATARS = [
+    { id: 'swat', name: '斯沃特 · SWAT', img: 'assets/cf/hero_swat.jpg', desc: '冷静果断的蓝盔特警' },
+    { id: 'fox',  name: '灵狐者 · FOX',  img: 'assets/cf/hero_fox.jpg',  desc: '机敏精准的特战尖兵' }
+  ];
+  function curAvatar() {
+    const p = Store.state.profile;
+    if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战角色', img: p.customAvatar, desc: '自定义 CF 角色造型' };
+    return AVATARS.find(a => a.id === p.avatar) || AVATARS[0];
+  }
+
+  let parentUnlocked = false;
+  let activeTimer = null;
+
+  /* ================= 通用 UI ================= */
+  const UI = window.UI = {
+    toast(msg, cls) {
+      const el = document.createElement('div');
+      el.className = 'toast-item ' + (cls || ''); el.textContent = msg;
+      $('#toast').appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    },
+    modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); },
+    close() { $('#modal').classList.add('hidden'); },
+    confirm(msg, ok) {
+      UI.modal(`<h3>${esc(msg)}</h3><div class="row" style="justify-content:flex-end;margin-top:20px"><button class="btn ghost" id="cNo">取消</button><button class="btn" id="cYes">确定</button></div>`);
+      $('#cNo').onclick = UI.close; $('#cYes').onclick = () => { UI.close(); ok(); };
+    },
+    chooseAvatar() {
+      const cur = curAvatar().id, p = Store.state.profile;
+      const list = AVATARS.concat(p.customAvatar ? [{ id: 'custom', name: p.customAvatarName || '自定义特战角色', img: p.customAvatar, desc: '已上传的 CF 图片' }] : []);
+      UI.modal(`<h3>🎖️ 选择你的火线特战角色</h3>
+        <div class="muted">选一个你最喜欢的造型，或上传电脑里的穿越火线角色图片（如飞虎队、奥摩、刀锋、火麒麟等）！</div>
+        <div class="avatar-grid">${list.map(a => `<div class="avatar-opt ${a.id === cur ? 'selected' : ''}" data-av="${a.id}">
+          <img src="${a.img}" alt="${esc(a.name)}"><div style="font-weight:bold;margin-top:6px">${esc(a.name)}</div>
+          <div class="muted" style="font-size:12px">${esc(a.desc)}</div></div>`).join('')}</div>
+        <div class="row space" style="margin-top:16px">
+          <label class="btn small ghost">📁 上传自定义 CF 角色图片<input type="file" id="customAvFile" accept="image/*" class="hidden"></label>
+          <button class="btn ghost" onclick="UI.close()">关闭</button>
+        </div>`);
+      document.querySelectorAll('[data-av]').forEach(el => el.onclick = () => {
+        Store.state.profile.avatar = el.dataset.av; Store.save();
+        UI.close(); refreshSide();
+        const active = document.querySelector('#nav a.active');
+        if (active && active.dataset.route === 'home') go('home');
+        UI.toast('🎖️ 已切换特战角色：' + curAvatar().name);
+      });
+      $('#customAvFile').onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => {
+          Store.state.profile.customAvatar = rd.result;
+          Store.state.profile.customAvatarName = f.name.replace(/\.[^.]+$/, '').slice(0, 12);
+          Store.state.profile.avatar = 'custom';
+          Store.save(); UI.close(); refreshSide();
+          const active = document.querySelector('#nav a.active');
+          if (active && active.dataset.route === 'home') go('home');
+          UI.toast('🎖️ 已换上自定义 CF 角色造型！');
+        };
+        rd.readAsDataURL(f);
+      };
+    }
+  };
+  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') UI.close(); });
+  $('#avatarSwitch').onclick = () => UI.chooseAvatar();
+
+  function syncBadgeHtml() {
+    const st = Store.syncStatus;
+    const txt = st === 'cloud' ? '☁️ 云端已同步' : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : '⚪ 离线学习中';
+    const cls = st === 'cloud' ? 'synced' : st;
+    return `<div class="sync-pill ${cls}" id="syncBtn" title="点击配置同步或立即同步">${txt}</div>`;
+  }
+  function refreshSide() {
+    const s = Store.state, lv = Points.level(), av = curAvatar();
+    $('#sideAvatar').src = av.img;
+    $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
+    $('#sideRank').textContent = lv.name;
+    $('#sidePoints').innerHTML = `赏金积分（1:1）<br><b>${fmt(s.points.balance)}</b> <span class="rmb">≈ ¥${fmt(s.points.balance)}</span><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
+    const sb = $('#syncBtn');
+    if (sb) sb.onclick = () => {
+      const curUrl = Store.getSyncUrl() || '';
+      const hasCloud = !!Store.getCloud();
+      UI.modal(`<h3>📡 多端同步设置</h3>
+        <div class="muted" style="margin-bottom:12px">支持 <b>☁️ GitHub 私有云同步</b>（公司/家里/iPad/安卓跨网互通）和 <b>📡 家庭局域网同步</b>。</div>
+        <div class="card" style="background:#f0fdf4;border-color:#86efac;margin-bottom:12px">
+          <b>☁️ 云端同步状态：${hasCloud ? '✅ 已绑定私有云' : '未绑定'}</b>
+          <label class="field" style="margin-top:8px">粘贴家长后台生成的同步口令（CFCLOUD:...）
+            <input type="text" id="cloudCodeIn" placeholder="CFCLOUD:...">
+          </label>
+          <div class="row" style="margin-top:8px">
+            <button class="btn small green" id="bindCloudBtn">☁️ 绑定并同步</button>
+            ${hasCloud ? '<button class="btn small ghost" id="syncNowBtn">🔄 立即同步</button><button class="btn small red" id="unbindCloudBtn">解绑云同步</button>' : ''}
+          </div>
+        </div>
+        ${window.AndroidBridge ? `<button class="btn" style="width:100%;margin-bottom:10px" id="autoFindPc">🔍 局域网一键搜索当前 Wi-Fi 下的电脑</button><div id="scanMsg" class="muted" style="min-height:18px;margin-bottom:8px"></div>` : ''}
+        <label class="field">局域网电脑地址（仅局域网模式使用）
+          <input type="text" id="manualSyncUrl" value="${esc(curUrl)}" placeholder="http://192.168.x.x:8765">
+        </label>
+        <div class="row" style="justify-content:flex-end;margin-top:14px">
+          <button class="btn ghost" onclick="UI.close()">关闭</button>
+          <button class="btn" id="saveSyncUrl">保存局域网地址</button>
+        </div>`);
+      $('#bindCloudBtn').onclick = () => {
+        try {
+          Store.importCloudCode($('#cloudCodeIn').value);
+          Store.sync(false).then(ok => {
+            UI.toast(ok ? '☁️ 云同步绑定成功，数据已同步！' : '⚠ 已保存口令，但暂时连不上 GitHub，请检查网络');
+            if (ok) UI.close();
+          });
+        } catch (e) { UI.toast('❌ 同步口令格式不对，请从家长后台完整复制'); }
+      };
+      if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 云端同步完成！' : '⚪ 同步失败，请检查网络'); if (ok) UI.close(); });
+      if ($('#unbindCloudBtn')) $('#unbindCloudBtn').onclick = () => { Store.setCloud('', ''); UI.toast('已解绑云同步'); UI.close(); refreshSide(); };
+      if ($('#autoFindPc')) $('#autoFindPc').onclick = () => {
+        $('#scanMsg').textContent = '📡 正在扫描当前 Wi-Fi 网段（约 1~2 秒）...';
+        $('#autoFindPc').disabled = true;
+        window._manualDiscoverCb = url => {
+          $('#autoFindPc').disabled = false;
+          if (url) { $('#manualSyncUrl').value = url; $('#scanMsg').innerHTML = '<b style="color:var(--green)">✅ 已自动找到电脑：' + esc(url) + '</b>'; }
+          else { $('#scanMsg').innerHTML = '<span style="color:var(--red)">未搜到电脑，请确认在同一 Wi-Fi 且已放行 8765 端口。</span>'; }
+        };
+        window.AndroidBridge.discoverPc();
+      };
+      $('#saveSyncUrl').onclick = () => {
+        let u = $('#manualSyncUrl').value.trim();
+        if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u;
+        Store.setSyncUrl(u);
+        Store.sync(false).then(ok => { UI.toast(ok ? '🟢 已连上电脑并同步完成！' : '⚪ 暂时连不上该地址'); if (ok) UI.close(); });
+      };
+    };
+  }
+  Points.onChange(refreshSide);
+  Store.onSync((st, updated) => {
+    refreshSide();
+    if (updated) {
+      const active = document.querySelector('#nav a.active');
+      if (active && !session) go(active.dataset.route);
+    }
+  });
+
+  /* ================= 路由 ================= */
+  const routes = {};
+  function go(route, arg) {
+    if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
+    Speech.stop();
+    document.querySelectorAll('#nav a, #mobileNav a').forEach(a => a.classList.toggle('active', a.dataset.route === route));
+    const v = $('#view'); v.scrollTop = 0;
+    (routes[route] || routes.home)(v, arg);
+    refreshSide();
+  }
+  window.go = go;
+  document.querySelectorAll('#nav a, #mobileNav a').forEach(a => a.onclick = () => go(a.dataset.route));
+
+  /* ================= 首页：作战指挥部 ================= */
+  routes.home = v => {
+    const s = Store.state, today = Store.today(), day = Store.day(), av = curAvatar();
+    const checked = s.checkins.includes(today);
+    const lv = Points.level();
+    const pct = lv.next ? Math.min(100, Math.round((lv.seasonPts - lv.min) / (lv.next[0] - lv.min) * 100)) : 100;
+    const rate = Points.completionRate();
+    const rep = s.repeatStats[today];
+    const hour = new Date().getHours();
+    const hello = hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
+    v.innerHTML = `
+      <div class="cf-banner">
+        <div class="cf-banner-left">
+          <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换特战角色">
+          <div>
+            <div class="cf-tag">${esc(av.name)} · ${lv.name}</div>
+            <h1>${hello}，${esc(s.profile.name)}！准备出击！</h1>
+            <div class="sub">${today} · ${Course.semester().label} · 第 ${Course.weekNo()} 周 · 每日目标：稳赚 ¥1.00 赏金</div>
+          </div>
+        </div>
+        <button class="btn big ${checked ? 'ghost' : 'orange'}" id="checkinBtn" ${checked ? 'disabled' : ''}>${checked ? '✅ 今日已报到' : '🎯 战前签到 +¥' + fmt(Points.val('checkin'))}</button>
+      </div>
+      <div class="grid grid-4">
+        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金积分（1:1真钱）</div></div>
+        <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
+        <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率（>95%才得分）</div></div>
+        <div class="card stat"><div class="num">${Points.streak()} 天</div><div class="lbl">连续报到天数</div></div>
+      </div>
+      <div class="card" style="margin-top:15px">
+        <div class="row space"><b>🎖️ ${Course.semester().label}军衔：${lv.name}（本学期战功 ${fmt(lv.seasonPts)} 分）</b><span class="muted">${lv.next ? '距离晋升 ' + lv.next[1] + ' 还差 ' + fmt(lv.next[0] - lv.seasonPts) + ' 分（新学期自动重置）' : '已晋升本学期最高军衔！'}</span></div>
+        <div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div>
+      </div>
+      ${(() => {
+        const p = Store.plan();
+        if (!p.school.length) return '';
+        const doneN = p.school.filter(x => x.done).length;
+        const allOk = doneN === p.school.length;
+        return `<div class="card clickable" style="margin-top:15px;border-left:5px solid ${allOk ? 'var(--green)' : '#0284c7'};background:${allOk ? '#f0fdf4' : '#f0f9ff'}" onclick="go('homework')">
+          <div class="row space">
+            <div><h3 style="margin:0">🏫 今日学校钉钉作业清单（已完成 ${doneN} / ${p.school.length}）</h3>
+            <div class="muted" style="margin-top:4px">${allOk ? '✅ 学校作业已全部完成！课外拓展清单已解锁，快去赚额外赏金吧！' : '请优先完成学校布置的作业并拍照让教官检查指导，全完成奖 +¥' + fmt(Points.val('schoolHwAll'))}</div></div>
+            <button class="btn ${allOk ? 'green' : ''}">📋 进入作业清单</button>
+          </div></div>`;
+      })()}
+      <h2>🎯 今日作战任务（按教材进度同步）</h2>
+      <div class="grid grid-4" id="taskCards"></div>
+      <h2>🔥 专项特训靶场</h2>
+      <div class="grid grid-3">
+        <div class="card clickable" onclick="go('repeat')"><h3>🎧 英语无线电复读</h3><div class="muted">今日已跟读 ${rep ? rep.count : 0} 句${rep && rep.count ? '，平均准确率 ' + Math.round(rep.sumAcc / rep.count) + '%' : ''}（每日上限 ¥${fmt(Points.val('repeatCap'))}）</div></div>
+        <div class="card clickable" onclick="go('oral')"><h3>⚡ 极速口算靶场</h3><div class="muted">60 秒连射口算，最高纪录 ${s.oral.best || 0} 题</div></div>
+        <div class="card clickable" onclick="go('mistakes')"><h3>💣 错题排雷本</h3><div class="muted">还有 ${s.mistakes.length} 颗错题地雷等你清除</div></div>
+      </div>`;
+    $('#checkinBtn').onclick = () => { Points.checkin(); go('home'); };
+    $('#heroSwitch').onclick = () => UI.chooseAvatar();
+    $('#taskCards').innerHTML = Course.enabledSubjects().map(sub => {
+      const u = Course.currentUnit(sub), hw = day.homework[sub];
+      const read = day.flags.lesson && day.flags.lesson[sub];
+      return `<div class="card b-${sub}">
+        <div class="row space">${subTag(sub)}<span class="muted">第 ${Course.unitIndex(sub) + 1}/${Course.subject(sub).units.length} 单元</span></div>
+        <h3 style="margin-top:10px">${esc(u.title)}</h3>
+        <div style="margin:10px 0;line-height:2;font-size:14px">
+          ${read ? '✅' : '⬜'} 课本预习（+¥${fmt(Points.val('lessonRead'))}）<br>
+          ${hw && hw.submitted ? '✅ 作战完成（对 ' + hw.correct + '/' + hw.total + '）' : '⬜ 每日作业'}
+        </div>
+        <div class="row">
+          <button class="btn small ghost" onclick="go('learn','${sub}')">📖 预习</button>
+          <button class="btn small ${hw && hw.submitted ? 'ghost' : ''}" onclick="startHomework('${sub}')">${hw && hw.submitted ? '再练一次' : '✏️ 出击做题'}</button>
+        </div></div>`;
+    }).join('');
+  };
+
+  /* ================= 课本同步 ================= */
+  let learnState = { sub: 'chinese', unit: null };
+  routes.learn = (v, sub) => {
+    if (sub) { learnState.sub = sub; learnState.unit = null; }
+    const subj = Course.subject(learnState.sub);
+    const curIdx = Course.unitIndex(learnState.sub);
+    const uIdx = learnState.unit === null ? curIdx : learnState.unit;
+    const u = subj.units[uIdx];
+    const semLabel = Course.semester().label;
+    const read = Store.day().flags.lesson && Store.day().flags.lesson[learnState.sub];
+    v.innerHTML = `
+      <h1>📖 课本同步</h1>
+      <div class="sub">${semLabel} · 和学校课本同步预习。${subj.verified ? '' : '<span class="pill orange">目录待家长核对</span>'}</div>
+      <div class="row" style="margin-bottom:16px">${Course.enabledSubjects().map(s => `<button class="btn ${s === learnState.sub ? '' : 'ghost'}" data-sub="${s}">${C.subjectIcon[s]} ${subName(s)}</button>`).join('')}</div>
+      <div class="grid learn-grid">
+        <div class="card">
+          <h3>${subName(learnState.sub)} · ${esc(subj.edition)}</h3>
+          <div class="muted" style="margin-bottom:10px">${esc(subj.note)}</div>
+          <ul class="unit-list">${subj.units.map((x, i) => `<li class="${i === uIdx ? 'current' : ''} ${i < curIdx ? 'done' : ''}" data-u="${i}" style="cursor:pointer"><span>${esc(x.title)}</span>${i === curIdx ? '<span class="pill">当前进度</span>' : i < curIdx ? '<span class="pill green">已学</span>' : ''}</li>`).join('')}</ul>
+        </div>
+        <div class="card b-${learnState.sub}">
+          <div class="row space"><h2 style="margin:0">${esc(u.title)}</h2><button class="btn small ghost" id="readKp">🔊 读给我听</button></div>
+          <h3 style="margin-top:16px">本单元内容</h3>
+          <div class="row">${u.lessons.map(l => `<span class="pill">${esc(l)}</span>`).join('')}</div>
+          <h3 style="margin-top:18px">💡 知识要点</h3>
+          <ol class="kp">${u.keypoints.map(k => `<li>${esc(k)}</li>`).join('')}</ol>
+          <div class="row" style="margin-top:20px">
+            ${uIdx === curIdx ? (read
+              ? `<span class="pill green" style="padding:8px 14px;font-size:14px">✅ 今日预习已完成</span>`
+              : `<button class="btn green" id="previewBtn">🎯 开始预习闯关（5 题，做完 +¥${fmt(Points.val('lessonRead'))}）</button>`) : ''}
+            <button class="btn ${uIdx === curIdx && !read ? 'ghost' : ''}" id="practiceBtn">✏️ 练习本单元（10 题）</button>
+            <button class="btn ghost" id="bookBtn">📘 打开电子课本</button>
+          </div>
+          ${uIdx === curIdx && !read ? '<div class="muted" style="margin-top:8px">📌 必须看完要点并把 5 道预习题全部做完，才算预习完成并获得赏金！</div>' : ''}
+        </div>
+      </div>`;
+    v.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { learnState = { sub: b.dataset.sub, unit: null }; go('learn'); });
+    v.querySelectorAll('[data-u]').forEach(li => li.onclick = () => { learnState.unit = Number(li.dataset.u); go('learn'); });
+    $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
+    if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
+    $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
+    $('#bookBtn').onclick = () => {
+      const semDir = Course.semesterKey() === 'up' ? '三年级上册' : '三年级下册';
+      const fileName = subName(learnState.sub) + '.pdf';
+      const local = `../textbooks/${semDir}/${fileName}`;
+      if (window.AndroidBridge && window.AndroidBridge.openPdf) {
+        UI.modal(`<h3>📘 打开电子课本（${semDir} · ${subName(learnState.sub)}）</h3>
+          <p class="muted">首次打开会自动从电脑局域网缓存到手机，缓存一次后<b>以后电脑关机也能离线翻阅</b>！</p>
+          <p><button class="btn big" style="width:100%" id="androidOpenPdf">📖 立即打开电子课本</button></p>
+          <div style="text-align:right;margin-top:12px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+        $('#androidOpenPdf').onclick = () => {
+          UI.close();
+          window.AndroidBridge.openPdf(semDir, fileName, Store.apiBase());
+        };
+        return;
+      }
+      UI.modal(`<h3>📘 打开电子课本</h3>
+        <p>① 本地课本：<code>textbooks/${semDir}/${fileName}</code></p>
+        <p><a class="btn" href="${local}" target="_blank">打开本地 PDF</a></p>
+        <p style="margin-top:16px">② 官方免费电子课本（国家中小学智慧教育平台）：</p>
+        <p><a class="btn ghost" href="${C.officialLinks.platform}" target="_blank">打开智慧教育平台</a></p>
+        <p class="muted">在平台中选择：小学 → 三年级 → ${subName(learnState.sub)} → ${esc(subj.edition)}</p>
+        <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+    };
+  };
+
+  /* ================= 每日作战作业（先学校钉钉清单 + 拍照AI指导 → 再课外清单 → 软件同步题） ================= */
+  routes.homework = v => {
+    const day = Store.day(), rate = Points.completionRate(), plan = Store.plan();
+    const schoolDone = plan.school.filter(x => x.done).length;
+    const schoolAllDone = plan.school.length > 0 && schoolDone === plan.school.length;
+    const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
+    const nameFor = s => s === 'other' ? '综合' : subName(s);
+
+    const planHtml = plan.school.length ? `
+      <div class="card" style="border-top:4px solid #0284c7;margin-bottom:16px">
+        <div class="row space">
+          <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
+          ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +¥' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+¥' + fmt(Points.val('schoolHwAll')) + '）</span>'}
+        </div>
+        <div class="muted" style="margin:6px 0 12px">先认真完成学校老师在钉钉布置的作业。做完一项可点 <b>📸 拍照检查</b> 让 AI 教官批改并指导错题，或由家长验收通过！</div>
+        ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
+          <div class="row space">
+            <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} <b>${idx + 1}. ${esc(item.text)}</b></div>
+            <div class="row">
+              <label class="btn small green">📸 拍照检查指导<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
+              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
+            </div>
+          </div>
+          ${item.feedback ? `<div class="explain" style="margin-top:8px">🤖 <b>教官批改与错题指导：</b>\n${esc(item.feedback)}<div style="margin-top:6px"><button class="btn small ghost" data-read-fb="${esc(item.feedback)}">🔊 听教官讲</button></div></div>` : ''}
+        </div>`).join('')}
+      </div>
+
+      <div class="card" style="border-top:4px solid #8b5cf6;margin-bottom:18px;${schoolAllDone ? '' : 'opacity:.72'}">
+        <div class="row space">
+          <h2 style="margin:0">🚀 第二关：课外拓展作业清单（每项 +¥${fmt(Points.val('extraHwItem'))}，上限 ¥${fmt(Points.val('extraHwCap'))}）</h2>
+          ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
+        </div>
+        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '学校作业已完成！有余力可以挑选下面的课外拓展任务继续赚赏金：' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
+        ${plan.extra.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
+          <div class="row space">
+            <div>${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
+            <div class="row">
+              ${item.action && schoolAllDone ? `<button class="btn small orange" data-go-act="${item.action}">⚡ 去练习</button>` : ''}
+              ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
+              ${item.done ? '<span class="pill green">已完成</span>' : ''}
+            </div>
+          </div>
+          ${item.feedback ? `<div class="explain" style="margin-top:8px">🤖 <b>教官批改指导：</b>\n${esc(item.feedback)}</div>` : ''}
+        </div>`).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
+      </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
+        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 学校当天作业清单</b> 和 <b>🚀 课外拓展清单</b>（支持拍照 AI 批改错题）。</div>
+      </div>`;
+
+    v.innerHTML = `<h1>✏️ 每日作战作业</h1>
+      ${planHtml}
+      <h2>🎯 软件同步巩固题（每科 ${Store.state.settings.perSubject} 题）</h2>
+      <div class="sub"><b>规则：当天作业完成率必须高于 95% 才有积分拿（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；低于或等于 95% 为 0 分！</b></div>
+      <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
+        const hw = day.homework[sub], u = Course.currentUnit(sub);
+        return `<div class="card b-${sub}">
+          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : '<span class="pill orange">待作战</span>'}</div>
+          <h3 style="margin-top:10px">${esc(u.title)}</h3>
+          <button class="btn" style="margin-top:8px" onclick="startHomework('${sub}')">${hw && hw.submitted ? '再练一次（不计分）' : '开始做作业'}</button></div>`;
+      }).join('')}</div>
+      <div class="card" style="margin-top:16px">
+        <div class="row space"><b>今日同步题完成率：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，暂未获得作业积分（做完所有科目即可达标）</span>'}</div>
+        <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
+      </div>`;
+
+    // 拍照 AI 批改与错题指导（学校作业 / 课外作业）
+    const handlePhoto = async (file, item, isExtra) => {
+      if (!file) return;
+      UI.modal(`<h3>🤖 AI 教官正在仔细检查你的作业...</h3><div class="muted">正在识别照片并分析每道题的对错，大约需要 5~10 秒，请稍等...</div>`);
+      try {
+        const dataUrl = await AIHelper.compressImage(file, 1280, 0.84);
+        const fb = await AIHelper.checkHomeworkPhoto(item.text, nameFor(item.subject), dataUrl);
+        item.feedback = fb;
+        const allRight = /全部正确|全对|完全正确/.test(fb);
+        if (allRight) {
+          item.done = true;
+          if (isExtra) Points.extraTaskDone(Store.today(), item.id, item.text);
+          else Points.checkSchoolPlan(Store.today());
+        }
+        Store.save();
+        UI.close();
+        UI.toast(allRight ? '🎉 太棒了！AI 教官批改全部正确，已自动标记通过！' : '📚 AI 教官批改完成，快看看错题指导吧！');
+        go('homework');
+      } catch (err) {
+        UI.close();
+        UI.toast('❌ ' + err.message);
+      }
+    };
+    v.querySelectorAll('[data-photo-school]').forEach(inp => inp.onchange = e => {
+      const it = plan.school.find(x => x.id === inp.dataset.photoSchool);
+      if (it) handlePhoto(e.target.files[0], it, false);
+    });
+    v.querySelectorAll('[data-photo-extra]').forEach(inp => inp.onchange = e => {
+      const it = plan.extra.find(x => x.id === inp.dataset.photoExtra);
+      if (it) handlePhoto(e.target.files[0], it, true);
+    });
+    v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
+      const it = plan.school.find(x => x.id === b.dataset.passSchool);
+      if (!it) return;
+      askPin(() => { it.done = true; Store.save(); Points.checkSchoolPlan(Store.today()); go('homework'); });
+    });
+    v.querySelectorAll('[data-pass-extra]').forEach(b => b.onclick = () => {
+      const it = plan.extra.find(x => x.id === b.dataset.passExtra);
+      if (!it) return;
+      askPin(() => { it.done = true; Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
+    });
+    v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => go(b.dataset.goAct));
+    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#✅🤖]/g, '。'), 'zh-CN'));
+  };
+  window.startHomework = sub => {
+    const hw = Store.day().homework[sub];
+    const u = Course.currentUnit(sub);
+    startQuiz({ mode: hw && hw.submitted ? 'practice' : 'homework', subject: sub, title: `${subName(sub)}作业 · ${u.title}`, questions: QB.homework(sub, Store.state.settings.perSubject) });
+  };
+
+  /* ================= 做题引擎 ================= */
+  let session = null;
+  function startQuiz(opts) {
+    session = Object.assign({ answers: {}, idx: 0, start: Date.now() }, opts);
+    if (!session.questions.length) { UI.toast('这个单元暂时没有题目'); return; }
+    document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
+    if (activeTimer) clearInterval(activeTimer);
+    if (session.minutes) {
+      session.deadline = Date.now() + session.minutes * 60000;
+      activeTimer = setInterval(() => {
+        const left = Math.max(0, session.deadline - Date.now());
+        const el = $('#timer'); if (el) el.textContent = '⏱ ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+        if (left <= 0) { clearInterval(activeTimer); activeTimer = null; UI.toast('时间到，自动交卷！'); submitQuiz(); }
+      }, 500);
+    }
+    renderQuiz();
+  }
+  window.startQuiz = startQuiz;
+
+  function renderQuiz() {
+    const v = $('#view'), q = session.questions[session.idx], n = session.questions.length;
+    const ans = session.answers[q.id];
+    const modeName = { homework: '每日作战作业', preview: '课本预习闯关', practice: '靶场练习', exam: '实战考卷', mistake: '错题排雷' }[session.mode];
+    v.innerHTML = `<div class="quiz-wrap">
+      <div class="row space"><h2 style="margin:0">${esc(session.title)}</h2><div class="row"><span class="pill">${modeName}</span>${session.minutes ? '<span class="timer" id="timer"></span>' : ''}</div></div>
+      <div class="dots">${session.questions.map((x, i) => `<div class="dot ${i === session.idx ? 'cur' : session.answers[x.id] !== undefined && session.answers[x.id] !== '' ? 'done' : ''}" data-i="${i}">${i + 1}</div>`).join('')}</div>
+      <div class="q-card">
+        <div class="q-head">${subTag(q.subject)}<span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
+        <div class="q-stem">${esc(q.q)}</div>
+        ${q.listen ? `<div class="row" style="margin-bottom:16px"><button class="btn green" id="listenBtn">🔊 听一听</button><button class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
+        ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
+          : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
+             <div class="muted" style="margin-top:8px">${q.subject === 'math' ? '只填数字（分数写成 3/8，小数写成 0.5）' : '输入后按回车进入下一题'}</div>`}
+        <div class="q-nav">
+          <button class="btn ghost" id="prevBtn" ${session.idx === 0 ? 'disabled' : ''}>⬅ 上一题</button>
+          ${session.idx < n - 1 ? '<button class="btn" id="nextBtn">下一题 ➡</button>' : '<button class="btn green" id="submitBtn">✅ 交卷结算</button>'}
+        </div>
+      </div>
+      ${session.idx < n - 1 ? '<div style="text-align:right;margin-top:12px"><button class="btn small ghost" id="submitEarly">提前交卷</button></div>' : ''}
+    </div>`;
+    if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US'); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); setTimeout(() => Speech.speak(q.listen, 'en-US'), 300); }
+    v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
+      session.answers[q.id] = q.o[Number(el.dataset.o)];
+      renderQuiz();
+      if (session.idx < n - 1) setTimeout(() => { session.idx++; renderQuiz(); }, 250);
+    });
+    const inp = $('#qInput');
+    if (inp) {
+      inp.focus();
+      inp.oninput = () => { session.answers[q.id] = inp.value; };
+      inp.onkeydown = e => { if (e.key === 'Enter') { session.answers[q.id] = inp.value; if (session.idx < n - 1) { session.idx++; renderQuiz(); } else submitQuiz(); } };
+    }
+    v.querySelectorAll('.dot').forEach(d => d.onclick = () => { session.idx = Number(d.dataset.i); renderQuiz(); });
+    $('#prevBtn').onclick = () => { session.idx--; renderQuiz(); };
+    if ($('#nextBtn')) $('#nextBtn').onclick = () => { session.idx++; renderQuiz(); };
+    const trySubmit = () => {
+      const left = session.questions.filter(x => session.answers[x.id] === undefined || session.answers[x.id] === '').length;
+      if (left) UI.confirm(`还有 ${left} 道题没做（未做会影响完成率哦！），确定要交卷吗？`, submitQuiz); else submitQuiz();
+    };
+    if ($('#submitBtn')) $('#submitBtn').onclick = trySubmit;
+    if ($('#submitEarly')) $('#submitEarly').onclick = trySubmit;
+  }
+
+  function addMistake(q, ans) {
+    const list = Store.state.mistakes;
+    if (list.some(m => m.q === q.q && QB.answerText(m) === QB.answerText(q))) return;
+    list.unshift(Object.assign({}, q, { wrongAns: ans, date: Store.today(), mid: Store.uid() }));
+    if (list.length > 300) list.length = 300;
+  }
+
+  function submitQuiz() {
+    if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
+    const s = session; const qs = s.questions;
+    const results = qs.map(q => ({ q, ans: s.answers[q.id], ok: QB.check(q, s.answers[q.id]) }));
+    const correct = results.filter(r => r.ok).length;
+    const answered = results.filter(r => r.ans !== undefined && r.ans !== '').length;
+    results.filter(r => !r.ok).forEach(r => addMistake(r.q, r.ans));
+    Store.save();
+    let got = 0, scoreText = `${correct} / ${qs.length}`, score = Math.round(correct / qs.length * 100);
+    let extraTip = '';
+    if (s.mode === 'preview') {
+      if (answered === qs.length) {
+        got = Points.lessonRead(s.subject);
+      } else {
+        extraTip = `还有 ${qs.length - answered} 道预习题没做，必须全部做完才算预习完成哦！`;
+      }
+    }
+    if (s.mode === 'homework') {
+      got = Points.homeworkSubmitted(s.subject, correct, qs.length, answered);
+      const rate = Points.completionRate();
+      if (rate <= 95) extraTip = `当前今日作业完成率 ${rate}%（需 >95% 才发放今日作业赏金，快去完成其他科目吧！）`;
+    }
+    if (s.mode === 'exam') {
+      got = Points.examSubmitted(s.paperId, s.subject, score, s.title);
+      scoreText = score + ' 分';
+      if (score <= 90) extraTip = '考卷需高于 90 分（91 分起）才有赏金，看看错题讲解，下次冲刺 95+ / 100 分！';
+    }
+    if (s.mode === 'mistake') {
+      results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
+      Store.save();
+    }
+    const av = curAvatar();
+    const praise = score === 100 ? '🔥 ACE 满分！枪王级发挥！' : score > 90 ? '🎯 干得漂亮！精准命中！' : score >= 70 ? '💪 战斗完成，复盘错题再提升！' : '🛡️ 别灰心，看懂讲解就能反杀！';
+    const v = $('#view');
+    v.innerHTML = `<div class="quiz-wrap">
+      <div class="result-banner">
+        <img class="cf-hero-img" src="${av.img}" alt="${esc(av.name)}">
+        <div>
+          <div class="cf-tag">MISSION COMPLETE · 战果结算</div>
+          <div>${esc(s.title)}</div>
+          <div class="big">${scoreText}</div>
+          <div>${praise}</div>
+          <div style="margin-top:6px;color:#cbd5e1">${s.mode === 'practice' ? '靶场练习模式不计赏金' : '本次获得 <b style="color:#ffb800">+' + fmt(got) + ' 积分（¥' + fmt(got) + '）</b>'}　用时 ${Math.max(1, Math.round((Date.now() - s.start) / 60000))} 分钟</div>
+          ${extraTip ? `<div style="margin-top:6px;color:#fde047;font-size:13.5px">📌 ${extraTip}</div>` : ''}
+        </div>
+      </div>
+      <div class="row space"><h2>📚 战后复盘与讲解</h2><div class="row"><button class="btn small ghost" id="onlyWrong">只看错题</button><button class="btn small" onclick="go('home')">返回指挥部</button></div></div>
+      <div id="reviewList">${results.map((r, i) => `
+        <div class="review-item ${r.ok ? '' : 'bad'}" data-ok="${r.ok}">
+          <div class="row space"><b>${i + 1}. ${r.ok ? '✅ 命中' : '❌ 脱靶'}</b>${subTag(r.q.subject)}</div>
+          <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力：' + esc(r.q.listen) + '）' : ''}</div>
+          <div>你的答案：<b style="color:${r.ok ? 'var(--green)' : 'var(--red)'}">${esc(r.ans === undefined || r.ans === '' ? '（未作答）' : r.ans)}</b>　正确答案：<b style="color:var(--green)">${esc(QB.answerText(r.q))}</b></div>
+          <div class="explain">💡 讲解：${esc(r.q.e)}</div>
+          <div class="row" style="margin-top:8px"><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
+        </div>`).join('')}</div></div>`;
+    v.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const r = results[b.dataset.say]; Speech.speak(`正确答案是：${QB.answerText(r.q)}。${r.q.e}`.replace(/[×]/g, '乘').replace(/÷/g, '除以').replace(/−/g, '减').replace(/\n/g, '。'), 'zh-CN'); });
+    v.querySelectorAll('[data-en]').forEach(b => b.onclick = () => Speech.speak(results[b.dataset.en].q.tts, 'en-US'));
+    let onlyWrong = false;
+    $('#onlyWrong').onclick = () => { onlyWrong = !onlyWrong; v.querySelectorAll('.review-item').forEach(el => el.style.display = onlyWrong && el.dataset.ok === 'true' ? 'none' : ''); };
+    session = null;
+    refreshSide();
+  }
+
+  /* ================= 单元实战考卷 ================= */
+  routes.exam = v => {
+    const st = Store.state.settings, semKey = Course.semesterKey();
+    const step = Points.val('examStep'), perf = Points.val('examPerfect');
+    v.innerHTML = `<h1>📝 单元实战考卷</h1>
+      <div class="sub">每张卷 ${st.examSize} 题，限时 ${st.examMinutes} 分钟，满分 100 分。<b>仅首次作答计分：≤90 分为 0 分；91~99 分每超 90 分 1 分奖 ¥${fmt(step)}（如 95 分=¥${fmt(5 * step)}，99 分=¥${fmt(9 * step)}）；100 分再额外奖 ¥${fmt(perf)}（共 ¥${fmt(10 * step + perf)}）！</b></div>
+      ${Course.enabledSubjects().map(sub => {
+        const subj = Course.subject(sub), cur = Course.unitIndex(sub);
+        const papers = subj.units.map((u, i) => ({ id: `${semKey}-${u.id}`, title: `${subName(sub)} · ${u.title} 实战卷`, units: [u.id], lock: i > cur }));
+        const half = Math.ceil(subj.units.length / 2);
+        papers.push({ id: `${semKey}-${sub}-mid`, title: `${subName(sub)} · 期中综合实战卷`, units: subj.units.slice(0, half).map(u => u.id), lock: cur < half - 1 });
+        papers.push({ id: `${semKey}-${sub}-final`, title: `${subName(sub)} · 期末综合实战卷`, units: subj.units.map(u => u.id), lock: cur < subj.units.length - 1 });
+        return `<h2>${subTag(sub)}</h2><table><tr><th>试卷</th><th>首次得分</th><th>最高分</th><th>次数</th><th></th></tr>
+          ${papers.map(p => { const r = Store.state.exams[p.id]; return `<tr><td>${esc(p.title)}</td><td>${r ? (r.first > 90 ? '<b style="color:var(--green)">' + r.first + ' 分</b>' : r.first + ' 分') : '-'}</td><td>${r ? r.best : '-'}</td><td>${r ? r.attempts : 0}</td>
+          <td>${p.lock ? '<span class="muted">🔒 尚未解锁</span>' : `<button class="btn small ${r ? 'ghost' : ''}" data-paper='${esc(JSON.stringify({ id: p.id, title: p.title, units: p.units, sub }))}'>${r ? '再考一次' : '开始实战'}</button>`}</td></tr>`; }).join('')}</table>`;
+      }).join('')}`;
+    v.querySelectorAll('[data-paper]').forEach(b => b.onclick = () => {
+      const p = JSON.parse(b.dataset.paper);
+      UI.confirm(`准备好了吗？「${p.title}」共 ${st.examSize} 题，限时 ${st.examMinutes} 分钟。高于 90 分才计赏金，100 分有额外 ACE 大奖！`, () =>
+        startQuiz({ mode: 'exam', subject: p.sub, paperId: p.id, title: p.title, minutes: st.examMinutes, questions: QB.exam(p.sub, p.units, st.examSize) }));
+    });
+  };
+
+  /* ================= 英语无线电复读（单词为主 + 句子结合 + 本地录音对比） ================= */
+  let repeatState = { unitIdx: null, filter: 'all', i: 0, audioUrl: null };
+  routes.repeat = v => {
+    const subj = Course.subject('english');
+    const cur = Course.unitIndex('english');
+    if (repeatState.unitIdx === null) repeatState.unitIdx = cur;
+    const u = subj.units[repeatState.unitIdx];
+    const list = QB.englishRepeatItems(u.id, repeatState.filter);
+    if (!list.length) { repeatState.filter = 'all'; return go('repeat'); }
+    if (repeatState.i >= list.length) repeatState.i = 0;
+    const item = list[repeatState.i];
+    const today = Store.today();
+    const r = Store.state.repeatStats[today];
+    const doneMap = (r && r.done) || {};
+    const wordCount = QB.englishRepeatItems(u.id, 'word').length;
+    const sentCount = QB.englishRepeatItems(u.id, 'sentence').length;
+    v.innerHTML = `<h1>🎧 英语无线电复读</h1>
+      <div class="sub">以<b>课本单词复读</b>为主，搭配核心句子。先听原音再大声跟读，准确率 90%+ 得 ¥0.05，75%+ 得 ¥0.03，60%+ 得 ¥0.01（每日上限 ¥${fmt(Points.val('repeatCap'))}）。今日已获 ¥${fmt(Points.todayPoints('repeat'))}。</div>
+      <div class="row space" style="margin-bottom:10px">
+        <div class="row">
+          <select id="unitSel">${subj.units.map((x, i) => `<option value="${i}" ${i === repeatState.unitIdx ? 'selected' : ''}>${esc(x.title)}${i === cur ? '（当前）' : ''}</option>`).join('')}</select>
+          <button class="btn small ${repeatState.filter === 'all' ? '' : 'ghost'}" data-flt="all">📦 单词+句子（${wordCount + sentCount}）</button>
+          <button class="btn small ${repeatState.filter === 'word' ? '' : 'ghost'}" data-flt="word">🔤 只练单词（${wordCount}）</button>
+          <button class="btn small ${repeatState.filter === 'sentence' ? '' : 'ghost'}" data-flt="sentence">💬 只练句子（${sentCount}）</button>
+        </div>
+        <span class="muted">第 ${repeatState.i + 1} / ${list.length} 项　今日已跟读 ${r ? r.count : 0} 次</span>
+      </div>
+      <div class="card" style="text-align:center">
+        <div style="text-align:left"><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单元单词' : '💬 单元句子'}</span>${doneMap[item.text] ? ' <span class="pill green">✅ 今日已得分</span>' : ''}</div>
+        <div class="sentence-box" id="sentBox" style="${item.kind === 'word' ? 'font-size:44px;font-weight:bold;letter-spacing:1px' : ''}">${esc(item.text)}</div>
+        <div class="sentence-cn">${esc(item.cn)}</div>
+        <div class="row" style="justify-content:center;margin:20px 0;gap:10px">
+          <button class="btn green" id="playN">🔊 听标准原音</button>
+          <button class="btn ghost" id="playS">🐢 慢速跟读</button>
+          <button class="btn ghost small" id="accentBtn" title="切换标准美音/英音">${Speech.getAccent() === 'uk' ? '🇬🇧 英音' : '🇺🇸 美音'}</button>
+          <button class="btn orange" id="recBtn">🎙 录音自听对比</button>
+          <button class="btn ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine">▶️ 听我的录音</button>
+          <button class="btn purple small" id="aiMicBtn" title="尝试浏览器在线AI识别">🤖 在线AI识别</button>
+        </div>
+        <div id="repeatResult" class="muted">推荐用法：先点 <b>🔊 听原音</b> → 点 <b>🎙 录音自听对比</b> 录下跟读 → 对比原音后点下方评分领赏金！（也支持右侧在线 AI 识别）</div>
+        <div id="parentScore" class="row" style="justify-content:center;margin-top:14px">
+          <span class="muted">跟读评分：</span>
+          <button class="btn small green" data-ps="95">🌟 读得很准(95% +¥0.05)</button>
+          <button class="btn small" data-ps="80">👍 基本正确(80% +¥0.03)</button>
+          <button class="btn small orange" data-ps="65">💪 还需练习(65% +¥0.01)</button>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:20px">
+          <button class="btn ghost" id="prevS">⬅ 上一个</button>
+          <button class="btn" id="nextS">下一个 ➡</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <div class="muted" style="margin-bottom:8px">快速点选本单元词汇与句子：</div>
+        <div class="row" style="gap:6px">${list.map((x, idx) => `<button class="btn small ${idx === repeatState.i ? '' : 'ghost'}" data-jump="${idx}" style="${doneMap[x.text] && idx !== repeatState.i ? 'border:1px solid var(--green);color:var(--green)' : ''}">${doneMap[x.text] ? '✅ ' : (x.kind === 'word' ? '🔤 ' : '💬 ')}${esc(x.text.length > 18 ? x.text.slice(0, 16) + '…' : x.text)}</button>`).join('')}</div>
+      </div>`;
+    $('#unitSel').onchange = e => { repeatState = { unitIdx: Number(e.target.value), filter: repeatState.filter, i: 0, audioUrl: null }; go('repeat'); };
+    v.querySelectorAll('[data-flt]').forEach(b => b.onclick = () => { repeatState.filter = b.dataset.flt; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); });
+    v.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { repeatState.i = Number(b.dataset.jump); repeatState.audioUrl = null; go('repeat'); });
+    $('#playN').onclick = () => Speech.speak(item.text, 'en-US', 1.0);
+    $('#playS').onclick = () => Speech.speak(item.text, 'en-US', 0.6);
+    $('#accentBtn').onclick = () => { Speech.setAccent(Speech.getAccent() === 'uk' ? 'us' : 'uk'); go('repeat'); Speech.speak(item.text, 'en-US', 1.0); };
+    $('#prevS').onclick = () => { repeatState.i = (repeatState.i - 1 + list.length) % list.length; repeatState.audioUrl = null; go('repeat'); };
+    $('#nextS').onclick = () => { repeatState.i = (repeatState.i + 1) % list.length; repeatState.audioUrl = null; go('repeat'); };
+    const showScore = (acc, marks) => {
+      const pts = Points.repeatScored(item.text, acc);
+      if (marks) $('#sentBox').innerHTML = marks.map(m => `<span class="${m.ok ? 'word-ok' : 'word-bad'}">${esc(m.w)}</span>`).join(' ');
+      $('#repeatResult').innerHTML = `<div style="font-size:24px;font-weight:bold;color:${acc >= 90 ? 'var(--green)' : acc >= 60 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
+        <div>${acc >= 90 ? '发音标准，精准传令！🌟' : acc >= 75 ? '很不错，再读一遍冲 90%！' : acc >= 60 ? '加油，再听一遍原音跟读～' : '再听一遍原音，慢慢读～'}${pts ? '　<b>+¥' + fmt(pts) + '</b>' : ''}</div>`;
+      refreshSide();
+    };
+    v.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => showScore(Number(b.dataset.ps)));
+    $('#playMine').onclick = () => { if (repeatState.audioUrl) new Audio(repeatState.audioUrl).play(); };
+    $('#recBtn').onclick = async () => {
+      const btn = $('#recBtn');
+      if (Speech.isRecording()) {
+        Speech.stopRecord();
+        btn.textContent = '🎙 录音自听对比';
+        btn.classList.remove('red'); btn.classList.add('orange');
+        return;
+      }
+      Speech.stop();
+      const ok = await Speech.startRecord(url => {
+        btn.textContent = '🎙 录音自听对比';
+        btn.classList.remove('red'); btn.classList.add('orange');
+        if (url) {
+          repeatState.audioUrl = url;
+          $('#playMine').classList.remove('hidden');
+          $('#repeatResult').innerHTML = '✅ 录音完成！正在回放你的发音……听完后点击下方按钮评分吧！';
+          new Audio(url).play();
+        }
+      }, err => { $('#repeatResult').textContent = '⚠ ' + err; });
+      if (ok) {
+        btn.textContent = '⏹ 停止录音';
+        btn.classList.remove('orange'); btn.classList.add('red');
+        $('#repeatResult').textContent = '🎙 正在本地录音……读完后点击【⏹ 停止录音】自动回放对比';
+      }
+    };
+    $('#aiMicBtn').onclick = () => {
+      const btn = $('#aiMicBtn'); Speech.stop();
+      btn.textContent = '🎙 正在识别…';
+      Speech.listen(alts => {
+        let best = null;
+        alts.forEach(a => { const sc = Speech.score(item.text, a); if (!best || sc.acc > best.acc) best = Object.assign(sc, { heard: a }); });
+        showScore(best.acc, best.marks);
+        $('#repeatResult').insertAdjacentHTML('beforeend', `<div class="muted">AI 识别结果："${esc(best.heard)}"</div>`);
+      }, err => { $('#repeatResult').textContent = '⚠ ' + err; }, () => { btn.textContent = '🤖 在线AI识别'; });
+    };
+  };
+
+  /* ================= 极速口算靶场 ================= */
+  routes.oral = v => {
+    v.innerHTML = `<h1>⚡ 极速口算靶场</h1>
+      <div class="sub">60 秒连射口算（加减乘除）。答对 15/20/25 题分别奖 ¥0.05 / ¥0.10 / ¥0.15，打破个人纪录再 +¥${fmt(Points.val('oralRecord'))}。最高纪录：<b>${Store.state.oral.best || 0}</b> 题</div>
+      <div class="card" style="text-align:center;max-width:600px;margin:0 auto"><button class="btn big orange" id="oralStart">🔥 开始连射挑战！</button></div>`;
+    $('#oralStart').onclick = () => {
+      let ok = 0, wrong = 0, q = BANK.mathOral(); const end = Date.now() + 60000;
+      const card = v.querySelector('.card');
+      const draw = () => {
+        card.innerHTML = `<div class="row space"><span class="timer" id="oralT">⏱ 60</span><span>🎯 命中 ${ok}　❌ 脱靶 ${wrong}</span></div>
+          <div style="font-size:56px;margin:30px 0;font-weight:bold">${q.q} = ?</div>
+          <input class="q-input" id="oralIn" style="text-align:center" autocomplete="off"><div class="muted" style="margin-top:8px">输入答案后按回车</div>`;
+        const inp = $('#oralIn'); inp.focus();
+        inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim() !== '') { if (Number(inp.value) === q.a) ok++; else wrong++; q = BANK.mathOral(); draw(); } };
+      };
+      draw();
+      activeTimer = setInterval(() => {
+        const left = Math.ceil((end - Date.now()) / 1000); const t = $('#oralT'); if (t) t.textContent = '⏱ ' + Math.max(0, left);
+        if (left <= 0) {
+          clearInterval(activeTimer); activeTimer = null;
+          const got = Points.oralDone(ok);
+          card.innerHTML = `<h2>⏱ 时间到！</h2><div style="font-size:48px;font-weight:bold;color:var(--cf-gold)">命中 ${ok} 题</div><div class="muted">脱靶 ${wrong} 题　获得 ¥${fmt(got)} 赏金　最高纪录 ${Store.state.oral.best} 题</div><button class="btn" style="margin-top:20px" onclick="go('oral')">再来一局</button>`;
+          refreshSide();
+        }
+      }, 250);
+    };
+  };
+
+  /* ================= 错题排雷本 ================= */
+  routes.mistakes = v => {
+    const list = Store.state.mistakes;
+    v.innerHTML = `<h1>💣 错题排雷本</h1>
+      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +¥${fmt(Points.val('mistakeFix'))}（每日上限 ¥${fmt(Points.val('mistakeFixCap'))}）。</div>
+      ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键排雷（最多 20 题）</button></div>
+      ${list.map(m => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<span class="muted">${m.date}</span></div>
+        <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
+      : '<div class="card" style="text-align:center;font-size:20px">🎉 战场已清空，没有任何错题地雷！</div>'}`;
+    v.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => {
+      const s = b.dataset.redo;
+      const qs = list.filter(m => s === 'all' || m.subject === s).slice(0, 20).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
+      startQuiz({ mode: 'mistake', subject: s === 'all' ? qs[0].subject : s, title: '错题排雷行动', questions: qs });
+    });
+  };
+
+  /* ================= 赏金与军衔（积分中心） ================= */
+  routes.points = v => {
+    const s = Store.state, lv = Points.level(), R = Points.RULES;
+    const ruleRows = Object.keys(R).filter(k => !['parent', 'redeem'].includes(k)).map(k => {
+      const r = R[k];
+      const pts = r.tiers
+        ? r.tiers.map(t => (k === 'streak' ? t[0] + '天' : k === 'oral' ? t[0] + '题' : t[0] + '%') + '→¥' + fmt(t[1])).join('，')
+        : (k.endsWith('Cap') ? '每日上限 ¥' + fmt(Points.val(k)) : '+¥' + fmt(Points.val(k)));
+      return `<tr><td><b>${r.name}</b></td><td style="color:#ea580c;font-weight:bold">${pts}</td><td class="muted">${r.desc}</td></tr>`;
+    }).join('');
+    v.innerHTML = `<h1>💰 赏金与军衔（1 积分 = ¥1.00 真钱）</h1>
+      <div class="grid grid-3">
+        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金积分（可提现零花钱）</div></div>
+        <div class="card stat"><div class="num">¥${fmt(lv.seasonPts)}</div><div class="lbl">本学期战功（新学期清零，零花钱不清零）</div></div>
+        <div class="card stat"><div class="num" style="font-size:22px;line-height:42px">${lv.name}</div><div class="lbl">当前特战军衔</div></div>
+      </div>
+      <h2>💵 赏金兑换商城（兑换真钱/奖励需家长密码）</h2>
+      <div class="grid grid-4">${s.rewards.map(r => `<div class="card"><h3>${esc(r.name)}</h3><div class="row space"><b style="color:var(--cf-gold)">${fmt(r.cost)} 分（¥${fmt(r.cost)}）</b><button class="btn small" data-rw="${r.id}" ${s.points.balance < r.cost ? 'disabled' : ''}>兑换</button></div></div>`).join('')}</div>
+      <h2>🎖️ 特战勋章墙</h2>
+      <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
+      <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
+      <h2>🎖️ 本学期军衔晋升表（新学期自动从列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
+      <h2>🧾 赏金明细（最近 100 条）</h2>
+      <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
+    v.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => {
+      const r = s.rewards.find(x => x.id === b.dataset.rw);
+      askPin(() => { if (Points.redeem(r)) { UI.toast('💵 兑换成功：' + r.name); go('points'); } });
+    });
+  };
+
+  function askPin(ok) {
+    if (!Store.hasPin()) {
+      UI.modal(`<h3>🔒 尚未设置家长密码</h3><p class="muted">为保证安全，请家长打开独立的<b>【家长管理后台】</b>设置专属密码后，再进行赏金兑换。</p><div style="text-align:right;margin-top:16px"><button class="btn" onclick="UI.close()">知道了</button></div>`);
+      return;
+    }
+    UI.modal(`<h3>🔒 家长兑换确认</h3><div class="muted" style="margin-bottom:10px">请由家长输入专属密码确认兑换（连错 3 次将锁定 5 分钟）</div>
+      <input type="password" id="pinIn" style="font-size:20px;width:240px" placeholder="请输入家长密码" autocomplete="off">
+      <div id="pinErr" style="color:var(--red);font-size:13px;margin-top:8px"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn ghost" onclick="UI.close()">取消</button><button class="btn" id="pinOk">确定</button></div>`);
+    const f = () => {
+      const res = Store.verifyPin($('#pinIn').value);
+      if (res.ok) { UI.close(); ok(); }
+      else { $('#pinErr').textContent = res.msg; $('#pinIn').value = ''; $('#pinIn').focus(); }
+    };
+    $('#pinOk').onclick = f; $('#pinIn').onkeydown = e => { if (e.key === 'Enter') f(); }; $('#pinIn').focus();
+  }
+
+  /* ================= 启动 ================= */
+  go('home');
+  if (!Store.state.checkins.includes(Store.today())) setTimeout(() => UI.toast('🎯 特种兵欢迎归队！别忘了点击右上角战前签到领赏金'), 600);
+})();
