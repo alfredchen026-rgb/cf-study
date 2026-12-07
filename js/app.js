@@ -80,6 +80,7 @@
   }
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar();
+    document.title = `火线学习营 · 小学${Course.gradeLabel()}同步特训`;
     $('#sideAvatar').src = av.img;
     $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
     $('#sideRank').textContent = lv.name;
@@ -272,7 +273,7 @@
     if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
     $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
     $('#bookBtn').onclick = () => {
-      const semDir = Course.semesterKey() === 'up' ? '三年级上册' : '三年级下册';
+      const semDir = Course.semester().label;
       const fileName = subName(learnState.sub) + '.pdf';
       const local = `../textbooks/${semDir}/${fileName}`;
       if (window.AndroidBridge && window.AndroidBridge.openPdf) {
@@ -291,7 +292,7 @@
         <p><a class="btn" href="${local}" target="_blank">打开本地 PDF</a></p>
         <p style="margin-top:16px">② 官方免费电子课本（国家中小学智慧教育平台）：</p>
         <p><a class="btn ghost" href="${C.officialLinks.platform}" target="_blank">打开智慧教育平台</a></p>
-        <p class="muted">在平台中选择：小学 → 三年级 → ${subName(learnState.sub)} → ${esc(subj.edition)}</p>
+        <p class="muted">在平台中选择：小学 → ${Course.gradeLabel()} → ${subName(learnState.sub)} → ${esc(subj.edition)}</p>
         <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
     };
   };

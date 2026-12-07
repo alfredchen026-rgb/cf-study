@@ -204,17 +204,20 @@
         <h2>👤 基本设置</h2>
         <div class="card grid grid-4">
           <label class="field">孩子代号/昵称<input type="text" id="sName" value="${esc(s.profile.name)}"></label>
-          <label class="field">当前学期<select id="sSem"><option value="auto" ${st.semester === 'auto' ? 'selected' : ''}>按日期自动</option><option value="up" ${st.semester === 'up' ? 'selected' : ''}>三年级上册</option><option value="down" ${st.semester === 'down' ? 'selected' : ''}>三年级下册</option></select></label>
+          <label class="field">孩子年级（小学全阶段）<select id="sGrade">
+            ${[1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${Course.grade() === g ? 'selected' : ''}>${['', '一年级', '二年级', '三年级', '四年级', '五年级', '六年级'][g]}</option>`).join('')}
+          </select></label>
+          <label class="field">当前学期<select id="sSem"><option value="auto" ${st.semester === 'auto' ? 'selected' : ''}>按日期自动</option><option value="up" ${st.semester === 'up' ? 'selected' : ''}>上册</option><option value="down" ${st.semester === 'down' ? 'selected' : ''}>下册</option></select></label>
           <label class="field">每日作业每科题数<input type="number" id="sPer" min="3" max="20" value="${st.perSubject}"></label>
-          <label class="field">考卷题数<input type="number" id="sExam" min="10" max="50" value="${st.examSize}"></label>
           <label class="field">上册开学日期<input type="date" id="sUp" value="${st.upStart}"></label>
           <label class="field">下册开学日期<input type="date" id="sDown" value="${st.downStart}"></label>
+          <label class="field">考卷题数<input type="number" id="sExam" min="10" max="50" value="${st.examSize}"></label>
           <label class="field">考试时长（分钟）<input type="number" id="sMin" min="10" max="90" value="${st.examMinutes}"></label>
         </div>
         <div class="card" style="margin-top:12px"><b>开启的科目：</b>${C.subjectOrder.map(x => `<label style="margin-right:16px"><input type="checkbox" data-on="${x}" ${st.subjectsOn[x] !== false ? 'checked' : ''}> ${subName(x)}</label>`).join('')}</div>
 
         <h2>📍 教材进度（${Course.semester().label}，当前第 ${Course.weekNo()} 周）</h2>
-        <div class="card grid grid-2">${C.subjectOrder.map(x => { const key = semKey + '-' + x; const ov = st.unitOverride[key]; return `<label class="field">${subName(x)}：学校实际讲到
+        <div class="card grid grid-2">${C.subjectOrder.map(x => { const key = Course.unitOverrideKey(x); const ov = st.unitOverride[key]; return `<label class="field">${subName(x)}：学校实际讲到
           <select data-ov="${key}"><option value="">按开学日期自动推算（目前：${esc(Course.subject(x).units[(() => { const t = st.unitOverride[key]; delete st.unitOverride[key]; const i = Course.unitIndex(x); if (t !== undefined) st.unitOverride[key] = t; return i; })()].title)}）</option>
           ${Course.subject(x).units.map((u, i) => `<option value="${i}" ${String(ov) === String(i) ? 'selected' : ''}>${esc(u.title)}</option>`).join('')}</select></label>`; }).join('')}</div>
 
@@ -369,6 +372,7 @@
     };
     $('#saveSet').onclick = () => {
       s.profile.name = $('#sName').value.trim() || '小特种兵';
+      s.profile.grade = Number($('#sGrade').value) || 3;
       st.semester = $('#sSem').value; st.upStart = $('#sUp').value || st.upStart; st.downStart = $('#sDown').value || st.downStart;
       st.perSubject = Math.min(20, Math.max(3, Number($('#sPer').value) || 5));
       st.examSize = Math.min(50, Math.max(10, Number($('#sExam').value) || 20));

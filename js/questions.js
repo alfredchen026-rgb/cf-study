@@ -4,8 +4,15 @@
   const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
-  /* ---------------- 教材进度 ---------------- */
+  /* ---------------- 教材进度（支持小学 1~6 年级全阶段） ---------------- */
+  const GRADE_NAMES = { 1: '一年级', 2: '二年级', 3: '三年级', 4: '四年级', 5: '五年级', 6: '六年级' };
   const Course = {
+    grade() {
+      const g = Number(Store.state.profile && Store.state.profile.grade) || 3;
+      return (C.grades && C.grades[g]) ? g : 3;
+    },
+    gradeLabel() { return GRADE_NAMES[Course.grade()] || '三年级'; },
+    gradeObj() { return (C.grades && C.grades[Course.grade()]) || { grade: 3, semesters: C.semesters }; },
     semesterKey() {
       const s = Store.state.settings;
       if (s.semester === 'up' || s.semester === 'down') return s.semester;
@@ -13,9 +20,9 @@
     },
     semesterId() {
       const s = Store.state.settings, k = Course.semesterKey();
-      return k + '-' + (k === 'up' ? s.upStart : s.downStart);
+      return 'g' + Course.grade() + '-' + k + '-' + (k === 'up' ? s.upStart : s.downStart);
     },
-    semester() { return C.semesters[Course.semesterKey()]; },
+    semester() { return Course.gradeObj().semesters[Course.semesterKey()]; },
     subject(sub) { return Course.semester().subjects[sub]; },
     enabledSubjects() { return C.subjectOrder.filter(s => Store.state.settings.subjectsOn[s] !== false); },
     weekNo() {
@@ -24,10 +31,12 @@
       const diff = Math.floor((new Date(Store.today() + 'T00:00:00') - start) / 86400000);
       return Math.max(1, Math.floor(diff / 7) + 1);
     },
+    unitOverrideKey(sub) { return 'g' + Course.grade() + '-' + Course.semesterKey() + '-' + sub; },
     /** 当前单元序号：家长手动指定优先，否则按开学周数和每单元周数推算 */
     unitIndex(sub) {
-      const key = Course.semesterKey() + '-' + sub;
-      const ov = Store.state.settings.unitOverride[key];
+      const ovMap = Store.state.settings.unitOverride || {};
+      const key = Course.unitOverrideKey(sub);
+      const ov = ovMap[key] !== undefined ? ovMap[key] : (Course.grade() === 3 ? ovMap[Course.semesterKey() + '-' + sub] : undefined);
       const units = Course.subject(sub).units;
       if (ov !== undefined && ov !== null && ov !== '') return Math.min(units.length - 1, Math.max(0, Number(ov)));
       let w = Course.weekNo(), acc = 0;
@@ -36,8 +45,9 @@
     },
     currentUnit(sub) { return Course.subject(sub).units[Course.unitIndex(sub)]; },
     findUnit(unitId) {
-      for (const sk of Object.keys(C.semesters)) for (const sub of C.subjectOrder) {
-        const u = C.semesters[sk].subjects[sub].units.find(x => x.id === unitId);
+      const allG = C.grades ? Object.values(C.grades) : [{ semesters: C.semesters }];
+      for (const gObj of allG) for (const sk of Object.keys(gObj.semesters)) for (const sub of C.subjectOrder) {
+        const u = gObj.semesters[sk].subjects[sub].units.find(x => x.id === unitId);
         if (u) return { unit: u, subject: sub, semester: sk };
       }
       return null;
@@ -123,8 +133,11 @@
         const extraPool = [];
         fallbackUnits.forEach(u => (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })));
         if (subject === 'chinese') (BANK.chineseCommon || []).forEach(r => extraPool.push({ raw: r, uid: unitId }));
-        // 如果还不够，从全册其余单元补足
+        // 如果还不够，从全册其余单元及同科综合题库补足，确保考卷题量充足不重复
         units.forEach(u => { if (u.id !== unitId) (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })); });
+        if (subject === 'science') {
+          Object.keys(BANK.science).forEach(k => { if (k !== unitId) (BANK.science[k] || []).forEach(r => extraPool.push({ raw: r, uid: k })); });
+        }
 
         const combined = curPool.concat(shuffle(extraPool));
         for (const item of combined) {

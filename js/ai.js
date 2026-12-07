@@ -130,7 +130,8 @@
     if (!list.length && rawText && !cfg.apiKey) {
       return parseTextLocal(rawText);
     }
-    const prompt = `你是一位严谨的小学三年级班主任助手。请仔细阅读${list.length ? `这 ${list.length} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
+    const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const prompt = `你是一位严谨的小学${gl}班主任助手。请仔细阅读${list.length ? `这 ${list.length} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
 {
   "school": [
     { "subject": "chinese|math|english|science|other", "text": "具体作业要求（保持清晰简洁，保留页码和题号）" }
@@ -166,9 +167,10 @@ ${rawText ? '\n补充文字：\n' + rawText : ''}`;
   /** AI 拍照检查孩子的纸质作业（支持 1~多张照片）并分步指导错题 */
   async function checkHomeworkPhoto(taskText, subjectName, photos) {
     const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
-    const prompt = `你是一位温柔、耐心、专业的小学三年级辅导老师（火线学习营教官）。
+    const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const prompt = `你是一位温柔、耐心、专业的小学${gl}辅导老师（火线学习营教官）。
 孩子刚刚完成了这项作业：【${subjectName}】${taskText}，并上传了 ${list.length} 张作业照片。
-请仔细看这些照片，给出以下格式的批改与指导（语言鼓励、通俗，适合9岁孩子读懂）：
+请仔细看这些照片，给出以下格式的批改与指导（语言鼓励、通俗，适合小学${gl}孩子读懂）：
 1. 【总体评价】：先表扬书写或做对的部分，并说明是否已全部做完、大概正确率。
 2. 【错题排查与分步指导】：
    - 如果全部正确，请直接回复包含“✅ 全部正确”的鼓励语；
