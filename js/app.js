@@ -316,7 +316,7 @@
             <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} <b>${idx + 1}. ${esc(item.text)}</b></div>
             <div class="row">
               <label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
-              <label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-school="${item.id}"></label>
+              <label class="btn small ghost">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
               ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
             </div>
           </div>
@@ -361,13 +361,15 @@
         <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
       </div>`;
 
-    // 拍照 AI 批改与错题指导（学校作业 / 课外作业）
-    const handlePhoto = async (file, item, isExtra) => {
-      if (!file) return;
-      UI.modal(`<h3>🤖 AI 教官正在仔细检查你的作业...</h3><div class="muted">正在识别照片并分析每道题的对错，大约需要 5~10 秒，请稍等...</div>`);
+    // 拍照/多选照片 AI 批改与错题指导（学校作业 / 课外作业）
+    const handlePhoto = async (files, item, isExtra) => {
+      if (!files || !files.length) return;
+      const arr = Array.from(files).slice(0, 4);
+      UI.modal(`<h3>🤖 AI 教官正在仔细检查你的作业（${arr.length} 张照片）...</h3><div class="muted">正在识别照片并分析每道题的对错，大约需要 5~10 秒，请稍等...</div>`);
       try {
-        const dataUrl = await AIHelper.compressImage(file, 1280, 0.84);
-        const fb = await AIHelper.checkHomeworkPhoto(item.text, nameFor(item.subject), dataUrl);
+        const dataUrls = [];
+        for (const f of arr) dataUrls.push(await AIHelper.compressImage(f, 1200, 0.82));
+        const fb = await AIHelper.checkHomeworkPhoto(item.text, nameFor(item.subject), dataUrls);
         item.feedback = fb;
         const allRight = /全部正确|全对|完全正确/.test(fb);
         if (allRight) {
@@ -386,11 +388,11 @@
     };
     v.querySelectorAll('[data-photo-school]').forEach(inp => inp.onchange = e => {
       const it = plan.school.find(x => x.id === inp.dataset.photoSchool);
-      if (it) handlePhoto(e.target.files[0], it, false);
+      if (it) handlePhoto(e.target.files, it, false);
     });
     v.querySelectorAll('[data-photo-extra]').forEach(inp => inp.onchange = e => {
       const it = plan.extra.find(x => x.id === inp.dataset.photoExtra);
-      if (it) handlePhoto(e.target.files[0], it, true);
+      if (it) handlePhoto(e.target.files, it, true);
     });
     v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
       const it = plan.school.find(x => x.id === b.dataset.passSchool);

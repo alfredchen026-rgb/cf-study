@@ -135,13 +135,14 @@
 
         <h2>📸 今日家校作业发布（${Store.today()}）</h2>
         <div class="card" style="border-top:4px solid #0284c7">
-          <div class="muted" style="margin-bottom:10px">支持直接<b>📸 拍手写家校本照片</b>，或<b>🖼️ 从相册选钉钉截图</b>（电脑端也支持 Ctrl+V 粘贴截图 / 粘贴文字），AI 自动拆分成<b>① 学校当天作业清单</b>和<b>② 课外拓展清单</b>并同步给孩子端。</div>
+          <div class="muted" style="margin-bottom:10px">支持<b>连续拍多张手写家校本</b>，或<b>一次多选多张钉钉截图</b>（电脑端也支持多次 Ctrl+V 粘贴截图 / 粘贴文字），AI 合并识别并拆分成<b>① 学校当天作业清单</b>和<b>② 课外拓展清单</b>！</div>
           <div class="row" style="margin-bottom:10px">
-            <label class="btn small green">📸 拍照上传（家校本）<input type="file" id="ddCamFile" accept="image/*" capture="environment" class="hidden"></label>
-            <label class="btn small">🖼️ 相册选图（钉钉截图）<input type="file" id="ddImgFile" accept="image/*" class="hidden"></label>
-            <span id="ddImgStatus" class="muted">未选择照片</span>
+            <label class="btn small green">📸 拍照添加（可连拍多张）<input type="file" id="ddCamFile" accept="image/*" capture="environment" class="hidden"></label>
+            <label class="btn small">🖼️ 相册多选（支持多张）<input type="file" id="ddImgFile" accept="image/*" multiple class="hidden"></label>
+            <button class="btn small ghost hidden" id="ddClearImgs">🗑️ 清空照片</button>
+            <span id="ddImgStatus" class="muted">当前已选 0 张照片</span>
           </div>
-          <div id="ddImgPreview" class="hidden" style="margin-bottom:10px"><img id="ddPreviewImg" style="max-height:180px;border-radius:10px;border:1px solid var(--border)"></div>
+          <div id="ddImgPreview" class="row hidden" style="margin-bottom:10px;gap:10px"></div>
           <textarea id="ddRawText" rows="3" style="width:100%;margin-bottom:10px" placeholder="（可选）也可以直接把钉钉群里的作业文字粘贴在这里（即使没配 AI Key 也能免 Key 自动按科目拆分）"></textarea>
           <div class="row">
             <button class="btn green" id="ddParseBtn">🤖 智能生成今日学校清单 + 课外清单</button>
@@ -178,11 +179,11 @@
 
         <h2>🤖 AI 识图拆作业 & 拍照批改错题配置</h2>
         <div class="card">
-          <div class="muted" style="margin-bottom:10px">配置后，既能直接<b>识别钉钉作业截图</b>，也能让孩子做完纸质作业后<b>拍照给 AI 自动检查并指导错题</b>！推荐申请免费的<b>智谱 AI（GLM-4V-Flash）</b> API Key。</div>
+          <div class="muted" style="margin-bottom:10px">配置后，既能直接<b>多图识别钉钉/家校本</b>，也能让孩子拍作业照片给 AI 自动批改！推荐<b>阿里通义千问（Qwen-VL-Plus）</b>或<b>硅基流动</b>（均已实测支持 iPhone/安卓/电脑直接调用，国内直连无需翻墙）。</div>
           <div class="grid grid-4">
             <label class="field">服务商预设<select id="aiProvider">
-              <option value="zhipu" ${aiCfg.provider === 'zhipu' ? 'selected' : ''}>智谱 AI（GLM-4V-Flash 免费）</option>
-              <option value="qwen" ${aiCfg.provider === 'qwen' ? 'selected' : ''}>阿里通义千问（Qwen-VL）</option>
+              <option value="qwen" ${aiCfg.provider === 'qwen' ? 'selected' : ''}>阿里通义千问（Qwen-VL-Plus 推荐）</option>
+              <option value="siliconflow" ${aiCfg.provider === 'siliconflow' ? 'selected' : ''}>硅基流动（Qwen2.5-VL 免费额度）</option>
               <option value="custom" ${aiCfg.provider === 'custom' ? 'selected' : ''}>自定义 OpenAI 兼容</option>
             </select></label>
             <label class="field">接口地址 Base URL<input type="text" id="aiBaseUrl" value="${esc(aiCfg.baseUrl)}"></label>
@@ -240,35 +241,49 @@
 
     $('#lockBtn').onclick = () => { unlocked = false; render(); };
 
-    // 拍照上传家校本 / 相册选钉钉截图 / Ctrl+V 粘贴截图 & AI 拆单
-    let ddImgData = null;
-    const loadDdImage = async (file, label) => {
-      if (!file) return;
-      try {
-        ddImgData = await AIHelper.compressImage(file, 1280, 0.84);
-        $('#ddImgStatus').innerHTML = '<b style="color:var(--green)">✅ 已载入：' + esc(label || file.name) + '</b>';
-        $('#ddPreviewImg').src = ddImgData;
-        $('#ddImgPreview').classList.remove('hidden');
-      } catch (err) { UI.toast('读取图片失败：' + err.message); }
+    // 支持多张照片（连拍家校本 / 相册多选钉钉截图 / 多次 Ctrl+V）& AI 合并拆单
+    let ddImages = [];
+    const renderDdPreviews = () => {
+      const box = $('#ddImgPreview'), stEl = $('#ddImgStatus'), clr = $('#ddClearImgs');
+      if (!ddImages.length) {
+        box.classList.add('hidden'); box.innerHTML = '';
+        clr.classList.add('hidden');
+        stEl.textContent = '当前已选 0 张照片';
+        return;
+      }
+      stEl.innerHTML = `<b style="color:var(--green)">✅ 已添加 ${ddImages.length} 张照片（可继续拍/选更多）</b>`;
+      clr.classList.remove('hidden');
+      box.classList.remove('hidden');
+      box.innerHTML = ddImages.map((src, i) => `<div style="position:relative;display:inline-block">
+        <img src="${src}" style="height:120px;border-radius:8px;border:1px solid var(--border)">
+        <button data-rm-img="${i}" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#e53935;color:#fff;cursor:pointer;font-size:12px">✕</button>
+      </div>`).join('');
+      box.querySelectorAll('[data-rm-img]').forEach(b => b.onclick = () => { ddImages.splice(Number(b.dataset.rmImg), 1); renderDdPreviews(); });
     };
-    $('#ddCamFile').onchange = e => loadDdImage(e.target.files[0], '家校本拍照照片');
-    $('#ddImgFile').onchange = e => loadDdImage(e.target.files[0]);
+    const addDdFiles = async files => {
+      if (!files || !files.length) return;
+      for (const f of Array.from(files)) {
+        if (ddImages.length >= 6) { UI.toast('最多同时上传 6 张照片'); break; }
+        try { ddImages.push(await AIHelper.compressImage(f, 1200, 0.8)); } catch (err) { UI.toast('读取图片失败：' + err.message); }
+      }
+      renderDdPreviews();
+    };
+    $('#ddCamFile').onchange = e => { addDdFiles(e.target.files); e.target.value = ''; };
+    $('#ddImgFile').onchange = e => { addDdFiles(e.target.files); e.target.value = ''; };
+    $('#ddClearImgs').onclick = () => { ddImages = []; renderDdPreviews(); };
     document.onpaste = async e => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
-      for (const it of items) {
-        if (it.type && it.type.startsWith('image/')) {
-          const f = it.getAsFile();
-          if (f) { await loadDdImage(f, 'Ctrl+V 粘贴的截图'); UI.toast('📷 已粘贴作业截图，点击「智能生成」即可拆单'); break; }
-        }
-      }
+      const fs = [];
+      for (const it of items) if (it.type && it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) fs.push(f); }
+      if (fs.length) { await addDdFiles(fs); UI.toast(`📷 已粘贴 ${fs.length} 张截图`); }
     };
     $('#ddParseBtn').onclick = async () => {
       const rawText = $('#ddRawText').value.trim();
-      if (!ddImgData && !rawText) return UI.toast('请先上传/粘贴钉钉作业截图，或粘贴作业文字');
+      if (!ddImages.length && !rawText) return UI.toast('请先拍照/选择作业图片，或粘贴作业文字');
       $('#ddParseBtn').disabled = true;
-      $('#ddParseMsg').textContent = ddImgData ? '🤖 AI 正在识别钉钉截图并拆分清单（约 3~8 秒）...' : '⚡ 正在解析作业清单...';
+      $('#ddParseMsg').textContent = ddImages.length ? `🤖 AI 正在同时识别 ${ddImages.length} 张照片并拆分清单（约 5~10 秒）...` : '⚡ 正在解析作业清单...';
       try {
-        const res = await AIHelper.parseDingTalkHomework(ddImgData, rawText);
+        const res = await AIHelper.parseDingTalkHomework(ddImages, rawText);
         const p = Store.plan();
         p.school = res.school;
         p.extra = res.extra;
