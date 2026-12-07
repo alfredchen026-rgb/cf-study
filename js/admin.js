@@ -106,7 +106,7 @@
             <input type="password" id="ghToken" placeholder="私人令牌 Token（只需勾选 gists 权限）" style="width:260px" value="${esc(Store.getCloud() ? Store.getCloud().token : '')}">
             <input type="text" id="ghGistId" placeholder="私有 Gist ID（首次留空自动新建）" style="width:220px" value="${esc(Store.getCloud() ? Store.getCloud().gistId : '')}">
             <button class="btn small green" id="ghSaveBtn">☁️ 一键开启 / 绑定云同步</button>
-            ${Store.getCloud() ? '<button class="btn small red" id="ghClearBtn">关闭云同步</button>' : ''}
+            ${Store.getCloud() ? '<button class="btn small" id="ghPullBtn">🔄 立即同步</button><button class="btn small red" id="ghClearBtn">关闭云同步</button>' : ''}
           </div>
           ${Store.getCloud() ? (() => {
             const code = Store.exportCloudCode();
@@ -330,6 +330,7 @@
         render();
       } catch (e) { UI.toast('❌ ' + e.message); }
     };
+    if ($('#ghPullBtn')) $('#ghPullBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 已与 Gitee 云端同步完成！' : '⚠ 同步失败，请检查网络或令牌'); render(); });
     if ($('#ghClearBtn')) $('#ghClearBtn').onclick = () => { Store.setCloud('', ''); UI.toast('已关闭 GitHub 云同步'); render(); };
     fetch('/api/info').then(r => r.json()).then(info => {
       const box = $('#syncInfoBox');
