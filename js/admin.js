@@ -36,7 +36,7 @@
     $('#adminApp').innerHTML = `<div class="login-card">
       <h1 style="margin:0 0 8px">🔒 首次设置家长专属密码</h1>
       <div class="sub">孩子端软件已完全隐藏后台入口。请设置一个至少 6 位的家长专属密码（不存明文，防止孩子偷改积分）。</div>
-      <label class="field" style="margin-bottom:12px">设置新密码（至少 6 位，如字母+数字）<input type="password" id="p1" placeholder="请输入至少 6 位密码" autocomplete="new-password"></label>
+      <label class="field" style="margin-bottom:12px">设置新密码（至少 4 位）<input type="password" id="p1" placeholder="请输入至少 4 位密码" autocomplete="new-password"></label>
       <label class="field" style="margin-bottom:12px">再次确认密码<input type="password" id="p2" placeholder="请再输入一次" autocomplete="new-password"></label>
       <div id="err" style="color:var(--red);font-size:13px;min-height:20px"></div>
       <button class="btn green big" style="width:100%;margin-top:8px" id="setupBtn">✅ 保存并进入家长后台</button>
@@ -108,12 +108,28 @@
             <button class="btn small green" id="ghSaveBtn">☁️ 一键开启 / 绑定云同步</button>
             ${Store.getCloud() ? '<button class="btn small red" id="ghClearBtn">关闭云同步</button>' : ''}
           </div>
-          ${Store.getCloud() ? `<div style="background:#fff;padding:10px 12px;border-radius:10px;border:1px solid #bae6fd;margin-top:8px;font-size:13px;line-height:1.8">
-            <b>📋 手机/平板同步口令（复制粘贴到安卓 App 同步弹窗里即可）：</b><br>
-            <input type="text" readonly value="${esc(Store.exportCloudCode())}" style="width:100%;font-family:monospace;font-size:12px" onclick="this.select()"><br>
-            <b>📱 老款 iPad 一键绑定链接（部署到 GitHub Pages 后，在 iPad Safari 打开一次再点“添加到主屏幕”）：</b><br>
-            <input type="text" readonly value="${esc(location.origin + location.pathname.replace('admin.html', 'index.html') + '#sync=' + encodeURIComponent(Store.exportCloudCode().slice(8)))}" style="width:100%;font-family:monospace;font-size:12px" onclick="this.select()">
-          </div>` : ''}
+          ${Store.getCloud() ? (() => {
+            const code = Store.exportCloudCode();
+            const basePages = /github\.io$/i.test(location.hostname)
+              ? (location.origin + location.pathname.replace('admin.html', 'index.html'))
+              : 'https://alfredchen026-rgb.github.io/cf-study/index.html';
+            const bindUrl = basePages + '#sync=' + encodeURIComponent(code.slice(8));
+            const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=' + encodeURIComponent(bindUrl);
+            return `<div style="background:#fff;padding:14px;border-radius:10px;border:1px solid #bae6fd;margin-top:8px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+              <div style="text-align:center">
+                <img src="${qrImg}" alt="iPad扫码绑定二维码" style="width:180px;height:180px;border:1px solid #e2e8f0;border-radius:8px">
+                <div style="font-size:12px;color:#0369a1;font-weight:bold;margin-top:4px">📱 老款 iPad 用自带相机扫一扫</div>
+              </div>
+              <div style="flex:1;min-width:240px;font-size:13px;line-height:1.8">
+                <b>✨ 老款 iPad 极简绑定（不用微信、不用打字！）：</b><br>
+                1. 打开老款 iPad 自带的 <b>📷 相机</b>，对准左侧二维码扫一下。<br>
+                2. 点屏幕顶部弹出的 <b>Safari 链接</b>，进去就自动完成云同步绑定！<br>
+                3. 点右上角分享 ⬆️ → <b>添加到主屏幕</b> 即可。<br>
+                <div style="margin-top:8px"><b>📋 安卓 App 同步口令（CFCLOUD:...）：</b></div>
+                <input type="text" readonly value="${esc(code)}" style="width:100%;font-family:monospace;font-size:12px" onclick="this.select()">
+              </div>
+            </div>`;
+          })() : ''}
           <div class="muted" style="margin-top:10px;line-height:1.7" id="syncInfoBox"></div>
         </div>
 
@@ -320,7 +336,7 @@
     }).catch(() => {});
     $('#chgPinBtn').onclick = () => {
       UI.modal(`<h3>🔑 修改家长密码</h3>
-        <label class="field" style="margin-bottom:10px">新密码（至少 6 位）<input type="password" id="np1"></label>
+        <label class="field" style="margin-bottom:10px">新密码（至少 4 位）<input type="password" id="np1"></label>
         <label class="field" style="margin-bottom:10px">确认新密码<input type="password" id="np2"></label>
         <div id="npErr" style="color:var(--red);font-size:13px"></div>
         <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="UI.close()">取消</button><button class="btn green" id="npOk">保存新密码</button></div>`);
@@ -357,5 +373,6 @@
     if (!unlocked) return renderLogin();
     renderPanel();
   }
+  Store.onSync((st, updated) => { if (updated) render(); });
   render();
 })();

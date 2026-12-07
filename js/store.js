@@ -127,7 +127,11 @@
           res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ access_token: cloud.token, files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
+            body: JSON.stringify({
+              access_token: cloud.token,
+              description: '火线学习营私有同步存档',
+              files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+            })
           });
         } else {
           res = await fetch('https://api.github.com/gists/' + cloud.gistId, {
@@ -299,7 +303,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             access_token: token,
-            description: '火线学习营私有同步存档（请勿公开）',
+            description: 'cf_study_state',
             public: false,
             files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
           })
@@ -319,7 +323,10 @@
           })
         });
       }
-      if (!res.ok) throw new Error('创建失败（HTTP ' + res.status + '），请确认令牌勾选了 gists 权限');
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error('创建失败（HTTP ' + res.status + '）：' + (errBody.slice(0, 120) || '请确认令牌勾选了 gists 权限'));
+      }
       const data = await res.json();
       Store.setCloud(token, data.id, provider);
       return data.id;
@@ -368,8 +375,7 @@
     hasPin() { return !!state.settings.parentPinHash; },
     setPin(pin) {
       pin = String(pin || '').trim();
-      if (pin.length < 6) return { ok: false, msg: '密码至少需要 6 位，防止孩子轻易猜出' };
-      if (/^(0+|1+|123456|654321|888888|666666)$/.test(pin)) return { ok: false, msg: '密码过于简单，请换一个更安全的密码' };
+      if (pin.length < 4) return { ok: false, msg: '密码至少需要 4 位' };
       state.settings.parentPinHash = Store.hashPin(pin);
       delete state.settings.parentPin;
       state.settings.pinFailCount = 0;
