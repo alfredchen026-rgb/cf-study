@@ -119,6 +119,11 @@
 
   let lastCloudError = '';
 
+  /** 将 JSON 中所有非 ASCII 字符（含 4 字节 Emoji）转为纯 ASCII \uXXXX，彻底避免 Gitee 旧版 MySQL utf8 报错 */
+  function toSafeJson(obj) {
+    return JSON.stringify(obj).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  }
+
   async function pushToServer() {
     const cloud = getCloud();
     if (cloud) {
@@ -131,8 +136,8 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               access_token: cloud.token,
-              description: '火线学习营私有同步存档',
-              files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+              description: 'cf_study_state',
+              files: { 'cf_study_state.json': { content: toSafeJson(state) } }
             })
           });
         } else {
@@ -143,7 +148,7 @@
               'Accept': 'application/vnd.github+json',
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
+            body: JSON.stringify({ files: { 'cf_study_state.json': { content: toSafeJson(state) } } })
           });
         }
         if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
@@ -308,7 +313,7 @@
             access_token: token,
             description: 'cf_study_state',
             public: false,
-            files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+            files: { 'cf_study_state.json': { content: toSafeJson(state) } }
           })
         });
       } else {
