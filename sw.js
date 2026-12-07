@@ -1,11 +1,11 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v8';
+const CACHE = 'cf-study-v9';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './css/style.css?v=8',
-  './js/store.js?v=8',
+  './js/store.js?v=9',
   './js/curriculum.js?v=8',
   './js/bank/chinese.js?v=8',
   './js/bank/math.js?v=8',

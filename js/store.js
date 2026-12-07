@@ -15,7 +15,7 @@
         const b64 = decodeURIComponent(location.hash.slice(6));
         const cfg = JSON.parse(atob(b64));
         if (cfg && cfg.token && cfg.gistId) {
-          localStorage.setItem(CLOUD_KEY, JSON.stringify({ token: cfg.token, gistId: cfg.gistId }));
+          localStorage.setItem(CLOUD_KEY, JSON.stringify({ provider: cfg.provider || 'github', token: cfg.token, gistId: cfg.gistId }));
           history.replaceState(null, '', location.pathname + location.search);
         }
       }
@@ -98,7 +98,7 @@
   function getCloud() {
     try {
       const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
-      return (c && c.token && c.gistId) ? c : null;
+      return (c && c.token && c.gistId) ? { provider: c.provider || 'github', token: c.token, gistId: c.gistId } : null;
     } catch (e) { return null; }
   }
 
@@ -122,15 +122,24 @@
     if (cloud) {
       try {
         notifySync('syncing', false);
-        const res = await fetch('https://api.github.com/gists/' + cloud.gistId, {
-          method: 'PATCH',
-          headers: {
-            'Authorization': 'token ' + cloud.token,
-            'Accept': 'application/vnd.github+json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
-        });
+        let res;
+        if (cloud.provider === 'gitee') {
+          res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ access_token: cloud.token, files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
+          });
+        } else {
+          res = await fetch('https://api.github.com/gists/' + cloud.gistId, {
+            method: 'PATCH',
+            headers: {
+              'Authorization': 'token ' + cloud.token,
+              'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ files: { 'cf_study_state.json': { content: JSON.stringify(state) } } })
+          });
+        }
         if (res.ok) { notifySync('cloud', false); return true; }
       } catch (e) {}
       notifySync('offline', false);
@@ -171,15 +180,20 @@
   };
 
   async function syncWithServer(allowAutoDiscover) {
-    // 优先使用 GitHub 私有 Gist 云同步（公司/家里/iPad/安卓跨网实时互通）
+    // 优先使用私有云 Gist 同步（支持国内直连 Gitee 码云 / GitHub）
     const cloud = getCloud();
     if (cloud) {
       try {
         notifySync('syncing', false);
-        const res = await fetch('https://api.github.com/gists/' + cloud.gistId + '?_=' + Date.now(), {
-          headers: { 'Authorization': 'token ' + cloud.token, 'Accept': 'application/vnd.github+json' },
-          cache: 'no-store'
-        });
+        let res;
+        if (cloud.provider === 'gitee') {
+          res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId + '?access_token=' + encodeURIComponent(cloud.token) + '&_=' + Date.now(), { cache: 'no-store' });
+        } else {
+          res = await fetch('https://api.github.com/gists/' + cloud.gistId + '?_=' + Date.now(), {
+            headers: { 'Authorization': 'token ' + cloud.token, 'Accept': 'application/vnd.github+json' },
+            cache: 'no-store'
+          });
+        }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const gist = await res.json();
         const fileObj = gist.files && gist.files['cf_study_state.json'];
@@ -258,8 +272,8 @@
     },
     getSyncUrl() { return localStorage.getItem(SYNC_URL_KEY) || ''; },
     getCloud,
-    setCloud(token, gistId) {
-      if (token && gistId) localStorage.setItem(CLOUD_KEY, JSON.stringify({ token: token.trim(), gistId: gistId.trim() }));
+    setCloud(token, gistId, provider) {
+      if (token && gistId) localStorage.setItem(CLOUD_KEY, JSON.stringify({ provider: provider || 'gitee', token: token.trim(), gistId: gistId.trim() }));
       else localStorage.removeItem(CLOUD_KEY);
     },
     exportCloudCode() {
@@ -271,28 +285,43 @@
       if (code.startsWith('CFCLOUD:')) code = code.slice(8);
       const c = JSON.parse(atob(code));
       if (!c || !c.token || !c.gistId) throw new Error('无效同步口令');
-      Store.setCloud(c.token, c.gistId);
+      Store.setCloud(c.token, c.gistId, c.provider || 'github');
       return c;
     },
-    async createPrivateGist(token) {
+    async createPrivateGist(token, provider) {
       token = String(token || '').trim();
-      if (!token) throw new Error('请输入 GitHub Token');
-      const res = await fetch('https://api.github.com/gists', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'token ' + token,
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          description: '火线学习营私有同步存档（请勿公开）',
-          public: false,
-          files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
-        })
-      });
-      if (!res.ok) throw new Error('创建失败（HTTP ' + res.status + '），请确认 Token 勾选了 gist 权限');
+      provider = provider || 'gitee';
+      if (!token) throw new Error('请输入私人令牌 Token');
+      let res;
+      if (provider === 'gitee') {
+        res = await fetch('https://gitee.com/api/v5/gists', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            access_token: token,
+            description: '火线学习营私有同步存档（请勿公开）',
+            public: false,
+            files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+          })
+        });
+      } else {
+        res = await fetch('https://api.github.com/gists', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'token ' + token,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            description: '火线学习营私有同步存档（请勿公开）',
+            public: false,
+            files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+          })
+        });
+      }
+      if (!res.ok) throw new Error('创建失败（HTTP ' + res.status + '），请确认令牌勾选了 gists 权限');
       const data = await res.json();
-      Store.setCloud(token, data.id);
+      Store.setCloud(token, data.id, provider);
       return data.id;
     },
     onSync(fn) { syncListeners.push(fn); },

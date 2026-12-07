@@ -94,13 +94,17 @@
           <b>🛡️ 安全提示：</b>孩子端已彻底移除后台入口。您可以把 <code>家长管理后台.bat</code> 剪切到私密文件夹或 U 盘里使用，或收藏 <code>http://localhost:8765/app/admin.html</code>。本页 10 分钟无操作自动锁定。
         </div>
         <div class="card" style="background:#f0f9ff;border-color:#7dd3fc;margin-bottom:16px" id="mobileSyncCard">
-          <b>☁️ GitHub 私有云同步（推荐：电脑带去公司，老款 iPad / 安卓手机在家照常学习并实时同步）</b>
+          <b>☁️ 私有云同步（推荐选 🇨🇳 Gitee 码云：国内家庭 Wi-Fi 免翻墙 100% 秒同步！）</b>
           <div class="muted" style="margin:6px 0 10px;line-height:1.7">
-            状态：${Store.getCloud() ? '<b style="color:var(--green)">✅ 已开启私有云同步</b>（Gist ID: ' + esc(Store.getCloud().gistId) + '）' : '未配置（当前仅局域网同步）'}
+            状态：${Store.getCloud() ? '<b style="color:var(--green)">✅ 已开启 ' + (Store.getCloud().provider === 'gitee' ? '🇨🇳 Gitee 码云' : 'GitHub') + ' 私有云同步</b>（Gist ID: ' + esc(Store.getCloud().gistId) + '）' : '未配置（当前仅局域网同步）'}
           </div>
           <div class="row" style="margin-bottom:8px">
-            <input type="password" id="ghToken" placeholder="GitHub Token（只需勾选 gist 权限）" style="width:280px" value="${esc(Store.getCloud() ? Store.getCloud().token : '')}">
-            <input type="text" id="ghGistId" placeholder="私有 Gist ID（留空则自动新建）" style="width:240px" value="${esc(Store.getCloud() ? Store.getCloud().gistId : '')}">
+            <select id="cloudProvider">
+              <option value="gitee" ${(!Store.getCloud() || Store.getCloud().provider === 'gitee') ? 'selected' : ''}>🇨🇳 Gitee 码云（国内直连推荐）</option>
+              <option value="github" ${(Store.getCloud() && Store.getCloud().provider === 'github') ? 'selected' : ''}>GitHub（需外网环境）</option>
+            </select>
+            <input type="password" id="ghToken" placeholder="私人令牌 Token（只需勾选 gists 权限）" style="width:260px" value="${esc(Store.getCloud() ? Store.getCloud().token : '')}">
+            <input type="text" id="ghGistId" placeholder="私有 Gist ID（首次留空自动新建）" style="width:220px" value="${esc(Store.getCloud() ? Store.getCloud().gistId : '')}">
             <button class="btn small green" id="ghSaveBtn">☁️ 一键开启 / 绑定云同步</button>
             ${Store.getCloud() ? '<button class="btn small red" id="ghClearBtn">关闭云同步</button>' : ''}
           </div>
@@ -292,16 +296,17 @@
       render();
     };
     $('#ghSaveBtn').onclick = async () => {
+      const prov = $('#cloudProvider').value;
       const tk = $('#ghToken').value.trim(), gid = $('#ghGistId').value.trim();
-      if (!tk) return UI.toast('请先填写 GitHub Token');
+      if (!tk) return UI.toast('请先填写私人令牌 Token');
       try {
         if (gid) {
-          Store.setCloud(tk, gid);
+          Store.setCloud(tk, gid, prov);
           const ok = await Store.sync(false);
-          UI.toast(ok ? '☁️ 已绑定私有云并同步完成！' : '⚠ 绑定失败，请检查 Token 和 Gist ID');
+          UI.toast(ok ? '☁️ 已绑定私有云并同步完成！' : '⚠ 绑定失败，请检查令牌和 Gist ID');
         } else {
-          UI.toast('正在 GitHub 创建私有云存档...');
-          await Store.createPrivateGist(tk);
+          UI.toast('正在创建私有云存档...');
+          await Store.createPrivateGist(tk, prov);
           UI.toast('☁️ 私有云存档创建成功！现在可复制口令给手机/iPad');
         }
         render();
