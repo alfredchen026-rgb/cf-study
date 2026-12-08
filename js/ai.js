@@ -6,19 +6,22 @@
  */
 (function () {
   const PRESETS = {
-    modelscope:  { name: '🏆 魔搭社区 ModelScope（每天2000次长期免费 · 自动优选视觉模型）', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen3-VL-235B-A22B-Instruct' },
+    modelscope:  { name: '🏆 魔搭社区 ModelScope（每天2000次长期免费 · 自动优选视觉模型）', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen4-35B-A3B' },
     siliconflow: { name: '硅基流动（GLM-4.1V-9B · 永久免费视觉模型）', baseUrl: 'https://api.siliconflow.cn/v1', model: 'THUDM/GLM-4.1V-9B-Thinking' },
     qwen:        { name: '阿里百炼通义千问（Qwen-VL-Plus）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-plus' },
     custom:      { name: '自定义 OpenAI 兼容接口（需支持跨域）', baseUrl: '', model: '' }
   };
 
+  // 实时对齐魔搭社区 API-Inference 在线 image-text-to-text 视觉多模态模型
   const MODELSCOPE_VL_FALLBACKS = [
-    'Qwen/Qwen3-VL-235B-A22B-Instruct',
-    'Qwen/Qwen3-VL-30B-A3B-Instruct',
-    'Qwen/Qwen3-VL-8B-Instruct',
-    'Qwen/Qwen2.5-VL-7B-Instruct',
-    'Qwen/QVQ-72B-Preview',
-    'ZhipuAI/GLM-4.1V-9B-Thinking'
+    'Qwen/Qwen4-35B-A3B',
+    'Qwen/Qwen3.8-27B',
+    'Qwen/Qwen3.8-Flash-Next',
+    'ZhipuAI/GLM-5.3-Flash',
+    'deepseek-ai/DeepSeek-V4-Flash-Vision-Exp',
+    'Qwen/Qwen3.5-35B-A3B',
+    'OpenBMB/MiniCPM-V-4.7-35B-A3B',
+    'moonshotai/Kimi-K3.1-Pro'
   ];
 
   function getConfig() {
@@ -109,8 +112,8 @@
 
       const txt = await res.text().catch(() => '');
       lastErr = 'AI 接口返回错误（HTTP ' + res.status + '）：' + txt.slice(0, 140);
-      // 仅当模型下线/不支持时自动尝试下一个候选模型
-      if (res.status === 400 && /no provider supported|Invalid model|not found/i.test(txt)) {
+      // 仅当模型下线/不支持/不支持图片时自动尝试下一个候选模型
+      if ((res.status === 400 || res.status === 404 || res.status === 422) && /no provider supported|Invalid model|not found|not support|vision|image|multimodal/i.test(txt)) {
         continue;
       }
       throw new Error(lastErr);
