@@ -203,14 +203,14 @@ ${rawText ? '\n补充文字：\n' + rawText : ''}`;
   async function checkHomeworkPhoto(taskText, subjectName, photos) {
     const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
-    const prompt = `你是一位温柔、耐心、专业的小学${gl}辅导老师（火线学习营教官）。
+    const prompt = `你是一位温柔、耐心、专业的小学${gl}辅导老师（三角洲特训营教官）。
 孩子刚刚完成了这项作业：【${subjectName}】${taskText}，并上传了 ${list.length} 张作业照片。
-请仔细看这些照片，给出以下格式的批改与指导（语言鼓励、通俗，适合小学${gl}孩子读懂）：
-1. 【总体评价】：先表扬书写或做对的部分，并说明是否已全部做完、大概正确率。
-2. 【错题排查与分步指导】：
-   - 如果全部正确，请直接回复包含“✅ 全部正确”的鼓励语；
-   - 如果发现错题或漏题，请逐题指出【第几题错了】→【错在哪里】→【一步一步引导孩子思考怎么算/怎么改，不要只甩答案】。
-3. 【小提醒】：给一条实用的审题或书写建议。`;
+请用**简短点睛**的方式批改（总字数控制在 120 字以内，不要长篇大论），严格按下面 3 行输出：
+1. 结论：开头必须明确写【✅ 全对】、【⚠️ 部分错误】或【❌ 错题较多】。
+2. 点评：
+   - 如果全对，只用 1~2 句具体表扬亮点；
+   - 如果有错题，只用 1~2 句简要点出第几题错在哪里并给出思路提示（不要直接甩答案）。
+3. 🌟 鼓励：写 1 句温暖赞美和鼓励${gl}孩子的话（这一句会用语音朗读给孩子听）。`;
 
     return await callVision(prompt, list);
   }

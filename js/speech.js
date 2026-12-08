@@ -75,7 +75,7 @@
           const audio = new Audio(url);
           activeAudio = audio;
           // 慢速按钮传入 rate <= 0.65 时，按 0.72 倍清晰慢放
-          audio.playbackRate = rate < 0.75 ? 0.72 : 1.0;
+          if (rate < 0.75) audio.playbackRate = 0.72;
           audio.onerror = () => {
             if (activeAudio === audio) activeAudio = null;
             speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85);

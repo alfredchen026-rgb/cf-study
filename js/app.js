@@ -374,7 +374,32 @@
     const schoolDone = plan.school.filter(x => x.done).length;
     const schoolAllDone = plan.school.length > 0 && schoolDone === plan.school.length;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
-    const nameFor = s => s === 'other' ? '综合' : subName(s);
+    const fbBadge = fb => {
+      if (/全对|全部正确|完全正确/.test(fb)) return { cls: 'green', label: '✅ 全对', color: '#15803d' };
+      if (/部分错误|错题|有[1-9一二两三四五]道|需要修改|漏题/.test(fb)) return { cls: 'orange', label: '⚠️ 部分错误', color: '#c2410c' };
+      return { cls: '', label: '📝 已批改', color: '#0369a1' };
+    };
+    const extractPraise = fb => {
+      const m = String(fb || '').match(/(?:🌟\s*鼓励[:：]|鼓励[:：])\s*([^\n]+)/);
+      if (m) return m[1].trim();
+      const lines = String(fb || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+      return lines[lines.length - 1] || fb;
+    };
+    const renderFbFold = (fb, title) => {
+      if (!fb) return '';
+      const b = fbBadge(fb);
+      return `<details style="margin-top:8px">
+        <summary style="cursor:pointer;font-weight:bold;color:${b.color};user-select:none">
+          <span class="pill ${b.cls}">${b.label}</span> ${title}（点击展开/收起评语）
+        </summary>
+        <div class="explain" style="margin-top:6px">${esc(fb)}
+          <div class="row" style="margin-top:8px;gap:8px">
+            <button type="button" class="btn small green" data-read-fb="${esc(extractPraise(fb))}">🔊 听鼓励表扬</button>
+            <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}">🔊 听完整评语</button>
+          </div>
+        </div>
+      </details>`;
+    };
 
     const planHtml = plan.school.length ? `
       <div class="card" style="border-top:4px solid #0284c7;margin-bottom:16px">
@@ -392,7 +417,7 @@
               ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
             </div>
           </div>
-          ${item.feedback ? `<div class="explain" style="margin-top:8px">🤖 <b>教官批改与错题指导：</b>\n${esc(item.feedback)}<div style="margin-top:6px"><button class="btn small ghost" data-read-fb="${esc(item.feedback)}">🔊 听教官讲</button></div></div>` : ''}
+          ${renderFbFold(item.feedback, 'AI 教官批改')}
         </div>`).join('')}
       </div>
 
@@ -411,7 +436,7 @@
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
-          ${item.feedback ? `<div class="explain" style="margin-top:8px">🤖 <b>教官批改指导：</b>\n${esc(item.feedback)}</div>` : ''}
+          ${renderFbFold(item.feedback, 'AI 教官批改')}
         </div>`).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
       </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
         <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 学校当天作业清单</b> 和 <b>🚀 课外拓展清单</b>（支持拍照 AI 批改错题）。</div>
@@ -420,13 +445,23 @@
     v.innerHTML = `<h1>✏️ 每日作战作业</h1>
       ${planHtml}
       <h2>🎯 软件同步巩固题（每科 ${Store.state.settings.perSubject} 题）</h2>
+      <div class="card" style="background:#fffbeb;border-left:5px solid #f59e0b;margin-bottom:12px;padding:12px 14px">
+        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">📖 温馨提示：下面的题目需要<b>先预习对应课文</b>再作答，正确率才高哦！</div>
+        <div class="muted" style="font-size:13px">建议先预习：${Course.enabledSubjects().map(sub => {
+          const u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
+          return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习' : '⏳未预习'})`;
+        }).join(' ｜ ')}</div>
+      </div>
       <div class="sub"><b>规则：当天作业完成率必须高于 95% 才有积分拿（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；低于或等于 95% 为 0 分！</b></div>
       <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
-        const hw = day.homework[sub], u = Course.currentUnit(sub);
+        const hw = day.homework[sub], u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
         return `<div class="card b-${sub}">
-          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : '<span class="pill orange">待作战</span>'}</div>
+          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : (read ? '<span class="pill green">✅ 已预习</span>' : '<span class="pill orange">⏳ 建议先预习</span>')}</div>
           <h3 style="margin-top:10px">${esc(u.title)}</h3>
-          <button class="btn" style="margin-top:8px" onclick="startHomework('${sub}')">${hw && hw.submitted ? '再练一次（不计分）' : '开始做作业'}</button></div>`;
+          <div class="row" style="margin-top:8px;gap:8px">
+            ${!read ? `<button type="button" class="btn small ghost" data-pre-sub="${sub}">📖 先预习本课</button>` : ''}
+            <button class="btn" onclick="startHomework('${sub}')">${hw && hw.submitted ? '再练一次（不计分）' : '开始做作业'}</button>
+          </div></div>`;
       }).join('')}</div>
       <div class="card" style="margin-top:16px">
         <div class="row space"><b>今日同步题完成率：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，暂未获得作业积分（做完所有科目即可达标）</span>'}</div>
@@ -443,15 +478,17 @@
         for (const f of arr) dataUrls.push(await AIHelper.compressImage(f, 1200, 0.82));
         const fb = await AIHelper.checkHomeworkPhoto(item.text, nameFor(item.subject), dataUrls);
         item.feedback = fb;
-        const allRight = /全部正确|全对|完全正确/.test(fb);
+        const allRight = /全对|全部正确|完全正确/.test(fb);
         if (allRight) {
           item.done = true;
           if (isExtra) Points.extraTaskDone(Store.today(), item.id, item.text);
           else Points.checkSchoolPlan(Store.today());
+          if (window.SoundFX) SoundFX.success();
         }
         Store.save();
         UI.close();
-        UI.toast(allRight ? '🎉 太棒了！AI 教官批改全部正确，已自动标记通过！' : '📚 AI 教官批改完成，快看看错题指导吧！');
+        UI.toast(allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）');
+        Speech.speak(extractPraise(fb), 'zh-CN');
         go('homework');
       } catch (err) {
         UI.close();
@@ -477,7 +514,8 @@
       askPin(() => { it.done = true; Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
     });
     v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => go(b.dataset.goAct));
-    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#✅🤖]/g, '。'), 'zh-CN'));
+    v.querySelectorAll('[data-pre-sub]').forEach(b => b.onclick = () => { learnState.sub = b.dataset.preSub; go('learn'); });
+    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#✅⚠️❌🌟🤖]/g, '。'), 'zh-CN'));
   };
   window.startHomework = sub => {
     const hw = Store.day().homework[sub];
@@ -514,7 +552,7 @@
       <div class="q-card">
         <div class="q-head">${subTag(q.subject)}<span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
         <div class="q-stem">${esc(q.q)}</div>
-        ${q.listen ? `<div class="row" style="margin-bottom:16px"><button class="btn green" id="listenBtn">🔊 听一听</button><button class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
+        ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
         ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
           : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
              <div class="muted" style="margin-top:8px">${q.subject === 'math' ? '只填数字（分数写成 3/8，小数写成 0.5）' : '输入后按回车进入下一题'}</div>`}
@@ -525,7 +563,7 @@
       </div>
       ${session.idx < n - 1 ? '<div style="text-align:right;margin-top:12px"><button class="btn small ghost" id="submitEarly">提前交卷</button></div>' : ''}
     </div>`;
-    if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US'); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); setTimeout(() => Speech.speak(q.listen, 'en-US'), 300); }
+    if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
     v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
       const picked = q.o[Number(el.dataset.o)];
       session.answers[q.id] = picked;
