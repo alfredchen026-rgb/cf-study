@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">
+  <defs>
+    <radialGradient id="spot" cx="50%" cy="48%" r="60%">
+      <stop offset="0%" stop-color="#1e3a4c" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0b1117"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="240" fill="url(#spot)"/>
+  <path d="M20 205 L380 205" stroke="#10b981" stroke-opacity="0.25" stroke-width="1"/>
+  <!-- suppressor & barrel -->
+  <rect x="315" y="102" width="58" height="13" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+  <rect x="275" y="105" width="42" height="7" fill="#334155"/>
+  <!-- handguard -->
+  <rect x="195" y="98" width="85" height="22" rx="3" fill="url(#metal)" stroke="#475569" stroke-width="1.5"/>
+  <line x1="204" y1="104" x2="270" y2="104" stroke="#64748b" stroke-width="2" stroke-dasharray="6 4"/>
+  <!-- upper/lower receiver -->
+  <rect x="118" y="96" width="80" height="32" rx="4" fill="url(#metal)" stroke="#64748b" stroke-width="1.5"/>
+  <!-- holographic sight -->
+  <rect x="142" y="76" width="34" height="20" rx="3" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+  <circle cx="159" cy="86" r="4" fill="none" stroke="#ef4444" stroke-width="1.5"/>
+  <!-- stock -->
+  <path d="M40 98 L118 102 L118 122 L52 134 L40 134 Z" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <!-- pistol grip & curved mag -->
+  <path d="M124 128 L138 128 L130 164 L112 162 Z" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+  <path d="M168 128 L188 128 L196 176 L174 178 Z" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+  <!-- angled foregrip -->
+  <path d="M225 120 L246 120 L240 140 L220 138 Z" fill="#1e293b" stroke="#10b981" stroke-width="1.2"/>
+  <text x="20" y="34" fill="#fbbf24" font-family="Arial,sans-serif" font-size="14" font-weight="bold">M4A1 战术突击步枪</text>
+  <text x="20" y="52" fill="#94a3b8" font-family="Arial,sans-serif" font-size="11">列兵解锁 · 全能突击主武器</text>
+</svg>

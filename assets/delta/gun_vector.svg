@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">
+  <defs>
+    <radialGradient id="spot2" cx="50%" cy="48%" r="60%">
+      <stop offset="0%" stop-color="#173830" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0b1117"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="240" fill="url(#spot2)"/>
+  <path d="M20 205 L380 205" stroke="#10b981" stroke-opacity="0.25" stroke-width="1"/>
+  <!-- Vector distinctive body -->
+  <rect x="60" y="102" width="66" height="14" rx="2" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <rect x="126" y="96" width="136" height="28" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+  <path d="M180 124 L256 124 L240 154 L188 154 Z" fill="#0f172a" stroke="#10b981" stroke-width="1.5"/>
+  <!-- extended magazine -->
+  <path d="M196 154 L218 154 L208 194 L186 192 Z" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+  <!-- grip -->
+  <path d="M140 124 L156 124 L148 162 L132 160 Z" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+  <!-- barrel & suppressor -->
+  <rect x="262" y="104" width="66" height="16" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+  <!-- red dot sight -->
+  <rect x="164" y="80" width="28" height="16" rx="2" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="20" y="34" fill="#38bdf8" font-family="Arial,sans-serif" font-size="14" font-weight="bold">Vector 维克托冲锋枪</text>
+  <text x="20" y="52" fill="#94a3b8" font-family="Arial,sans-serif" font-size="11">下士解锁 (3分) · 极速近战</text>
+</svg>

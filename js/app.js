@@ -1,4 +1,4 @@
-/* 主程序：火线学习营（CF 特战风格 + 1:1 零花钱积分） */
+/* 主程序：三角洲特训营（三角洲行动战术风格 + 1:1 零花钱积分 + 枪械军械库） */
 (function () {
   const C = CURRICULUM;
   const $ = sel => document.querySelector(sel);
@@ -8,13 +8,27 @@
   const fmt = x => Points.fmt(x);
 
   const AVATARS = [
-    { id: 'swat', name: '斯沃特 · SWAT', img: 'assets/cf/hero_swat.jpg', desc: '冷静果断的蓝盔特警' },
-    { id: 'fox',  name: '灵狐者 · FOX',  img: 'assets/cf/hero_fox.jpg',  desc: '机敏精准的特战尖兵' }
+    { id: 'wolf',     name: '红狼 · Wolf',     img: 'assets/delta/op_wolf.jpg',     desc: '三角洲突击型全能特战干员' },
+    { id: 'hackclaw', name: '骇爪 · Hackclaw', img: 'assets/delta/op_hackclaw.svg', desc: '电子侦察与信息破译尖兵' },
+    { id: 'stinger',  name: '蜂医 · Stinger',  img: 'assets/delta/op_stinger.svg',  desc: '稳健精准的战术支援干员' }
+  ];
+  const ARMORY = [
+    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',   desc: '零号列兵标配 · 全能突击主武器' },
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.svg', desc: '突击下士解锁 (3分) · 极速近战' },
+    { id: 'scar',   name: 'SCAR-H 重型战斗步枪', min: 20,  img: 'assets/delta/gun_scar.svg',   desc: '侦察上士解锁 (20分) · 7.62mm重火力' },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.svg',    desc: '行动少尉解锁 (35分) · 一枪定乾坤' },
+    { id: 'deagle', name: '黄金沙鹰 · 曼德尔砖', min: 110, img: 'assets/delta/gun_deagle.svg', desc: '指挥少校解锁 (110分) · 巅峰典藏' }
   ];
   function curAvatar() {
     const p = Store.state.profile;
-    if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战角色', img: p.customAvatar, desc: '自定义 CF 角色造型' };
+    if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '自定义三角洲干员造型' };
     return AVATARS.find(a => a.id === p.avatar) || AVATARS[0];
+  }
+  function curWeapon() {
+    const pts = Points.seasonPoints();
+    const unlocked = ARMORY.filter(g => pts >= g.min);
+    const wid = Store.state.profile.weapon;
+    return unlocked.find(g => g.id === wid) || unlocked[unlocked.length - 1] || ARMORY[0];
   }
 
   let parentUnlocked = false;
@@ -36,14 +50,14 @@
     },
     chooseAvatar() {
       const cur = curAvatar().id, p = Store.state.profile;
-      const list = AVATARS.concat(p.customAvatar ? [{ id: 'custom', name: p.customAvatarName || '自定义特战角色', img: p.customAvatar, desc: '已上传的 CF 图片' }] : []);
-      UI.modal(`<h3>🎖️ 选择你的火线特战角色</h3>
-        <div class="muted">选一个你最喜欢的造型，或上传电脑里的穿越火线角色图片（如飞虎队、奥摩、刀锋、火麒麟等）！</div>
+      const list = AVATARS.concat(p.customAvatar ? [{ id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '已上传的干员图片' }] : []);
+      UI.modal(`<h3>🎖️ 选择你的三角洲特战干员</h3>
+        <div class="muted">选一个你最喜欢的三角洲干员，或上传电脑里的干员图片（如威龙、露娜、牧羊人等）！</div>
         <div class="avatar-grid">${list.map(a => `<div class="avatar-opt ${a.id === cur ? 'selected' : ''}" data-av="${a.id}">
           <img src="${a.img}" alt="${esc(a.name)}"><div style="font-weight:bold;margin-top:6px">${esc(a.name)}</div>
           <div class="muted" style="font-size:12px">${esc(a.desc)}</div></div>`).join('')}</div>
         <div class="row space" style="margin-top:16px">
-          <label class="btn small ghost">📁 上传自定义 CF 角色图片<input type="file" id="customAvFile" accept="image/*" class="hidden"></label>
+          <label class="btn small ghost">📁 上传自定义干员图片<input type="file" id="customAvFile" accept="image/*" class="hidden"></label>
           <button class="btn ghost" onclick="UI.close()">关闭</button>
         </div>`);
       document.querySelectorAll('[data-av]').forEach(el => el.onclick = () => {
@@ -80,7 +94,7 @@
   }
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar();
-    document.title = `火线学习营 · 小学${Course.gradeLabel()}同步特训`;
+    document.title = `三角洲特训营 · 小学${Course.gradeLabel()}同步特训`;
     $('#sideAvatar').src = av.img;
     $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
     $('#sideRank').textContent = lv.name;
@@ -158,10 +172,10 @@
       </div>` : ''}
       <div class="cf-banner">
         <div class="cf-banner-left">
-          <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换特战角色">
+          <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换三角洲特战干员">
           <div>
-            <div class="cf-tag">${esc(av.name)} · ${lv.name}</div>
-            <h1>${hello}，${esc(s.profile.name)}！准备出击！</h1>
+            <div class="cf-tag">🔺 ${esc(av.name)} · ${lv.name} · 🔫 ${esc(curWeapon().name)}</div>
+            <h1>${hello}，${esc(s.profile.name)}！准备空降特训！</h1>
             <div class="sub">${today} · ${Course.semester().label} · 第 ${Course.weekNo()} 周 · 每日目标：稳赚 ¥1.00 赏金</div>
           </div>
         </div>
@@ -483,7 +497,9 @@
     </div>`;
     if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US'); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); setTimeout(() => Speech.speak(q.listen, 'en-US'), 300); }
     v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
-      session.answers[q.id] = q.o[Number(el.dataset.o)];
+      const picked = q.o[Number(el.dataset.o)];
+      session.answers[q.id] = picked;
+      if (session.mode !== 'exam' && QB.check(q, picked) && window.SoundFX) SoundFX.success();
       renderQuiz();
       if (session.idx < n - 1) setTimeout(() => { session.idx++; renderQuiz(); }, 250);
     });
@@ -491,7 +507,13 @@
     if (inp) {
       inp.focus();
       inp.oninput = () => { session.answers[q.id] = inp.value; };
-      inp.onkeydown = e => { if (e.key === 'Enter') { session.answers[q.id] = inp.value; if (session.idx < n - 1) { session.idx++; renderQuiz(); } else submitQuiz(); } };
+      inp.onkeydown = e => {
+        if (e.key === 'Enter') {
+          session.answers[q.id] = inp.value;
+          if (session.mode !== 'exam' && QB.check(q, inp.value) && window.SoundFX) SoundFX.success();
+          if (session.idx < n - 1) { session.idx++; renderQuiz(); } else submitQuiz();
+        }
+      };
     }
     v.querySelectorAll('.dot').forEach(d => d.onclick = () => { session.idx = Number(d.dataset.i); renderQuiz(); });
     $('#prevBtn').onclick = () => { session.idx--; renderQuiz(); };
@@ -542,8 +564,9 @@
       results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
       Store.save();
     }
+    if (s.mode === 'exam' && score === 100 && window.SoundFX) SoundFX.success();
     const av = curAvatar();
-    const praise = score === 100 ? '🔥 ACE 满分！枪王级发挥！' : score > 90 ? '🎯 干得漂亮！精准命中！' : score >= 70 ? '💪 战斗完成，复盘错题再提升！' : '🛡️ 别灰心，看懂讲解就能反杀！';
+    const praise = score === 100 ? '🔥 ACE 满分！三角洲战神级发挥！' : score > 90 ? '🎯 干得漂亮！精准命中目标！' : score >= 70 ? '💪 任务完成，复盘错题再提升！' : '🛡️ 别灰心，看懂讲解就能反杀！';
     const v = $('#view');
     v.innerHTML = `<div class="quiz-wrap">
       <div class="result-banner">
@@ -665,6 +688,7 @@
     $('#prevS').onclick = () => { repeatState.i = (repeatState.i - 1 + list.length) % list.length; repeatState.audioUrl = null; go('repeat'); };
     $('#nextS').onclick = () => { repeatState.i = (repeatState.i + 1) % list.length; repeatState.audioUrl = null; go('repeat'); };
     const showScore = (acc, marks) => {
+      if (acc === 100 && window.SoundFX) SoundFX.success();
       const pts = Points.repeatScored(item.text, acc);
       if (marks) $('#sentBox').innerHTML = marks.map(m => `<span class="${m.ok ? 'word-ok' : 'word-bad'}">${esc(m.w)}</span>`).join(' ');
       $('#repeatResult').innerHTML = `<div style="font-size:24px;font-weight:bold;color:${acc >= 90 ? 'var(--green)' : acc >= 60 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
@@ -732,7 +756,7 @@
           <div style="font-size:56px;margin:30px 0;font-weight:bold">${q.q} = ?</div>
           <input class="q-input" id="oralIn" style="text-align:center" autocomplete="off"><div class="muted" style="margin-top:8px">输入答案后按回车</div>`;
         const inp = $('#oralIn'); inp.focus();
-        inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim() !== '') { if (Number(inp.value) === q.a) ok++; else wrong++; q = BANK.mathOral(); draw(); } };
+        inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim() !== '') { if (Number(inp.value) === q.a) { ok++; if (window.SoundFX) SoundFX.success(); } else wrong++; q = BANK.mathOral(); draw(); } };
       };
       draw();
       activeTimer = setInterval(() => {
@@ -784,9 +808,29 @@
       <h2>🎖️ 特战勋章墙</h2>
       <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
       <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
-      <h2>🎖️ 本学期军衔晋升表（新学期自动从列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
+      <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
+      <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
+      <div class="armory-grid" id="armoryGrid">${(() => {
+        const eq = curWeapon().id;
+        return ARMORY.map(g => {
+          const unlocked = lv.seasonPts >= g.min;
+          return `<div class="gun-card ${unlocked ? (eq === g.id ? 'equipped' : 'clickable') : 'locked'}" data-gun="${g.id}" data-unlocked="${unlocked ? 1 : 0}">
+            <img src="${g.img}" alt="${esc(g.name)}">
+            <div class="gun-card-body">
+              <div class="gun-name">${eq === g.id ? '✅ 已装备 · ' : (unlocked ? '🔓 ' : '🔒 ')}${esc(g.name)}</div>
+              <div class="gun-meta">${esc(g.desc)}</div>
+            </div></div>`;
+        }).join('');
+      })()}</div>
       <h2>🧾 赏金明细（最近 100 条）</h2>
       <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
+    v.querySelectorAll('[data-gun]').forEach(el => el.onclick = () => {
+      if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
+      Store.state.profile.weapon = el.dataset.gun; Store.save();
+      if (window.SoundFX) SoundFX.success();
+      UI.toast('🔫 已装备主武器：' + curWeapon().name);
+      go('points');
+    });
     v.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => {
       const r = s.rewards.find(x => x.id === b.dataset.rw);
       askPin(() => { if (Points.redeem(r)) { UI.toast('💵 兑换成功：' + r.name); go('points'); } });

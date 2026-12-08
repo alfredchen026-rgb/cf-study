@@ -1,16 +1,16 @@
 {
-  "name": "火线学习营 · 小学同步特训",
-  "short_name": "火线学习营",
-  "description": "语文、数学、英语、科学小学同步教学软件，支持电脑与安卓手机平板数据同步",
+  "name": "三角洲特训营 · 小学同步特训",
+  "short_name": "三角洲特训营",
+  "description": "语文、数学、英语、科学小学同步教学软件，支持电脑、iPad与安卓多端云同步",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#111622",
-  "theme_color": "#111622",
+  "background_color": "#0c1318",
+  "theme_color": "#0c1318",
   "icons": [
     {
-      "src": "assets/cf/hero_swat.jpg",
+      "src": "assets/delta/op_wolf.jpg",
       "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any maskable"

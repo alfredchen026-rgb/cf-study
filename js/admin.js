@@ -110,8 +110,8 @@
             </div>
             <div style="flex:1;min-width:220px;font-size:13.5px;line-height:1.85">
               <b>📱 怎么关联自家孩子平板 / 另一位家长手机？</b><br>
-              1. <b>孩子端（安卓平板/手机）</b>：打开「火线学习营」→ 点同步标签 → 输入 <b>${esc(fcode)}</b> → 完成！<br>
-              2. <b>爸妈共用同一家庭码</b>：在另一部手机的「火线家长端」下方输入同一个 6 位码点切换即可共同管理。<br>
+              1. <b>孩子端（安卓平板/手机/iPad）</b>：打开「三角洲特训营」→ 点同步标签 → 输入 <b>${esc(fcode)}</b> → 完成！<br>
+              2. <b>爸妈共用同一家庭码</b>：在另一部手机的「家长指挥官」下方输入同一个 6 位码点切换即可共同管理。<br>
               <div class="row" style="margin-top:8px">
                 <input type="text" id="switchFamilyIn" placeholder="输入已有 6 位家庭码" style="width:170px">
                 <button class="btn small green" id="switchFamilyBtn">🔗 切换/加入该家庭</button>
@@ -415,7 +415,7 @@
     $('#rwAdd').onclick = () => { const n = $('#rwName').value.trim(), c = Number($('#rwCost').value); if (!n || !c) return UI.toast('请填写奖励名称和积分'); s.rewards.push({ id: Store.uid(), name: n, cost: c }); Store.save(); render(); };
     $('#reciteBtn').onclick = () => { Points.award('recite', Points.val('recite'), '背诵打卡（家长确认）'); render(); };
     $('#pAward').onclick = () => { const p = Number($('#pPts').value); if (!p) return UI.toast('请输入金额'); Points.award('parent', p, '家长：' + ($('#pNote').value.trim() || (p > 0 ? '奖励' : '扣除'))); render(); };
-    $('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `火线学习营备份-${Store.today()}.json`; a.click(); };
+    $('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `三角洲特训营备份-${Store.today()}.json`; a.click(); };
     $('#importFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { Store.importJSON(rd.result); UI.toast('✅ 导入成功'); render(); } catch (err) { UI.toast('导入失败：文件格式不正确'); } }; rd.readAsText(f); };
     $('#resetBtn').onclick = () => UI.confirm('确定清空所有学习记录和赏金积分吗？此操作不可恢复！', () => { Store.reset(); unlocked = false; render(); });
   }

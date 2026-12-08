@@ -1,10 +1,10 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v30';
+const CACHE = 'cf-study-v31';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/style.css?v=10',
+  './css/style.css?v=11',
   './js/store.js?v=17',
   './js/curriculum.js?v=17',
   './js/bank/chinese.js?v=17',
@@ -17,9 +17,15 @@ const ASSETS = [
   './js/speech.js?v=17',
   './js/ai.js?v=17',
   './js/app.js?v=17',
-  './assets/cf/hero_swat.jpg',
-  './assets/cf/hero_fox.jpg',
-  './assets/cf/banner_bg.svg'
+  './assets/delta/op_wolf.jpg',
+  './assets/delta/op_hackclaw.svg',
+  './assets/delta/op_stinger.svg',
+  './assets/delta/banner.jpg',
+  './assets/delta/gun_m4a1.jpg',
+  './assets/delta/gun_vector.svg',
+  './assets/delta/gun_scar.svg',
+  './assets/delta/gun_awm.svg',
+  './assets/delta/gun_deagle.svg'
 ];
 
 self.addEventListener('install', e => {

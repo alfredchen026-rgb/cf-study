@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">
+  <defs>
+    <radialGradient id="spot4" cx="50%" cy="48%" r="60%">
+      <stop offset="0%" stop-color="#172d3d" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0b1117"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="240" fill="url(#spot4)"/>
+  <path d="M20 205 L380 205" stroke="#38bdf8" stroke-opacity="0.25" stroke-width="1"/>
+  <!-- AWM olive-green chassis -->
+  <path d="M36 106 L250 106 L246 128 L120 128 L96 142 L36 142 Z" fill="#3f5e45" stroke="#6ee7b7" stroke-width="1.5"/>
+  <!-- long sniper barrel -->
+  <rect x="250" y="102" width="126" height="8" fill="#1e293b" stroke="#64748b" stroke-width="1"/>
+  <rect x="366" y="98" width="18" height="16" rx="2" fill="#0f172a"/>
+  <!-- large sniper scope -->
+  <rect x="132" y="76" width="84" height="20" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+  <rect x="118" y="74" width="16" height="24" rx="2" fill="#1e293b"/>
+  <rect x="214" y="73" width="20" height="26" rx="2" fill="#1e293b"/>
+  <!-- bipod -->
+  <line x1="240" y1="128" x2="262" y2="168" stroke="#64748b" stroke-width="4" stroke-linecap="round"/>
+  <line x1="240" y1="128" x2="226" y2="168" stroke="#64748b" stroke-width="4" stroke-linecap="round"/>
+  <!-- mag -->
+  <rect x="166" y="128" width="24" height="28" rx="2" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+  <text x="20" y="34" fill="#38bdf8" font-family="Arial,sans-serif" font-size="14" font-weight="bold">AWM 战术狙击步枪</text>
+  <text x="20" y="52" fill="#94a3b8" font-family="Arial,sans-serif" font-size="11">少尉解锁 (35分) · 一枪定乾坤</text>
+</svg>

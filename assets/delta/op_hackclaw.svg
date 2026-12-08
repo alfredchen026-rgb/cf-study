@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#0f2936"/>
+      <stop offset="100%" stop-color="#091017"/>
+    </radialGradient>
+    <linearGradient id="visor" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <circle cx="128" cy="128" r="112" fill="none" stroke="#06b6d4" stroke-opacity="0.28" stroke-width="2" stroke-dasharray="10 6"/>
+  <!-- tactical hood -->
+  <path d="M52 246 C52 175 72 150 92 142 L92 108 C92 64 164 64 164 108 L164 142 C184 150 204 175 204 246 Z" fill="#1e293b" stroke="#334155" stroke-width="3"/>
+  <path d="M74 114 C74 56 182 56 182 114 L176 150 L80 150 Z" fill="#0f172a" stroke="#06b6d4" stroke-width="2"/>
+  <!-- face & mask -->
+  <rect x="94" y="122" width="68" height="44" rx="16" fill="#162230" stroke="#475569" stroke-width="2"/>
+  <path d="M104 145 L152 145" stroke="#06b6d4" stroke-width="2" stroke-opacity="0.6"/>
+  <path d="M110 155 L146 155" stroke="#06b6d4" stroke-width="2" stroke-opacity="0.4"/>
+  <!-- glowing cyber visor -->
+  <path d="M84 104 L172 104 L164 124 L92 124 Z" fill="url(#visor)" opacity="0.92"/>
+  <path d="M92 112 L120 112 M136 112 L164 112" stroke="#e0f2fe" stroke-width="3" stroke-linecap="round"/>
+  <!-- headset -->
+  <rect x="64" y="96" width="16" height="40" rx="6" fill="#334155" stroke="#06b6d4" stroke-width="2"/>
+  <rect x="176" y="96" width="16" height="40" rx="6" fill="#334155" stroke="#06b6d4" stroke-width="2"/>
+  <!-- delta emblem -->
+  <polygon points="128,184 142,210 114,210" fill="none" stroke="#10b981" stroke-width="3"/>
+</svg>

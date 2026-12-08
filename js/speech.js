@@ -188,4 +188,53 @@
     }
   };
   window.Speech = Speech;
+
+  /* ================= 三角洲战术音效引擎（纯离线 Web Audio，支持 iOS 10+ / 安卓 / 电脑） ================= */
+  let audioCtx = null;
+  function getCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      try { audioCtx.resume(); } catch (e) {}
+    }
+    return audioCtx;
+  }
+  if (typeof document !== 'undefined') {
+    const unlock = () => { getCtx(); };
+    document.addEventListener('touchstart', unlock, { passive: true, once: true });
+    document.addEventListener('click', unlock, { passive: true, once: true });
+  }
+  function tone(ctx, freq, startOffset, dur, type, vol) {
+    const t = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.16, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+  window.SoundFX = {
+    success() {
+      try {
+        const ctx = getCtx();
+        if (!ctx) return;
+        // 1. 战术锁定清脆提示音
+        tone(ctx, 987.77, 0.00, 0.07, 'sine', 0.14);      // B5
+        // 2. 三角洲任务完成上行三和弦 + 奖赏高音
+        tone(ctx, 1046.50, 0.05, 0.14, 'triangle', 0.18); // C6
+        tone(ctx, 1318.51, 0.12, 0.16, 'triangle', 0.18); // E6
+        tone(ctx, 1567.98, 0.19, 0.22, 'triangle', 0.20); // G6
+        tone(ctx, 2093.00, 0.26, 0.36, 'sine', 0.22);     // C7
+        // 3. 金属金币微光泛音
+        tone(ctx, 2637.02, 0.28, 0.28, 'sine', 0.08);     // E7
+      } catch (e) {}
+    }
+  };
 })();
