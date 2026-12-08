@@ -1,10 +1,10 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v34';
+const CACHE = 'cf-study-v35';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/style.css?v=11',
+  './css/style.css?v=12',
   './js/store.js?v=17',
   './js/curriculum.js?v=17',
   './js/bank/chinese.js?v=17',
@@ -18,14 +18,15 @@ const ASSETS = [
   './js/ai.js?v=17',
   './js/app.js?v=17',
   './assets/delta/op_wolf.jpg',
-  './assets/delta/op_hackclaw.svg',
-  './assets/delta/op_stinger.svg',
+  './assets/delta/op_hackclaw.jpg',
+  './assets/delta/op_stinger.jpg',
+  './assets/delta/op_weilong.jpg',
   './assets/delta/banner.jpg',
   './assets/delta/gun_m4a1.jpg',
-  './assets/delta/gun_vector.svg',
-  './assets/delta/gun_scar.svg',
-  './assets/delta/gun_awm.svg',
-  './assets/delta/gun_deagle.svg'
+  './assets/delta/gun_vector.jpg',
+  './assets/delta/gun_m7.jpg',
+  './assets/delta/gun_awm.jpg',
+  './assets/delta/gun_pkm.jpg'
 ];
 
 self.addEventListener('install', e => {

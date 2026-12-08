@@ -8,16 +8,17 @@
   const fmt = x => Points.fmt(x);
 
   const AVATARS = [
-    { id: 'wolf',     name: '红狼 · Wolf',     img: 'assets/delta/op_wolf.jpg',     desc: '三角洲突击型全能特战干员' },
-    { id: 'hackclaw', name: '骇爪 · Hackclaw', img: 'assets/delta/op_hackclaw.svg', desc: '电子侦察与信息破译尖兵' },
-    { id: 'stinger',  name: '蜂医 · Stinger',  img: 'assets/delta/op_stinger.svg',  desc: '稳健精准的战术支援干员' }
+    { id: 'wolf',     name: '红狼 · Wolf',     img: 'assets/delta/op_wolf.jpg',     desc: '突击干员 · 动力外骨骼' },
+    { id: 'hackclaw', name: '骇爪 · 麦晓雯',   img: 'assets/delta/op_hackclaw.jpg', desc: '侦察干员 · 信号破译器' },
+    { id: 'stinger',  name: '蜂医 · 罗伊',     img: 'assets/delta/op_stinger.jpg',  desc: '支援干员 · 激素治疗枪' },
+    { id: 'weilong',  name: '威龙 · 王宇昊',   img: 'assets/delta/op_weilong.jpg',  desc: '突击干员 · 动力推进' }
   ];
   const ARMORY = [
     { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',   desc: '零号列兵标配 · 全能突击主武器' },
-    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.svg', desc: '突击下士解锁 (3分) · 极速近战' },
-    { id: 'scar',   name: 'SCAR-H 重型战斗步枪', min: 20,  img: 'assets/delta/gun_scar.svg',   desc: '侦察上士解锁 (20分) · 7.62mm重火力' },
-    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.svg',    desc: '行动少尉解锁 (35分) · 一枪定乾坤' },
-    { id: 'deagle', name: '黄金沙鹰 · 曼德尔砖', min: 110, img: 'assets/delta/gun_deagle.svg', desc: '指挥少校解锁 (110分) · 巅峰典藏' }
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg', desc: '突击下士解锁 (3分) · 超高射速' },
+    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg',     desc: '侦察上士解锁 (20分) · 6.8mm重火力' },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤' },
+    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg',    desc: '指挥少校解锁 (110分) · 巅峰火力压制' }
   ];
   function curAvatar() {
     const p = Store.state.profile;
@@ -81,6 +82,30 @@
         };
         rd.readAsDataURL(f);
       };
+    },
+    chooseWeapon() {
+      const pts = Points.seasonPoints(), eq = curWeapon().id;
+      UI.modal(`<h3>🔫 三角洲军械库 · 切换主战武器</h3>
+        <div class="muted" style="margin-bottom:12px">当前本学期战功：<b>${fmt(pts)} 分</b>。点击已解锁的武器即可立刻装备！</div>
+        <div class="armory-grid">${ARMORY.map(g => {
+          const unlocked = pts >= g.min;
+          return `<div class="gun-card ${unlocked ? (eq === g.id ? 'equipped' : 'clickable') : 'locked'}" data-pickgun="${g.id}" data-unlocked="${unlocked ? 1 : 0}">
+            <img src="${g.img}" alt="${esc(g.name)}">
+            <div class="gun-card-body">
+              <div class="gun-name">${eq === g.id ? '✅ 已装备 · ' : (unlocked ? '🔓 点击装备 · ' : '🔒 ')}${esc(g.name)}</div>
+              <div class="gun-meta">${esc(g.desc)}</div>
+            </div></div>`;
+        }).join('')}</div>
+        <div style="text-align:right;margin-top:14px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+      document.querySelectorAll('[data-pickgun]').forEach(el => el.onclick = () => {
+        if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
+        Store.state.profile.weapon = el.dataset.pickgun; Store.save();
+        if (window.SoundFX) SoundFX.success();
+        UI.close(); refreshSide();
+        const active = document.querySelector('#nav a.active');
+        if (active && (active.dataset.route === 'home' || active.dataset.route === 'points')) go(active.dataset.route);
+        UI.toast('🔫 已切换主战武器：' + curWeapon().name);
+      });
     }
   };
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') UI.close(); });
@@ -93,11 +118,16 @@
     return `<button type="button" class="sync-pill ${cls}" id="syncBtn" title="点击绑定 6 位家庭配对码或立即同步">${txt}</button>`;
   }
   function refreshSide() {
-    const s = Store.state, lv = Points.level(), av = curAvatar();
+    const s = Store.state, lv = Points.level(), av = curAvatar(), wp = curWeapon();
     document.title = `三角洲特训营 · 小学${Course.gradeLabel()}同步特训`;
     $('#sideAvatar').src = av.img;
     $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
     $('#sideRank').textContent = lv.name;
+    const sw = $('#sideWeapon');
+    if (sw) {
+      sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-info"><div class="side-weapon-name">${esc(wp.name)}</div><div class="side-weapon-tip">🔫 点击切换武器</div></div>`;
+      sw.onclick = () => UI.chooseWeapon();
+    }
     $('#sidePoints').innerHTML = `赏金积分（1:1）<br><b>${fmt(s.points.balance)}</b> <span class="rmb">≈ ¥${fmt(s.points.balance)}</span><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
     const sb = $('#syncBtn');
     if (sb) sb.onclick = () => {

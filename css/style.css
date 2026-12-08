@@ -78,8 +78,21 @@ html, body { margin: 0; height: 100%; font-family: "Microsoft YaHei", "PingFang 
   color: #ffb800; font-weight: bold;
   border-left: 3px solid #ffb800;
 }
+.side-weapon {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: auto; margin-bottom: 10px; padding: 8px 10px;
+  background: linear-gradient(135deg, #16212c, #0e161f);
+  border: 1px solid rgba(16,185,129,.45); border-radius: 11px;
+  cursor: pointer; transition: all .15s;
+}
+.side-weapon:hover { border-color: #fbbf24; background: rgba(251,191,36,.12); }
+.side-weapon img { width: 54px; height: 34px; border-radius: 6px; object-fit: cover; border: 1px solid rgba(251,191,36,.5); flex-shrink: 0; }
+.side-weapon-info { min-width: 0; flex: 1; }
+.side-weapon-name { font-size: 12.5px; font-weight: bold; color: #fbbf24; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-weapon-tip { font-size: 11px; color: #6ee7b7; }
+
 .side-points {
-  margin-top: auto;
+  margin-top: 0;
   background: linear-gradient(135deg, #1e293b, #0f172a);
   border: 1px solid rgba(255,184,0,.4);
   border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.75;
@@ -276,9 +289,16 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   .brand-sub { display: none; }
   .brand-rank { padding: 2px 6px; font-size: 12px; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.25; }
   #nav { display: none; }
+  .side-weapon {
+    margin: 0; padding: 4px 8px; gap: 8px; flex: 1; max-width: 240px; min-width: 0;
+    justify-content: center;
+  }
+  .side-weapon img { width: 46px; height: 30px; }
+  .side-weapon-name { font-size: 12px; }
+  .side-weapon-tip { font-size: 10px; }
   .side-points {
     margin-top: 0; padding: 5px 8px; font-size: 11px; line-height: 1.35;
-    text-align: right; flex: 1; min-width: 0; white-space: normal;
+    text-align: right; flex: 0 0 auto; min-width: 0; white-space: normal;
   }
   .side-points b { font-size: 15px; }
   .side-points .sync-pill { margin-top: 3px; font-size: 10.5px; padding: 1px 6px; white-space: nowrap; }
