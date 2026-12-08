@@ -72,6 +72,8 @@
   }
 
   function renderPanel() {
+    if (!Store.getFamilyCode()) { Store.genFamilyCode(); Store.save(); }
+    const fcode = Store.getFamilyCode();
     const s = Store.state, st = s.settings, semKey = Course.semesterKey(), lv = Points.level();
     const days = []; for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(d.getDate() - i); days.push(Store.today(d)); }
     const editable = ['checkin', 'lessonRead', 'homeworkPass', 'perfectHomework', 'earlyBird', 'weeklyFull', 'schoolHwAll', 'extraHwItem', 'extraHwCap', 'examStep', 'examPerfect', 'examImprove', 'examRetryPass', 'repeatCap', 'mistakeFix', 'mistakeFixCap', 'oralRecord', 'recite'];
@@ -93,44 +95,45 @@
         <div class="card" style="background:#fff7ed;border-color:#fdba74;margin-bottom:14px">
           <b>🛡️ 安全提示：</b>孩子端已彻底移除后台入口。您可以把 <code>家长管理后台.bat</code> 剪切到私密文件夹或 U 盘里使用，或收藏 <code>http://localhost:8765/app/admin.html</code>。本页 10 分钟无操作自动锁定。
         </div>
-        <div class="card" style="background:#f0f9ff;border-color:#7dd3fc;margin-bottom:16px" id="mobileSyncCard">
-          <b>☁️ 私有云同步（推荐选 🇨🇳 Gitee 码云：国内家庭 Wi-Fi 免翻墙 100% 秒同步！）</b>
-          <div class="muted" style="margin:6px 0 10px;line-height:1.7">
-            状态：${Store.getCloud() ? '<b style="color:var(--green)">✅ 已开启 ' + (Store.getCloud().provider === 'gitee' ? '🇨🇳 Gitee 码云' : 'GitHub') + ' 私有云同步</b>（Gist ID: ' + esc(Store.getCloud().gistId) + '）' : '未配置（当前仅局域网同步）'}
+        <div class="card" style="background:linear-gradient(135deg,#f0fdf4,#eff6ff);border:2px solid #22c55e;margin-bottom:16px" id="mobileSyncCard">
+          <div class="row space">
+            <div>
+              <b style="font-size:17px;color:#15803d">🏠 家庭配对码（腾讯云国内直连 · 开箱即用）</b>
+              <div class="muted" style="margin-top:4px">不同家庭各自拥有独立 6 位配对码，数据 100% 隔离！孩子平板/手机输入此码即可永久自动云同步。</div>
+            </div>
+            <div style="font-size:34px;font-weight:900;letter-spacing:6px;color:#ea580c;background:#fff;padding:6px 18px;border-radius:12px;border:2px dashed #ff8c00;user-select:all">${esc(fcode)}</div>
           </div>
-          <div class="row" style="margin-bottom:8px">
-            <select id="cloudProvider">
-              <option value="gitee" ${(!Store.getCloud() || Store.getCloud().provider === 'gitee') ? 'selected' : ''}>🇨🇳 Gitee 码云（国内直连推荐）</option>
-              <option value="github" ${(Store.getCloud() && Store.getCloud().provider === 'github') ? 'selected' : ''}>GitHub（需外网环境）</option>
-            </select>
-            <input type="password" id="ghToken" placeholder="私人令牌 Token（只需勾选 gists 权限）" style="width:260px" value="${esc(Store.getCloud() ? Store.getCloud().token : '')}">
-            <input type="text" id="ghGistId" placeholder="私有 Gist ID（首次留空自动新建）" style="width:220px" value="${esc(Store.getCloud() ? Store.getCloud().gistId : '')}">
-            <button class="btn small green" id="ghSaveBtn">☁️ 一键开启 / 绑定云同步</button>
-            ${Store.getCloud() ? '<button class="btn small" id="ghPushBtn">⬆️ 上传本机到云端</button><button class="btn small orange" id="ghPullBtn">⬇️ 从云端拉取</button><button class="btn small red" id="ghClearBtn">关闭云同步</button>' : ''}
+          <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:12px;background:#fff;padding:12px;border-radius:10px;border:1px solid #dcfce7">
+            <div style="text-align:center">
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent('https://alfredchen026-rgb.github.io/cf-study/index.html#family=' + fcode)}" alt="iPad扫码绑定" style="width:130px;height:130px;border:1px solid #e2e8f0;border-radius:8px">
+              <div style="font-size:11.5px;color:#0369a1;font-weight:bold">iPad 相机扫一扫直接绑定</div>
+            </div>
+            <div style="flex:1;min-width:220px;font-size:13.5px;line-height:1.85">
+              <b>📱 怎么关联自家孩子平板 / 另一位家长手机？</b><br>
+              1. <b>孩子端（安卓平板/手机）</b>：打开「火线学习营」→ 点同步标签 → 输入 <b>${esc(fcode)}</b> → 完成！<br>
+              2. <b>爸妈共用同一家庭码</b>：在另一部手机的「火线家长端」下方输入同一个 6 位码点切换即可共同管理。<br>
+              <div class="row" style="margin-top:8px">
+                <input type="text" id="switchFamilyIn" placeholder="输入已有 6 位家庭码" style="width:170px">
+                <button class="btn small green" id="switchFamilyBtn">🔗 切换/加入该家庭</button>
+                <button class="btn small ghost" id="ghPushBtn">⬆️ 立即同步</button>
+              </div>
+            </div>
           </div>
-          ${Store.getCloud() ? (() => {
-            const code = Store.exportCloudCode();
-            const basePages = /github\.io$/i.test(location.hostname)
-              ? (location.origin + location.pathname.replace('admin.html', 'index.html'))
-              : 'https://alfredchen026-rgb.github.io/cf-study/index.html';
-            const bindUrl = basePages + '#sync=' + encodeURIComponent(code.slice(8));
-            const qrImg = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=' + encodeURIComponent(bindUrl);
-            return `<div style="background:#fff;padding:14px;border-radius:10px;border:1px solid #bae6fd;margin-top:8px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
-              <div style="text-align:center">
-                <img src="${qrImg}" alt="iPad扫码绑定二维码" style="width:180px;height:180px;border:1px solid #e2e8f0;border-radius:8px">
-                <div style="font-size:12px;color:#0369a1;font-weight:bold;margin-top:4px">📱 老款 iPad 用自带相机扫一扫</div>
-              </div>
-              <div style="flex:1;min-width:240px;font-size:13px;line-height:1.8">
-                <b>✨ 老款 iPad 极简绑定（不用微信、不用打字！）：</b><br>
-                1. 打开老款 iPad 自带的 <b>📷 相机</b>，对准左侧二维码扫一下。<br>
-                2. 点屏幕顶部弹出的 <b>Safari 链接</b>，进去就自动完成云同步绑定！<br>
-                3. 点右上角分享 ⬆️ → <b>添加到主屏幕</b> 即可。<br>
-                <div style="margin-top:8px"><b>📋 安卓 App 同步口令（CFCLOUD:...）：</b></div>
-                <input type="text" readonly value="${esc(code)}" style="width:100%;font-family:monospace;font-size:12px" onclick="this.select()">
-              </div>
-            </div>`;
-          })() : ''}
-          <div class="muted" style="margin-top:10px;line-height:1.7" id="syncInfoBox"></div>
+          <details style="margin-top:10px;font-size:12.5px;color:var(--muted)">
+            <summary style="cursor:pointer">⚙️ 高级：自定义 Gitee / GitHub / 局域网地址（一般无需动）</summary>
+            <div class="row" style="margin-top:8px">
+              <select id="cloudProvider">
+                <option value="gitee" ${(!Store.getCloud() || Store.getCloud().provider === 'gitee') ? 'selected' : ''}>🇨🇳 Gitee 码云</option>
+                <option value="github" ${(Store.getCloud() && Store.getCloud().provider === 'github') ? 'selected' : ''}>GitHub</option>
+              </select>
+              <input type="password" id="ghToken" placeholder="私人令牌 Token" style="width:200px" value="${esc(Store.getCloud() ? Store.getCloud().token : '')}">
+              <input type="text" id="ghGistId" placeholder="Gist ID" style="width:180px" value="${esc(Store.getCloud() ? Store.getCloud().gistId : '')}">
+              <button class="btn small ghost" id="ghSaveBtn">保存</button>
+              <button class="btn small ghost" id="ghPullBtn">⬇️ 拉取</button>
+              ${Store.getCloud() ? '<button class="btn small red" id="ghClearBtn">关闭</button>' : ''}
+            </div>
+            <div class="muted" style="margin-top:6px" id="syncInfoBox"></div>
+          </details>
         </div>
 
         <h2>📸 今日家校作业发布（${Store.today()}）</h2>
@@ -244,6 +247,15 @@
     </div>`;
 
     $('#lockBtn').onclick = () => { unlocked = false; render(); };
+    $('#switchFamilyBtn').onclick = async () => {
+      const c = $('#switchFamilyIn').value.trim();
+      if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位数字或字母组成的家庭配对码');
+      Store.setFamilyCode(c);
+      const r = await Store.pullFromCloudForce();
+      if (r.ok) UI.toast('✅ 已加入家庭 ' + c + ' 并同步完成！');
+      else { await Store.pushToCloudForce(); UI.toast('✅ 已绑定家庭码 ' + c + ' 并上传本机存档！'); }
+      render();
+    };
 
     // 支持多张照片（连拍家校本 / 相册多选钉钉截图 / 多次 Ctrl+V）& AI 合并拆单
     let ddImages = [];

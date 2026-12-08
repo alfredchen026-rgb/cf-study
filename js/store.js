@@ -7,11 +7,19 @@
   const KEY = 'tbxx_state_v2';
   const SYNC_URL_KEY = 'tbxx_sync_url';
   const CLOUD_KEY = 'tbxx_cloud_sync';
+  const FAMILY_KEY = 'tbxx_family_code';
+  const CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
 
-  // 支持通过 URL Hash (#sync=...) 一键绑定云同步（iPad Safari 打开一次即可记住并自动清除地址栏）
+  // 支持通过 URL Hash (#family=123456 或 #sync=...) 一键扫码绑定
   (function initHashSync() {
     try {
-      if (location.hash && location.hash.startsWith('#sync=')) {
+      if (location.hash && location.hash.startsWith('#family=')) {
+        const code = decodeURIComponent(location.hash.slice(8)).trim();
+        if (/^[A-Za-z0-9]{6,16}$/.test(code)) {
+          localStorage.setItem(FAMILY_KEY, code);
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      } else if (location.hash && location.hash.startsWith('#sync=')) {
         const b64 = decodeURIComponent(location.hash.slice(6));
         const cfg = JSON.parse(atob(b64));
         if (cfg && cfg.token && cfg.gistId) {
@@ -95,6 +103,11 @@
   let syncStatus = 'offline'; // 'synced' | 'syncing' | 'offline'
   let pushTimer = null;
 
+  function getFamilyCode() {
+    const c = (localStorage.getItem(FAMILY_KEY) || '').trim();
+    return /^[A-Za-z0-9]{6,16}$/.test(c) ? c : '';
+  }
+
   function getCloud() {
     try {
       const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
@@ -125,6 +138,21 @@
   }
 
   async function pushToServer() {
+    const fcode = getFamilyCode();
+    if (fcode) {
+      try {
+        notifySync('syncing', false);
+        const res = await fetch(CLOUDBASE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: fcode, state })
+        });
+        if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
+        lastCloudError = 'HTTP ' + res.status;
+      } catch (e) { lastCloudError = String(e.message || e); }
+      notifySync('offline', false);
+      return false;
+    }
     const cloud = getCloud();
     if (cloud) {
       try {
@@ -192,7 +220,37 @@
   };
 
   async function syncWithServer(allowAutoDiscover) {
-    // 优先使用私有云 Gist 同步（支持国内直连 Gitee 码云 / GitHub）
+    // 1. 优先使用腾讯云 CloudBase 6 位家庭配对码（国内直连、零配置开箱即用！）
+    const fcode = getFamilyCode();
+    if (fcode) {
+      try {
+        notifySync('syncing', false);
+        const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const remote = (data && data.ok && data.state) ? data.state : null;
+        const localTs = state.updatedAt || 0;
+        const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
+        if (remote && remoteTs > localTs) {
+          state = deepMerge(defaultState(), remote);
+          localStorage.setItem(KEY, JSON.stringify(state));
+          notifySync('cloud', true);
+          return true;
+        } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+          if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+          await pushToServer();
+          return true;
+        } else {
+          notifySync('cloud', false);
+          return true;
+        }
+      } catch (e) {
+        notifySync('offline', false);
+        return false;
+      }
+    }
+
+    // 2. 兼容私有云 Gist 同步（Gitee / GitHub）
     const cloud = getCloud();
     if (cloud) {
       try {
@@ -340,7 +398,32 @@
       return data.id;
     },
     get lastCloudError() { return lastCloudError; },
+    getFamilyCode,
+    setFamilyCode(code) {
+      code = String(code || '').trim();
+      if (/^[A-Za-z0-9]{6,16}$/.test(code)) localStorage.setItem(FAMILY_KEY, code);
+      else localStorage.removeItem(FAMILY_KEY);
+    },
+    genFamilyCode() {
+      const code = String(100000 + Math.floor(Math.random() * 900000));
+      localStorage.setItem(FAMILY_KEY, code);
+      return code;
+    },
     async pullFromCloudForce() {
+      const fcode = getFamilyCode();
+      if (fcode) {
+        try {
+          const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) return { ok: false, msg: '拉取失败 HTTP ' + res.status };
+          const data = await res.json();
+          const remote = (data && data.ok && data.state) ? data.state : null;
+          if (!remote || !remote.version) return { ok: false, msg: '该家庭码云端暂无存档，请先在家长端保存一次' };
+          state = deepMerge(defaultState(), remote);
+          localStorage.setItem(KEY, JSON.stringify(state));
+          notifySync('cloud', true);
+          return { ok: true, msg: '已从腾讯云拉取最新数据！' };
+        } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
+      }
       const cloud = getCloud();
       if (!cloud) return { ok: false, msg: '尚未配置云同步' };
       try {

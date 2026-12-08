@@ -73,10 +73,10 @@
   $('#avatarSwitch').onclick = () => UI.chooseAvatar();
 
   function syncBadgeHtml() {
-    const st = Store.syncStatus;
-    const txt = st === 'cloud' ? '☁️ 云端已同步' : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : '⚪ 离线学习中';
+    const st = Store.syncStatus, fc = Store.getFamilyCode();
+    const txt = st === 'cloud' ? (fc ? `☁️ 家庭 ${fc} 已同步` : '☁️ 云端已同步') : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : (fc ? `⚪ 家庭 ${fc} 离线` : '🔗 点此绑定家庭码');
     const cls = st === 'cloud' ? 'synced' : st;
-    return `<div class="sync-pill ${cls}" id="syncBtn" title="点击配置同步或立即同步">${txt}</div>`;
+    return `<div class="sync-pill ${cls}" id="syncBtn" title="点击绑定 6 位家庭配对码或立即同步">${txt}</div>`;
   }
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar();
@@ -87,55 +87,28 @@
     $('#sidePoints').innerHTML = `赏金积分（1:1）<br><b>${fmt(s.points.balance)}</b> <span class="rmb">≈ ¥${fmt(s.points.balance)}</span><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
     const sb = $('#syncBtn');
     if (sb) sb.onclick = () => {
-      const curUrl = Store.getSyncUrl() || '';
-      const hasCloud = !!Store.getCloud();
-      UI.modal(`<h3>📡 多端同步设置</h3>
-        <div class="muted" style="margin-bottom:12px">支持 <b>☁️ GitHub 私有云同步</b>（公司/家里/iPad/安卓跨网互通）和 <b>📡 家庭局域网同步</b>。</div>
+      const fc = Store.getFamilyCode();
+      UI.modal(`<h3>🏠 绑定家庭（腾讯云自动同步）</h3>
+        <div class="muted" style="margin-bottom:12px">向爸爸妈妈要 <b>6 位家庭配对码</b>（显示在家长端顶部），填进来后，年级、作业清单、积分和军衔都会自动云同步！</div>
         <div class="card" style="background:#f0fdf4;border-color:#86efac;margin-bottom:12px">
-          <b>☁️ 云端同步状态：${hasCloud ? '✅ 已绑定私有云' : '未绑定'}</b>
-          <label class="field" style="margin-top:8px">粘贴家长后台生成的同步口令（CFCLOUD:...）
-            <input type="text" id="cloudCodeIn" placeholder="CFCLOUD:...">
+          <label class="field">6 位家庭配对码
+            <input type="text" id="familyCodeIn" value="${esc(fc)}" placeholder="例如：582914" style="font-size:24px;letter-spacing:4px;text-align:center;font-weight:bold">
           </label>
-          <div class="row" style="margin-top:8px">
-            <button class="btn small green" id="bindCloudBtn">☁️ 绑定并同步</button>
-            ${hasCloud ? '<button class="btn small ghost" id="syncNowBtn">🔄 立即同步</button><button class="btn small red" id="unbindCloudBtn">解绑云同步</button>' : ''}
+          <div class="row" style="margin-top:10px;justify-content:center">
+            <button class="btn green" id="bindFamilyBtn">✅ 绑定并立即同步</button>
+            ${fc ? '<button class="btn ghost" id="syncNowBtn">🔄 立即同步</button>' : ''}
           </div>
         </div>
-        ${window.AndroidBridge ? `<button class="btn" style="width:100%;margin-bottom:10px" id="autoFindPc">🔍 局域网一键搜索当前 Wi-Fi 下的电脑</button><div id="scanMsg" class="muted" style="min-height:18px;margin-bottom:8px"></div>` : ''}
-        <label class="field">局域网电脑地址（仅局域网模式使用）
-          <input type="text" id="manualSyncUrl" value="${esc(curUrl)}" placeholder="http://192.168.x.x:8765">
-        </label>
-        <div class="row" style="justify-content:flex-end;margin-top:14px">
-          <button class="btn ghost" onclick="UI.close()">关闭</button>
-          <button class="btn" id="saveSyncUrl">保存局域网地址</button>
-        </div>`);
-      $('#bindCloudBtn').onclick = () => {
-        try {
-          Store.importCloudCode($('#cloudCodeIn').value);
-          Store.sync(false).then(ok => {
-            UI.toast(ok ? '☁️ 云同步绑定成功，数据已同步！' : '⚠ 已保存口令，但暂时连不上 GitHub，请检查网络');
-            if (ok) UI.close();
-          });
-        } catch (e) { UI.toast('❌ 同步口令格式不对，请从家长后台完整复制'); }
+        <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+      $('#bindFamilyBtn').onclick = async () => {
+        const c = $('#familyCodeIn').value.trim();
+        if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
+        Store.setFamilyCode(c);
+        const r = await Store.pullFromCloudForce();
+        if (r.ok) { UI.toast('☁️ 家庭 ' + c + ' 绑定成功，已同步家长设置与作业！'); UI.close(); go('home'); }
+        else { await Store.sync(false); UI.toast('☁️ 已绑定家庭码 ' + c); UI.close(); refreshSide(); }
       };
-      if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 云端同步完成！' : '⚪ 同步失败，请检查网络'); if (ok) UI.close(); });
-      if ($('#unbindCloudBtn')) $('#unbindCloudBtn').onclick = () => { Store.setCloud('', ''); UI.toast('已解绑云同步'); UI.close(); refreshSide(); };
-      if ($('#autoFindPc')) $('#autoFindPc').onclick = () => {
-        $('#scanMsg').textContent = '📡 正在扫描当前 Wi-Fi 网段（约 1~2 秒）...';
-        $('#autoFindPc').disabled = true;
-        window._manualDiscoverCb = url => {
-          $('#autoFindPc').disabled = false;
-          if (url) { $('#manualSyncUrl').value = url; $('#scanMsg').innerHTML = '<b style="color:var(--green)">✅ 已自动找到电脑：' + esc(url) + '</b>'; }
-          else { $('#scanMsg').innerHTML = '<span style="color:var(--red)">未搜到电脑，请确认在同一 Wi-Fi 且已放行 8765 端口。</span>'; }
-        };
-        window.AndroidBridge.discoverPc();
-      };
-      $('#saveSyncUrl').onclick = () => {
-        let u = $('#manualSyncUrl').value.trim();
-        if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u;
-        Store.setSyncUrl(u);
-        Store.sync(false).then(ok => { UI.toast(ok ? '🟢 已连上电脑并同步完成！' : '⚪ 暂时连不上该地址'); if (ok) UI.close(); });
-      };
+      if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 已与腾讯云同步完成！' : '⚪ 当前网络不佳，离线照常学习'); if (ok) UI.close(); });
     };
   }
   Points.onChange(refreshSide);
