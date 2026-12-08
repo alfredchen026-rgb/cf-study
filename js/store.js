@@ -373,7 +373,8 @@
       state.updatedAt = Date.now();
       localStorage.setItem(KEY, JSON.stringify(state));
       if (pushTimer) clearTimeout(pushTimer);
-      pushTimer = setTimeout(pushToServer, 300);
+      // 零延迟快速自动同步到云端/电脑，用户无需再手动点“上传”
+      pushTimer = setTimeout(() => { pushToServer(); }, 80);
     },
     day(date) {
       date = date || todayStr();
@@ -443,8 +444,9 @@
   };
   window.Store = Store;
 
-  // 页面启动、切回前台、网络恢复时自动同步
-  setTimeout(() => Store.sync(), 200);
+  // 页面启动、切回前台、网络恢复、以及每 30 秒后台自动静默双向同步（开箱即用，无需手动点上传/拉取）
+  setTimeout(() => Store.sync(), 150);
   window.addEventListener('online', () => Store.sync());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.sync(); });
+  setInterval(() => { if (!document.hidden) Store.sync(false); }, 30000);
 })();

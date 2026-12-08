@@ -321,7 +321,7 @@
       const pr = AIHelper.PRESETS[e.target.value];
       if (pr && pr.baseUrl) { $('#aiBaseUrl').value = pr.baseUrl; $('#aiModel').value = pr.model; }
     };
-    $('#saveAiBtn').onclick = () => {
+    $('#saveAiBtn').onclick = async () => {
       st.aiConfig = {
         provider: $('#aiProvider').value,
         baseUrl: $('#aiBaseUrl').value.trim(),
@@ -329,7 +329,12 @@
         apiKey: $('#aiKey').value.trim()
       };
       Store.save();
-      UI.toast('✅ AI 识图与批改配置已保存（将同步到所有设备）');
+      if (Store.getCloud()) {
+        const r = await Store.pushToCloudForce();
+        UI.toast(r.ok ? '✅ AI 配置已保存并自动同步到所有手机/平板！' : '⚠ 已保存在本机，但云同步失败：' + r.msg);
+      } else {
+        UI.toast('✅ AI 配置已保存');
+      }
       render();
     };
     $('#ghSaveBtn').onclick = async () => {
@@ -371,17 +376,28 @@
         UI.close(); UI.toast('✅ 家长密码已更新');
       };
     };
-    $('#saveSet').onclick = () => {
+    $('#saveSet').onclick = async () => {
+      const oldGrade = Course.grade();
+      const newGrade = Number($('#sGrade').value) || 3;
       s.profile.name = $('#sName').value.trim() || '小特种兵';
-      s.profile.grade = Number($('#sGrade').value) || 3;
+      s.profile.grade = newGrade;
       st.semester = $('#sSem').value; st.upStart = $('#sUp').value || st.upStart; st.downStart = $('#sDown').value || st.downStart;
       st.perSubject = Math.min(20, Math.max(3, Number($('#sPer').value) || 5));
       st.examSize = Math.min(50, Math.max(10, Number($('#sExam').value) || 20));
       st.examMinutes = Math.min(90, Math.max(10, Number($('#sMin').value) || 30));
       document.querySelectorAll('[data-on]').forEach(c => st.subjectsOn[c.dataset.on] = c.checked);
+      // 小白友好：切换到 3~6 年级时自动确保开启英语
+      if (oldGrade <= 2 && newGrade >= 3) st.subjectsOn.english = true;
       document.querySelectorAll('[data-ov]').forEach(sel => { if (sel.value === '') delete st.unitOverride[sel.dataset.ov]; else st.unitOverride[sel.dataset.ov] = Number(sel.value); });
       document.querySelectorAll('[data-rv]').forEach(inp => { const k = inp.dataset.rv; if (inp.value !== '' && Number(inp.value) !== Points.RULES[k].value) st.ruleValues[k] = Number(inp.value); else delete st.ruleValues[k]; });
-      Store.save(); UI.toast('✅ 设置已保存（孩子端刷新后同步）'); render();
+      Store.save();
+      if (Store.getCloud()) {
+        const r = await Store.pushToCloudForce();
+        UI.toast(r.ok ? '✅ 设置已保存并自动同步到手机/平板！' : '⚠ 已保存，但云同步失败：' + r.msg);
+      } else {
+        UI.toast('✅ 设置已保存');
+      }
+      render();
     };
     document.querySelectorAll('[data-delrw]').forEach(b => b.onclick = () => { s.rewards = s.rewards.filter(r => r.id !== b.dataset.delrw); Store.save(); render(); });
     $('#rwAdd').onclick = () => { const n = $('#rwName').value.trim(), c = Number($('#rwCost').value); if (!n || !c) return UI.toast('请填写奖励名称和积分'); s.rewards.push({ id: Store.uid(), name: n, cost: c }); Store.save(); render(); };
