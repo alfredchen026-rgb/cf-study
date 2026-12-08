@@ -125,7 +125,7 @@
     $('#sideRank').textContent = lv.name;
     const sw = $('#sideWeapon');
     if (sw) {
-      sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-info"><div class="side-weapon-name">${esc(wp.name)}</div><div class="side-weapon-tip">🔫 点击切换武器</div></div>`;
+      sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-name">🔫 ${esc(wp.name)} · 换枪</div>`;
       sw.onclick = () => UI.chooseWeapon();
     }
     $('#sidePoints').innerHTML = `赏金积分（1:1）<br><b>${fmt(s.points.balance)}</b> <span class="rmb">≈ ¥${fmt(s.points.balance)}</span><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
