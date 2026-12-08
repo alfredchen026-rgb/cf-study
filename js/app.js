@@ -632,11 +632,11 @@
           <button class="btn green" id="playN">🔊 听标准原音</button>
           <button class="btn ghost" id="playS">🐢 慢速跟读</button>
           <button class="btn ghost small" id="accentBtn" title="切换标准美音/英音">${Speech.getAccent() === 'uk' ? '🇬🇧 英音' : '🇺🇸 美音'}</button>
-          <button class="btn orange" id="recBtn">🎙 录音自听对比</button>
-          <button class="btn ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine">▶️ 听我的录音</button>
-          <button class="btn purple small" id="aiMicBtn" title="尝试浏览器在线AI识别">🤖 在线AI识别</button>
+          ${Speech.canRecord ? `<button class="btn orange" id="recBtn">🎙 录音自听对比</button>
+          <button class="btn ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine">▶️ 听我的录音</button>` : ''}
+          ${Speech.canListen ? `<button class="btn purple small" id="aiMicBtn" title="尝试浏览器在线AI识别">🤖 在线AI识别</button>` : ''}
         </div>
-        <div id="repeatResult" class="muted">推荐用法：先点 <b>🔊 听原音</b> → 点 <b>🎙 录音自听对比</b> 录下跟读 → 对比原音后点下方评分领赏金！（也支持右侧在线 AI 识别）</div>
+        <div id="repeatResult" class="muted">${Speech.canRecord ? '推荐用法：先点 <b>🔊 听原音</b> → 点 <b>🎙 录音自听对比</b> 录下跟读 → 对比原音后点下方评分领赏金！' : '当前老款设备不支持网页录音，请先点 <b>🔊 听标准原音</b> 大声跟读 3 遍，再点下方按钮自评/家长评分领赏金！'}</div>
         <div id="parentScore" class="row" style="justify-content:center;margin-top:14px">
           <span class="muted">跟读评分：</span>
           <button class="btn small green" data-ps="95">🌟 读得很准(95% +¥0.05)</button>
@@ -668,8 +668,8 @@
       refreshSide();
     };
     v.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => showScore(Number(b.dataset.ps)));
-    $('#playMine').onclick = () => { if (repeatState.audioUrl) new Audio(repeatState.audioUrl).play(); };
-    $('#recBtn').onclick = async () => {
+    if ($('#playMine')) $('#playMine').onclick = () => { if (repeatState.audioUrl) new Audio(repeatState.audioUrl).play(); };
+    if ($('#recBtn')) $('#recBtn').onclick = async () => {
       const btn = $('#recBtn');
       if (Speech.isRecording()) {
         Speech.stopRecord();
@@ -694,7 +694,7 @@
         $('#repeatResult').textContent = '🎙 正在本地录音……读完后点击【⏹ 停止录音】自动回放对比';
       }
     };
-    $('#aiMicBtn').onclick = () => {
+    if ($('#aiMicBtn')) $('#aiMicBtn').onclick = () => {
       const btn = $('#aiMicBtn'); Speech.stop();
       btn.textContent = '🎙 正在识别…';
       Speech.listen(alts => {
