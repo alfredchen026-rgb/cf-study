@@ -144,6 +144,18 @@
     const hour = new Date().getHours();
     const hello = hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
     v.innerHTML = `
+      ${!Store.getFamilyCode() ? `<div class="card" id="inlineBindCard" style="margin-bottom:14px;background:#f0fdf4;border:2px solid #22c55e">
+        <div class="row space" style="gap:10px">
+          <div>
+            <b style="font-size:16px;color:#15803d">🏠 绑定家庭配对码（自动同步家长作业与积分）</b>
+            <div class="muted" style="font-size:13px;margin-top:2px">输入家长端顶部的 6 位数字家庭码即可</div>
+          </div>
+          <div class="row" style="gap:8px">
+            <input type="text" id="inlineFamilyIn" placeholder="例如 822606" style="width:150px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px">
+            <button type="button" class="btn green" id="inlineFamilyBtn">✅ 绑定同步</button>
+          </div>
+        </div>
+      </div>` : ''}
       <div class="cf-banner">
         <div class="cf-banner-left">
           <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换特战角色">
@@ -186,6 +198,16 @@
         <div class="card clickable" onclick="go('mistakes')"><h3>💣 错题排雷本</h3><div class="muted">还有 ${s.mistakes.length} 颗错题地雷等你清除</div></div>
       </div>`;
     $('#checkinBtn').onclick = () => { Points.checkin(); go('home'); };
+    if ($('#inlineFamilyBtn')) {
+      $('#inlineFamilyBtn').onclick = async () => {
+        const c = ($('#inlineFamilyIn').value || '').trim();
+        if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
+        Store.setFamilyCode(c);
+        const r = await Store.pullFromCloudForce();
+        if (r.ok) { UI.toast('☁️ 家庭 ' + c + ' 绑定成功，已同步家长设置与作业！'); go('home'); }
+        else { await Store.sync(false); UI.toast('☁️ 已绑定家庭码 ' + c); go('home'); }
+      };
+    }
     $('#heroSwitch').onclick = () => UI.chooseAvatar();
     $('#taskCards').innerHTML = Course.enabledSubjects().map(sub => {
       const u = Course.currentUnit(sub), hw = day.homework[sub];
