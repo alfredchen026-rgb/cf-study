@@ -636,7 +636,11 @@
           <button class="btn ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine">▶️ 听我的录音</button>` : ''}
           ${Speech.canListen ? `<button class="btn purple small" id="aiMicBtn" title="尝试浏览器在线AI识别">🤖 在线AI识别</button>` : ''}
         </div>
-        <div id="repeatResult" class="muted">${Speech.canRecord ? '推荐用法：先点 <b>🔊 听原音</b> → 点 <b>🎙 录音自听对比</b> 录下跟读 → 对比原音后点下方评分领赏金！' : '当前老款设备不支持网页录音，请先点 <b>🔊 听标准原音</b> 大声跟读 3 遍，再点下方按钮自评/家长评分领赏金！'}</div>
+        <div id="repeatResult" class="muted">${Speech.canRecord ? '推荐用法：先点 <b>🔊 听原音</b> → 点 <b>🎙 录音自听对比</b> 录下跟读 → 对比原音后点下方评分领赏金！' : '老款 iPad 听写测评法：点下方输入框 → 点键盘左下角 <b>🎙 麦克风</b> 读出英文 → 点 <b>✅ 评测发音</b>，机器会自动听懂并逐词打分！'}</div>
+        <div class="row" style="justify-content:center;margin-top:12px;gap:8px">
+          <input type="text" id="dictateIn" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点这里，再点键盘上的 🎙 麦克风读出来" style="max-width:300px;width:100%;text-align:center">
+          <button type="button" class="btn small green" id="dictateBtn">✅ 评测发音</button>
+        </div>
         <div id="parentScore" class="row" style="justify-content:center;margin-top:14px">
           <span class="muted">跟读评分：</span>
           <button class="btn small green" data-ps="95">🌟 读得很准(95% +¥0.05)</button>
@@ -668,6 +672,15 @@
       refreshSide();
     };
     v.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => showScore(Number(b.dataset.ps)));
+    const runDictateScore = () => {
+      const spoken = ($('#dictateIn').value || '').trim();
+      if (!spoken) return UI.toast('请先点输入框，再用键盘上的 🎙 麦克风读出英文');
+      const sc = Speech.score(item.text, spoken);
+      showScore(sc.acc, sc.marks);
+      $('#repeatResult').insertAdjacentHTML('beforeend', `<div class="muted">机器听到的内容："${esc(spoken)}"</div>`);
+    };
+    if ($('#dictateBtn')) $('#dictateBtn').onclick = runDictateScore;
+    if ($('#dictateIn')) $('#dictateIn').onkeydown = e => { if (e.key === 'Enter') runDictateScore(); };
     if ($('#playMine')) $('#playMine').onclick = () => { if (repeatState.audioUrl) new Audio(repeatState.audioUrl).play(); };
     if ($('#recBtn')) $('#recBtn').onclick = async () => {
       const btn = $('#recBtn');
