@@ -24,11 +24,21 @@
       try { if (window.AndroidBridge.speak(String(text), lang, Number(rate))) return; } catch (e) {}
     }
     if (synth) {
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = lang; u.rate = rate;
-      const v = voiceFor(lang); if (v) u.voice = v;
-      synth.speak(u);
+      const doSpeak = () => {
+        try {
+          const u = new SpeechSynthesisUtterance(String(text));
+          u.lang = lang; u.rate = rate;
+          const v = voiceFor(lang); if (v) u.voice = v;
+          synth.speak(u);
+        } catch (e) {}
+      };
+      // iOS 10 Safari 著名 Bug：未在朗读时调用 cancel() 再立刻 speak() 会静默吞掉语音
+      if (synth.speaking || synth.pending) {
+        try { synth.cancel(); } catch (e) {}
+        setTimeout(doSpeak, 80);
+      } else {
+        doSpeak();
+      }
     }
   }
 
@@ -72,7 +82,7 @@
 
     stopAudio() {
       if (activeAudio) { try { activeAudio.pause(); activeAudio.currentTime = 0; } catch (e) {} activeAudio = null; }
-      if (synth) synth.cancel();
+      if (synth && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch (e) {} }
     },
 
     stop() {

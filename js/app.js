@@ -260,6 +260,16 @@
             <button class="btn ${uIdx === curIdx && !read ? 'ghost' : ''}" id="practiceBtn">✏️ 练习本单元（10 题）</button>
             <button class="btn ghost" id="bookBtn">📖 打开电子课本</button>
           </div>
+          <div id="xylPanel" class="hidden" style="margin-top:12px;padding:12px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px">
+            <div style="font-weight:bold;color:#c2410c;margin-bottom:8px">📘 《学与练》分层特训（${Course.semester().label} ${subName(learnState.sub)} · ${esc(u.title)}）</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn small green" id="xylBase">① 基础过关（6题）</button>
+              <button type="button" class="btn small" id="xylMid">② 能力提升（8题）</button>
+              <button type="button" class="btn small purple" id="xylHard">③ 思维拓展（6题）</button>
+              <label class="btn small orange" style="margin:0">📸 拍纸质《学与练》AI批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+            </div>
+            <div id="xylFbBox" class="hidden" style="margin-top:10px"></div>
+          </div>
           ${uIdx === curIdx && !read ? '<div class="muted" style="margin-top:8px">📌 必须看完要点并把 5 道预习题全部做完，才算预习完成并获得赏金！</div>' : ''}
         </div>
       </div>`;
@@ -269,36 +279,25 @@
     if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
     $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
     $('#xylBtn').onclick = () => {
-      UI.modal(`<h3>📘 《学与练》同步练习本 · ${Course.semester().label} ${subName(learnState.sub)}</h3>
-        <div class="muted" style="margin-bottom:14px">${esc(u.title)} · 按浙江《学与练》三大经典栏目分层特训，也可直接拍纸质《学与练》让 AI 教官逐题批改！</div>
-        <div class="grid" style="gap:10px">
-          <button class="btn green" id="xylBase">① 基础过关（6 题 · 巩固课本基础）</button>
-          <button class="btn" id="xylMid">② 能力提升（8 题 · 同步变式训练）</button>
-          <button class="btn purple" id="xylHard">③ 思维拓展（6 题 · 综合拔高挑战）</button>
-          <label class="btn orange" style="text-align:center">📸 拍纸质《学与练》照片让 AI 教官批改指导<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
-        </div>
-        <div style="text-align:right;margin-top:14px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
-      $('#xylBase').onclick = () => { UI.close(); startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) }); };
-      $('#xylMid').onclick = () => { UI.close(); startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) }); };
-      $('#xylHard').onclick = () => { UI.close(); startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·思维拓展》${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) }); };
-      $('#xylPhotoIn').onchange = async e => {
-        const files = e.target.files; if (!files || !files.length) return;
-        UI.modal(`<h3>🤖 AI 教官正在批改你的《学与练》...</h3><div class="muted">正在逐题检查并准备分步错题指导，请稍等 5~10 秒...</div>`);
-        try {
-          const urls = [];
-          for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
-          const fb = await AIHelper.checkHomeworkPhoto(`《学与练》${u.title} 同步练习`, subName(learnState.sub), urls);
-          UI.modal(`<h3>📘 《学与练》AI 批改与错题指导</h3>
-            <div class="explain" style="max-height:55vh;overflow-y:auto">${esc(fb)}</div>
-            <div class="row space" style="margin-top:14px">
-              <button class="btn small ghost" id="xylReadFb">🔊 听教官讲</button>
-              <button class="btn" onclick="UI.close()">我懂了</button>
-            </div>`);
-          $('#xylReadFb').onclick = () => Speech.speak(fb.replace(/[\n#✅🤖]/g, '。'), 'zh-CN');
-        } catch (err) {
-          UI.close(); UI.toast('❌ ' + err.message);
-        }
-      };
+      const p = $('#xylPanel');
+      if (p) p.classList.toggle('hidden');
+    };
+    if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
+    if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
+    if ($('#xylHard')) $('#xylHard').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·思维拓展》${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) });
+    if ($('#xylPhotoIn')) $('#xylPhotoIn').onchange = async e => {
+      const files = e.target.files; if (!files || !files.length) return;
+      const box = $('#xylFbBox');
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="muted">🤖 AI 教官正在批改你的《学与练》，请稍等 5~10 秒...</div>`;
+      try {
+        const urls = [];
+        for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
+        const fb = await AIHelper.checkHomeworkPhoto(`《学与练》${u.title} 同步练习`, subName(learnState.sub), urls);
+        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>`;
+      } catch (err) {
+        box.innerHTML = `<div style="color:var(--red)">❌ ${esc(err.message)}</div>`;
+      }
     };
     $('#bookBtn').onclick = () => {
       const semDir = Course.semester().label;
