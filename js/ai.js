@@ -6,11 +6,20 @@
  */
 (function () {
   const PRESETS = {
-    modelscope:  { name: '🏆 魔搭社区 ModelScope（每天2000次长期免费 · 72B视觉）', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct' },
+    modelscope:  { name: '🏆 魔搭社区 ModelScope（每天2000次长期免费 · 自动优选视觉模型）', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen3-VL-235B-A22B-Instruct' },
     siliconflow: { name: '硅基流动（GLM-4.1V-9B · 永久免费视觉模型）', baseUrl: 'https://api.siliconflow.cn/v1', model: 'THUDM/GLM-4.1V-9B-Thinking' },
     qwen:        { name: '阿里百炼通义千问（Qwen-VL-Plus）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-plus' },
     custom:      { name: '自定义 OpenAI 兼容接口（需支持跨域）', baseUrl: '', model: '' }
   };
+
+  const MODELSCOPE_VL_FALLBACKS = [
+    'Qwen/Qwen3-VL-235B-A22B-Instruct',
+    'Qwen/Qwen3-VL-30B-A3B-Instruct',
+    'Qwen/Qwen3-VL-8B-Instruct',
+    'Qwen/Qwen2.5-VL-7B-Instruct',
+    'Qwen/QVQ-72B-Preview',
+    'ZhipuAI/GLM-4.1V-9B-Thinking'
+  ];
 
   function getConfig() {
     const c = (Store.state.settings && Store.state.settings.aiConfig) || {};
@@ -62,29 +71,51 @@
     const content = [{ type: 'text', text: prompt }];
     list.forEach(url => content.push({ type: 'image_url', image_url: { url } }));
 
-    let res;
-    try {
-      res = await fetch(cfg.baseUrl + '/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey },
-        body: JSON.stringify({
-          model: cfg.model,
-          temperature: 0.2,
-          messages: [{ role: 'user', content }]
-        })
-      });
-    } catch (e) {
-      throw new Error('网络或跨域请求被拦截（' + (e.message || 'Load failed') + '）。请确认服务商已切换为【阿里通义千问】或【硅基流动】，且手机网络正常。');
+    // 魔搭社区模型列表会定期升级，如果当前模型报 no provider supported，自动轮换尝试下一个可用视觉模型并记住！
+    const candidates = [cfg.model];
+    if (/modelscope\.cn/i.test(cfg.baseUrl)) {
+      MODELSCOPE_VL_FALLBACKS.forEach(m => { if (!candidates.includes(m)) candidates.push(m); });
     }
 
-    if (!res.ok) {
+    let lastErr = '';
+    for (let i = 0; i < candidates.length; i++) {
+      const modelId = candidates[i];
+      let res;
+      try {
+        res = await fetch(cfg.baseUrl + '/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey },
+          body: JSON.stringify({
+            model: modelId,
+            temperature: 0.2,
+            messages: [{ role: 'user', content }]
+          })
+        });
+      } catch (e) {
+        throw new Error('网络或跨域请求被拦截（' + (e.message || 'Load failed') + '）。请检查手机网络是否正常。');
+      }
+
+      if (res.ok) {
+        // 如果自动回退到了新的可用模型，自动保存下来，以后直接命中不再试错
+        if (modelId !== cfg.model && Store.state.settings && Store.state.settings.aiConfig) {
+          Store.state.settings.aiConfig.model = modelId;
+          Store.save();
+        }
+        const data = await res.json();
+        const msg = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!msg) throw new Error('AI 未返回有效内容');
+        return typeof msg === 'string' ? msg : JSON.stringify(msg);
+      }
+
       const txt = await res.text().catch(() => '');
-      throw new Error('AI 接口返回错误（HTTP ' + res.status + '）：' + txt.slice(0, 140));
+      lastErr = 'AI 接口返回错误（HTTP ' + res.status + '）：' + txt.slice(0, 140);
+      // 仅当模型下线/不支持时自动尝试下一个候选模型
+      if (res.status === 400 && /no provider supported|Invalid model|not found/i.test(txt)) {
+        continue;
+      }
+      throw new Error(lastErr);
     }
-    const data = await res.json();
-    const msg = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (!msg) throw new Error('AI 未返回有效内容');
-    return typeof msg === 'string' ? msg : JSON.stringify(msg);
+    throw new Error(lastErr || '没有找到可用的视觉模型，请在魔搭模型库复制一个支持 API-Inference 的 VL 模型 ID');
   }
 
   /** 本地免 Key 智能拆单 */
