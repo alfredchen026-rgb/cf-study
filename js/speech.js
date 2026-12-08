@@ -6,13 +6,22 @@
   if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
 
   function voiceFor(lang) {
-    const pref = lang.startsWith('en') ? ['en-US', 'en-GB', 'en'] : ['zh-CN', 'zh'];
-    for (const p of pref) { const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(p)); if (v) return v; }
-    return null;
+    if (lang.startsWith('en')) {
+      for (const p of ['en-US', 'en-GB', 'en']) {
+        const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(p));
+        if (v) return v;
+      }
+      return null;
+    }
+    // 中文优先选择柔和自然的女声（如晓晓/晓伊/瑶瑶/婷婷）
+    const zhVoices = voices.filter(v => v.lang && v.lang.replace('_', '-').startsWith('zh'));
+    const softFemale = zhVoices.find(v => /Xiaoxiao|Xiaoyi|Yaoyao|Yunxi|Ting-Ting|Meijia|Sin-ji|Female|女/i.test(v.name));
+    return softFemale || zhVoices[0] || null;
   }
 
   let activeRec = null;
   let activeAudio = null;
+  let playToken = 0;
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
@@ -27,7 +36,9 @@
       const doSpeak = () => {
         try {
           const u = new SpeechSynthesisUtterance(String(text));
-          u.lang = lang; u.rate = rate;
+          u.lang = lang;
+          u.rate = lang.startsWith('zh') ? Math.min(rate || 1.0, 0.92) : rate;
+          if (lang.startsWith('zh')) u.pitch = 1.05;
           const v = voiceFor(lang); if (v) u.voice = v;
           synth.speak(u);
         } catch (e) {}
@@ -49,12 +60,13 @@
     getAccent() { return accent; },
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
 
-    /** 英语优先播放标准真人词典音频（美音/英音），断网时自动回退系统朗读；中文走系统朗读 */
+    /** 英语播放有道真人发音，中文优先播放柔和自然的女声真人级合成音频，断网自动回退本地语音 */
     speak(text, lang, rate) {
       if (!text) return;
       Speech.stopAudio();
+      const token = ++playToken;
       lang = lang || (/[\u4e00-\u9fa5]/.test(text) ? 'zh-CN' : 'en-US');
-      rate = rate || (lang.startsWith('en') ? 1.0 : 1.0);
+      rate = rate || 1.0;
 
       if (lang.startsWith('en')) {
         const type = accent === 'uk' ? 1 : 2;
@@ -77,10 +89,39 @@
         }
       }
 
-      speakSystem(text, lang, rate);
+      // 中文：按句切分并顺序播放柔和女声（避免单次请求过长，句间停顿更自然）
+      const clean = String(text).replace(/[🎯📖🔥✅🤖🔊🐢]/g, '').replace(/\s+/g, ' ').trim();
+      const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
+      const chunks = [];
+      rawParts.forEach(part => {
+        if (part.length <= 100) { chunks.push(part); return; }
+        for (let i = 0; i < part.length; i += 95) chunks.push(part.slice(i, i + 95));
+      });
+      if (!chunks.length) return;
+      const spd = rate < 0.8 ? 3 : 4;
+      const playNext = idx => {
+        if (token !== playToken || idx >= chunks.length) return;
+        const chunk = chunks[idx];
+        const url = 'https://fanyi.baidu.com/gettts?lan=zh&text=' + encodeURIComponent(chunk) + '&spd=' + spd + '&source=web';
+        try {
+          const audio = new Audio(url);
+          activeAudio = audio;
+          audio.onended = () => { if (token === playToken) playNext(idx + 1); };
+          audio.onerror = () => {
+            if (activeAudio === audio) activeAudio = null;
+            if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate);
+          };
+          const p = audio.play();
+          if (p && p.catch) p.catch(() => { if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate); });
+        } catch (e) {
+          speakSystem(chunks.slice(idx).join(''), lang, rate);
+        }
+      };
+      playNext(0);
     },
 
     stopAudio() {
+      playToken++;
       if (activeAudio) { try { activeAudio.pause(); activeAudio.currentTime = 0; } catch (e) {} activeAudio = null; }
       if (synth && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch (e) {} }
     },
