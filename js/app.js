@@ -76,7 +76,7 @@
     const st = Store.syncStatus, fc = Store.getFamilyCode();
     const txt = st === 'cloud' ? (fc ? `☁️ 家庭 ${fc} 已同步` : '☁️ 云端已同步') : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : (fc ? `⚪ 家庭 ${fc} 离线` : '🔗 点此绑定家庭码');
     const cls = st === 'cloud' ? 'synced' : st;
-    return `<div class="sync-pill ${cls}" id="syncBtn" title="点击绑定 6 位家庭配对码或立即同步">${txt}</div>`;
+    return `<button type="button" class="sync-pill ${cls}" id="syncBtn" title="点击绑定 6 位家庭配对码或立即同步">${txt}</button>`;
   }
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar();
