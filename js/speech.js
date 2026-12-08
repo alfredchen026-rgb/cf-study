@@ -89,35 +89,50 @@
         }
       }
 
-      // 中文：按句切分并顺序播放柔和女声（避免单次请求过长，句间停顿更自然）
-      const clean = String(text).replace(/[🎯📖🔥✅🤖🔊🐢]/g, '').replace(/\s+/g, ' ').trim();
+      // 中文：合并成每段不超过 60 字的播报块，并复用同一个 Audio 实例顺序播放（兼容 iOS 10 连续播报不被拦截）
+      const clean = String(text).replace(/[🎯📖🔥✅🤖🔊🐢🔺🔫]/g, '').replace(/\s+/g, ' ').trim();
       const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
       const chunks = [];
+      let buf = '';
       rawParts.forEach(part => {
-        if (part.length <= 100) { chunks.push(part); return; }
-        for (let i = 0; i < part.length; i += 95) chunks.push(part.slice(i, i + 95));
+        if (part.length > 60) {
+          if (buf) { chunks.push(buf); buf = ''; }
+          for (let i = 0; i < part.length; i += 60) chunks.push(part.slice(i, i + 60));
+        } else if ((buf + part).length <= 60) {
+          buf += part;
+        } else {
+          if (buf) chunks.push(buf);
+          buf = part;
+        }
       });
+      if (buf) chunks.push(buf);
       if (!chunks.length) return;
       const spd = rate < 0.8 ? 3 : 4;
-      const playNext = idx => {
+      const audio = new Audio();
+      activeAudio = audio;
+      let idx = 0;
+      const playCurrent = () => {
         if (token !== playToken || idx >= chunks.length) return;
-        const chunk = chunks[idx];
-        const url = 'https://fanyi.baidu.com/gettts?lan=zh&text=' + encodeURIComponent(chunk) + '&spd=' + spd + '&source=web';
+        const url = 'https://fanyi.baidu.com/gettts?lan=zh&text=' + encodeURIComponent(chunks[idx]) + '&spd=' + spd + '&source=web';
         try {
-          const audio = new Audio(url);
-          activeAudio = audio;
-          audio.onended = () => { if (token === playToken) playNext(idx + 1); };
-          audio.onerror = () => {
-            if (activeAudio === audio) activeAudio = null;
-            if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate);
-          };
+          audio.src = url;
+          audio.load();
           const p = audio.play();
           if (p && p.catch) p.catch(() => { if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate); });
         } catch (e) {
           speakSystem(chunks.slice(idx).join(''), lang, rate);
         }
       };
-      playNext(0);
+      audio.onended = () => {
+        if (token !== playToken) return;
+        idx++;
+        if (idx < chunks.length) playCurrent();
+      };
+      audio.onerror = () => {
+        if (activeAudio === audio) activeAudio = null;
+        if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate);
+      };
+      playCurrent();
     },
 
     stopAudio() {
