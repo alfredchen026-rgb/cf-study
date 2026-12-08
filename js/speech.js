@@ -158,17 +158,29 @@
     },
 
     score(target, spoken) {
+      const homophones = {
+        read: 'red', blew: 'blue', to: 'two', too: 'two', '2': 'two',
+        '1': 'one', won: 'one', '3': 'three', '4': 'four', 'for': 'four',
+        '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', ate: 'eight',
+        '9': 'nine', '10': 'ten', sea: 'see', c: 'see', u: 'you', r: 'are',
+        i: 'eye', know: 'no', bye: 'by', buy: 'by', son: 'sun', hear: 'here',
+        write: 'right', knew: 'new', wear: 'where', their: 'there', meet: 'meat',
+        week: 'weak', our: 'hour', flour: 'flower', bear: 'bare', pear: 'pair',
+        hi: 'high', tail: 'tale', dear: 'deer', wait: 'weight', mail: 'male'
+      };
+      const canon = w => homophones[w] || w;
       const norm = s => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]/g, ' ')
         .replace(/\bi'm\b/g, 'i am').replace(/\bit's\b/g, 'it is').replace(/\bwhat's\b/g, 'what is').replace(/\bwho's\b/g, 'who is')
         .replace(/\blet's\b/g, 'let us').replace(/\bshe's\b/g, 'she is').replace(/\bhe's\b/g, 'he is').replace(/\bi'd\b/g, 'i would')
         .replace(/\bdon't\b/g, 'do not').replace(/\bcolor\b/g, 'colour')
         .split(/\s+/).filter(Boolean);
       const t = norm(target), s = norm(spoken);
+      const tc = t.map(canon), sc = s.map(canon);
       const dp = Array.from({ length: t.length + 1 }, () => new Array(s.length + 1).fill(0));
       for (let i = 1; i <= t.length; i++) for (let j = 1; j <= s.length; j++)
-        dp[i][j] = t[i - 1] === s[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+        dp[i][j] = tc[i - 1] === sc[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
       const okSet = new Set(); let i = t.length, j = s.length;
-      while (i > 0 && j > 0) { if (t[i - 1] === s[j - 1]) { okSet.add(i - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; }
+      while (i > 0 && j > 0) { if (tc[i - 1] === sc[j - 1]) { okSet.add(i - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; }
       const lcs = dp[t.length][s.length];
       const extra = Math.max(0, s.length - lcs);
       const acc = t.length ? Math.max(0, Math.round((lcs - extra * 0.25) / t.length * 100)) : 0;
