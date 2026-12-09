@@ -135,7 +135,7 @@
           </summary>
           <div style="margin-top:14px;padding-top:14px;border-top:1px solid #f1f5f9;display:flex;flex-direction:column;gap:12px">
             <div style="display:flex;align-items:center;gap:14px">
-              <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent('https://cf-study-gjelpp3t.edgeone.dev/#family=' + fcode)}" alt="扫码绑定" style="width:78px;height:78px;border-radius:12px;border:1px solid #e2e8f0;flex-shrink:0">
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent('https://cf-study.netlify.app/#family=' + fcode)}" alt="扫码绑定" style="width:78px;height:78px;border-radius:12px;border:1px solid #e2e8f0;flex-shrink:0">
               <div style="font-size:12.5px;color:#64748b;line-height:1.6">
                 孩子端输入 <b style="color:#0f172a">${esc(fcode)}</b> 即可自动同步；爸妈另一台手机输入同一串数字即可共同管理。
               </div>
