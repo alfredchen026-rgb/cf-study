@@ -39,41 +39,53 @@
   function clearWatchdog() {
     if (activeWatchdog) { clearTimeout(activeWatchdog); activeWatchdog = null; }
   }
-  function playUrlWithWatchdog(url, rate, token, onEnded, onFallback) {
-    clearWatchdog();
-    let settled = false;
-    const audio = new Audio();
-    audio.preload = 'auto';
-    activeAudio = audio;
-    const triggerFallback = () => {
-      if (settled || token !== playToken) return;
-      settled = true;
+  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail) {
+    let idx = 0;
+    const playStep = (altIdx) => {
+      if (token !== playToken || idx >= urlsList.length) return;
       clearWatchdog();
-      try { audio.pause(); audio.src = ''; } catch (e) {}
-      if (activeAudio === audio) activeAudio = null;
-      if (onFallback) onFallback();
+      const candidates = urlsList[idx];
+      const url = candidates[altIdx];
+      if (!url) {
+        if (onAllFail) onAllFail(idx);
+        return;
+      }
+      let settled = false;
+      const failNext = () => {
+        if (settled || token !== playToken) return;
+        settled = true;
+        clearWatchdog();
+        if (altIdx + 1 < candidates.length) {
+          playStep(altIdx + 1);
+        } else if (onAllFail) {
+          onAllFail(idx);
+        }
+      };
+      audio.onplaying = () => {
+        if (token !== playToken) return;
+        settled = true;
+        clearWatchdog();
+      };
+      audio.onended = () => {
+        clearWatchdog();
+        if (token !== playToken) return;
+        idx++;
+        if (idx < urlsList.length) playStep(0);
+      };
+      audio.onerror = failNext;
+      // 2.5 秒防卡死看门狗：若首选源慢/限流则自动切备用源，绝不卡死
+      activeWatchdog = setTimeout(failNext, 2500);
+      try {
+        audio.src = url;
+        if (rate && rate !== 1.0) audio.playbackRate = rate;
+        else audio.playbackRate = 1.0;
+        const p = audio.play();
+        if (p && p.catch) p.catch(failNext);
+      } catch (e) {
+        failNext();
+      }
     };
-    audio.onplaying = () => {
-      if (token !== playToken) return;
-      settled = true;
-      clearWatchdog();
-    };
-    audio.onended = () => {
-      clearWatchdog();
-      if (token !== playToken) return;
-      if (onEnded) onEnded();
-    };
-    audio.onerror = triggerFallback;
-    // 老 iPad / 桌面模式防卡死：1.8 秒内未开始播放则立刻切回系统离线语音，绝不哑火！
-    activeWatchdog = setTimeout(triggerFallback, 1800);
-    try {
-      audio.src = url;
-      if (rate && rate !== 1.0) audio.playbackRate = rate;
-      const p = audio.play();
-      if (p && p.catch) p.catch(triggerFallback);
-    } catch (e) {
-      triggerFallback();
-    }
+    playStep(0);
   }
 
   function speakSystem(text, lang, rate) {
@@ -116,13 +128,18 @@
       lang = lang || (/[\u4e00-\u9fa5]/.test(text) ? 'zh-CN' : 'en-US');
       rate = rate || 1.0;
 
+      // 每次新点击新建独立 Audio（防止老 iPad 久用死锁），本次朗读内部多段复用同一个 Audio（防止 iOS 10 拦截第 2 段）
+      const audio = new Audio();
+      audio.preload = 'auto';
+      activeAudio = audio;
+
       if (lang.startsWith('en')) {
         const cleanEn = stripEmojiSafe(text);
         if (!cleanEn) return;
         const type = accent === 'uk' ? 1 : 2;
         try {
           const url = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(cleanEn) + '&type=' + type;
-          playUrlWithWatchdog(url, rate < 0.75 ? 0.72 : 1.0, token, null, () => {
+          playChunksOnAudio(audio, [[url]], rate < 0.75 ? 0.72 : 1.0, token, () => {
             speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85);
           });
           return;
@@ -132,7 +149,7 @@
         }
       }
 
-      // 中文：安全去除 emoji，按 <=60 字切块顺序播放；每段附带 1.8 秒防卡死看门狗，超时/桌面模式阻塞立即切回本地语音，绝不哑火
+      // 中文：首选有道官方中文女声（稳定不限流，老 iPad 已验证最稳），百度女声作热备，断网兜底本地语音
       const clean = stripEmojiSafe(text);
       const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
       const chunks = [];
@@ -151,22 +168,16 @@
       if (buf) chunks.push(buf);
       if (!chunks.length) return;
       const spd = rate < 0.8 ? 3 : 4;
-      let idx = 0;
-      const playCurrent = () => {
-        if (token !== playToken || idx >= chunks.length) return;
-        try {
-          const url = 'https://fanyi.baidu.com/gettts?lan=zh&text=' + encodeURIComponent(chunks[idx]) + '&spd=' + spd + '&source=web';
-          playUrlWithWatchdog(url, 1.0, token, () => {
-            idx++;
-            if (idx < chunks.length) playCurrent();
-          }, () => {
-            speakSystem(chunks.slice(idx).join(''), lang, rate);
-          });
-        } catch (e) {
-          speakSystem(chunks.slice(idx).join(''), lang, rate);
-        }
-      };
-      playCurrent();
+      const urlsList = chunks.map(ch => {
+        const enc = encodeURIComponent(ch);
+        return [
+          'https://dict.youdao.com/dictvoice?audio=' + enc + '&le=zh',
+          'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=web'
+        ];
+      });
+      playChunksOnAudio(audio, urlsList, rate < 0.8 ? 0.85 : 1.0, token, fromIdx => {
+        speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
+      });
     },
 
     stopAudio() {
