@@ -780,8 +780,8 @@
         Store.save();
         UI.close();
         UI.toast(allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）');
-        Speech.speak(extractPraise(fb), 'zh-CN');
         go('homework');
+        setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN'), 150);
       } catch (err) {
         UI.close();
         UI.toast('❌ ' + err.message);
@@ -807,7 +807,7 @@
     });
     v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => go(b.dataset.goAct));
     v.querySelectorAll('[data-pre-sub]').forEach(b => b.onclick = () => { learnState.sub = b.dataset.preSub; go('learn'); });
-    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#✅⚠️❌🌟🤖]/g, '。'), 'zh-CN'));
+    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN'));
   };
   window.startHomework = sub => {
     const day = Store.day();

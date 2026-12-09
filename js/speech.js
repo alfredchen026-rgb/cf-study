@@ -21,12 +21,43 @@
 
   let activeRec = null;
   let activeAudio = null;
+  let sharedAudio = null;
+  let audioUnlocked = false;
   let playToken = 0;
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
   let lastAudioUrl = null;
   let accent = localStorage.getItem('tbxx_en_accent') || 'us'; // 'us' (type=2) | 'uk' (type=1)
+
+  function getSharedAudio() {
+    if (!sharedAudio) {
+      sharedAudio = new Audio();
+      sharedAudio.preload = 'auto';
+    }
+    return sharedAudio;
+  }
+  function stripEmojiSafe(str) {
+    return String(str || '')
+      .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+      .replace(/[\uD800-\uDFFF\u2600-\u27BF\uFE0F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  if (typeof document !== 'undefined') {
+    const unlockMedia = () => {
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      try {
+        const a = getSharedAudio();
+        a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        const p = a.play();
+        if (p && p.then) p.then(() => { a.pause(); }).catch(() => {});
+      } catch (e) {}
+    };
+    document.addEventListener('touchstart', unlockMedia, { passive: true, once: true });
+    document.addEventListener('click', unlockMedia, { passive: true, once: true });
+  }
 
   function speakSystem(text, lang, rate) {
     if (window.AndroidBridge && window.AndroidBridge.speak) {
@@ -69,28 +100,31 @@
       rate = rate || 1.0;
 
       if (lang.startsWith('en')) {
+        const cleanEn = stripEmojiSafe(text);
+        if (!cleanEn) return;
         const type = accent === 'uk' ? 1 : 2;
-        const url = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(String(text).trim()) + '&type=' + type;
         try {
-          const audio = new Audio(url);
-          activeAudio = audio;
-          // 慢速按钮传入 rate <= 0.65 时，按 0.72 倍清晰慢放
-          if (rate < 0.75) audio.playbackRate = 0.72;
+          const url = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(cleanEn) + '&type=' + type;
+          const audio = getSharedAudio();
+          audio.onended = null;
           audio.onerror = () => {
-            if (activeAudio === audio) activeAudio = null;
-            speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85);
+            if (token === playToken) speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85);
           };
+          audio.src = url;
+          activeAudio = audio;
+          if (rate < 0.75) audio.playbackRate = 0.72;
+          else audio.playbackRate = 1.0;
           const p = audio.play();
-          if (p && p.catch) p.catch(() => speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85));
+          if (p && p.catch) p.catch(() => { if (token === playToken) speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85); });
           return;
         } catch (e) {
-          speakSystem(text, lang, rate < 0.75 ? 0.6 : 0.85);
+          speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85);
           return;
         }
       }
 
-      // 中文：合并成每段不超过 60 字的播报块，并复用同一个 Audio 实例顺序播放（兼容 iOS 10 连续播报不被拦截）
-      const clean = String(text).replace(/[🎯📖🔥✅🤖🔊🐢🔺🔫]/g, '').replace(/\s+/g, ' ').trim();
+      // 中文：安全去除 emoji（避免孤立代理项导致 encodeURIComponent 抛 URIError），按 <=60 字切块并复用已解锁的 sharedAudio 顺序播放（完美兼容 iOS 10）
+      const clean = stripEmojiSafe(text);
       const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
       const chunks = [];
       let buf = '';
@@ -108,15 +142,15 @@
       if (buf) chunks.push(buf);
       if (!chunks.length) return;
       const spd = rate < 0.8 ? 3 : 4;
-      const audio = new Audio();
+      const audio = getSharedAudio();
       activeAudio = audio;
       let idx = 0;
       const playCurrent = () => {
         if (token !== playToken || idx >= chunks.length) return;
-        const url = 'https://fanyi.baidu.com/gettts?lan=zh&text=' + encodeURIComponent(chunks[idx]) + '&spd=' + spd + '&source=web';
         try {
+          const url = 'https://fanyi.baidu.com/gettts?lan=zh&text=' + encodeURIComponent(chunks[idx]) + '&spd=' + spd + '&source=web';
+          audio.playbackRate = 1.0;
           audio.src = url;
-          audio.load();
           const p = audio.play();
           if (p && p.catch) p.catch(() => { if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate); });
         } catch (e) {
@@ -129,7 +163,6 @@
         if (idx < chunks.length) playCurrent();
       };
       audio.onerror = () => {
-        if (activeAudio === audio) activeAudio = null;
         if (token === playToken) speakSystem(chunks.slice(idx).join(''), lang, rate);
       };
       playCurrent();
