@@ -908,6 +908,30 @@
     if (list.length > 300) list.length = 300;
   }
 
+  function autoCompleteExtra(actType, sub) {
+    const plan = Store.plan();
+    if (!plan || !plan.extra || !plan.extra.length) return;
+    const schoolAllDone = !plan.school.length || plan.school.every(x => x.done);
+    if (!schoolAllDone) return;
+    const completed = [];
+    plan.extra.forEach(item => {
+      if (item.done) return;
+      let match = false;
+      if (actType === 'oral' && (item.action === 'oral' || (item.subject === 'math' && /口算|速算/.test(item.text)))) match = true;
+      else if (actType === 'repeat' && (item.action === 'repeat' || (item.subject === 'english' && /跟读|复读|单词|句子|朗读/.test(item.text)))) match = true;
+      else if ((actType === 'quiz' || actType === 'learn' || actType === 'homework') && sub && item.subject === sub && (item.action === 'learn' || item.action === 'homework' || item.action === 'practice')) match = true;
+      if (match) {
+        item.done = true;
+        Points.extraTaskDone(Store.today(), item.id, item.text);
+        completed.push(item.text);
+      }
+    });
+    if (completed.length) {
+      Store.save();
+      UI.toast('✅ 已自动完成第二关任务：' + completed[0].slice(0, 18));
+    }
+  }
+
   function submitQuiz() {
     if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
     const s = session; const qs = s.questions;
@@ -938,6 +962,9 @@
     if (s.mode === 'mistake') {
       results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
       Store.save();
+    }
+    if ((s.mode === 'preview' || s.mode === 'homework' || s.mode === 'practice') && answered >= Math.min(qs.length, 3)) {
+      autoCompleteExtra('quiz', s.subject);
     }
     if (s.mode === 'exam' && score === 100 && window.SoundFX) SoundFX.success();
     const av = curAvatar();
@@ -1069,6 +1096,8 @@
       $('#repeatResult').innerHTML = `<div style="font-size:24px;font-weight:bold;color:${acc >= 90 ? 'var(--green)' : acc >= 60 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
         <div>${acc >= 90 ? '发音标准，精准传令！🌟' : acc >= 75 ? '很不错，再读一遍冲 90%！' : acc >= 60 ? '加油，再听一遍原音跟读～' : '再听一遍原音，慢慢读～'}${pts ? '　<b>+¥' + fmt(pts) + '</b>' : ''}</div>`;
       refreshSide();
+      const repStat = Store.state.repeatStats[Store.today()];
+      if (acc >= 60 && repStat && repStat.count >= 2) autoCompleteExtra('repeat', 'english');
     };
     v.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => showScore(Number(b.dataset.ps)));
     const runDictateScore = () => {
@@ -1139,6 +1168,7 @@
         if (left <= 0) {
           clearInterval(activeTimer); activeTimer = null;
           const got = Points.oralDone(ok);
+          if (ok >= 5) autoCompleteExtra('oral', 'math');
           card.innerHTML = `<h2>⏱ 时间到！</h2><div style="font-size:48px;font-weight:bold;color:var(--cf-gold)">命中 ${ok} 题</div><div class="muted">脱靶 ${wrong} 题　获得 ¥${fmt(got)} 赏金　最高纪录 ${Store.state.oral.best} 题</div><button class="btn" style="margin-top:20px" onclick="go('oral')">再来一局</button>`;
           refreshSide();
         }
