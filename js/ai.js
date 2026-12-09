@@ -128,8 +128,8 @@
 
       const txt = await res.text().catch(() => '');
       lastErr = 'AI 接口返回错误（HTTP ' + res.status + '）：' + txt.slice(0, 140);
-      // 仅当模型下线/不支持/不支持图片时自动尝试下一个候选模型
-      if ((res.status === 400 || res.status === 404 || res.status === 422) && /no provider supported|Invalid model|not found|not support|vision|image|multimodal/i.test(txt)) {
+      // 当模型下线、不支持或限流拥堵(429/503)时自动尝试下一个候选模型
+      if (res.status === 429 || res.status === 503 || ((res.status === 400 || res.status === 404 || res.status === 422) && /no provider supported|Invalid model|not found|not support|vision|image|multimodal/i.test(txt))) {
         continue;
       }
       throw new Error(lastErr);
