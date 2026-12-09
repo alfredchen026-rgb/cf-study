@@ -290,9 +290,9 @@
           <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
             <div style="font-size:15.5px;font-weight:700">教材单元进度（${Course.semester().label} 第 ${Course.weekNo()} 周）</div>
             ${Object.keys(C.semesters.up.subjects).map(k => {
-              const subj = Course.subject(k), autoU = Course.autoUnitIndex(k), curOv = st.unitOverride[k];
+              const subj = Course.subject(k), autoU = Course.unitIndex(k), ovKey = Course.unitOverrideKey(k), curOv = st.unitOverride[ovKey];
               return `<label class="p-field">${subName(k)}当前单元
-                <select class="p-select" data-ov="${k}">
+                <select class="p-select" data-ov="${ovKey}">
                   <option value="" ${curOv === undefined ? 'selected' : ''}>自动推算（${esc(subj.units[autoU].title)}）</option>
                   ${subj.units.map((u, idx) => `<option value="${idx}" ${curOv === idx ? 'selected' : ''}>${esc(u.title)}</option>`).join('')}
                 </select>
