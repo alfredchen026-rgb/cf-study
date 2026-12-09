@@ -463,7 +463,8 @@
       const repOk = repCount >= 3;
       const misCount = s.mistakes.length;
       const oralBest = s.oral.best || 0;
-      const specOk = misCount === 0 && oralBest >= 15;
+      const oralPlayed = !!(day.flags && day.flags.oralPlayed) || oralBest > 0;
+      const specOk = misCount === 0 && oralPlayed;
       const cleared = (schoolOk ? 1 : 0) + (prevOk ? 1 : 0) + (syncOk ? 1 : 0) + (repOk ? 1 : 0) + (specOk ? 1 : 0);
       const canExtract = schoolOk && (prevOk || syncOk || rate > 95);
 
@@ -494,7 +495,7 @@
         },
         {
           id: 'special', x: 52, y: 74, cls: 'special' + (specOk ? ' done' : ''),
-          ico: misCount ? '💣' : '⚡',
+          ico: specOk ? '✅' : (misCount ? '💣' : '⚡'),
           label: misCount ? `错题排雷 ${misCount}题` : `极速口算(${oralBest})`,
           act: () => go(misCount ? 'mistakes' : 'oral')
         },
@@ -1168,7 +1169,9 @@
         if (left <= 0) {
           clearInterval(activeTimer); activeTimer = null;
           const got = Points.oralDone(ok);
-          if (ok >= 5) autoCompleteExtra('oral', 'math');
+          Store.day().flags.oralPlayed = true;
+          Store.save();
+          if (ok >= 1) autoCompleteExtra('oral', 'math');
           card.innerHTML = `<h2>⏱ 时间到！</h2><div style="font-size:48px;font-weight:bold;color:var(--cf-gold)">命中 ${ok} 题</div><div class="muted">脱靶 ${wrong} 题　获得 ¥${fmt(got)} 赏金　最高纪录 ${Store.state.oral.best} 题</div><button class="btn" style="margin-top:20px" onclick="go('oral')">再来一局</button>`;
           refreshSide();
         }
