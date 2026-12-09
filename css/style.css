@@ -518,3 +518,5 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   .mobile-nav a span { font-size: 19px; }
   .mobile-nav a.active { color: #ffb800; background: rgba(255,140,0,.18); font-weight: bold; }
 }
+/* 隐藏免费托管平台注入的悬浮广告角标（老 iPad 上点不掉会遮挡底部导航） */
+#nl-badge-frame, #nl-hud-frame, iframe[id^="nl-"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }
