@@ -137,9 +137,19 @@
         const cleanEn = stripEmojiSafe(text);
         if (!cleanEn) return;
         const type = accent === 'uk' ? 1 : 2;
+        const spdEn = rate < 0.75 ? 2 : 3;
+        const expanded = cleanEn
+          .replace(/\bIt's\b/gi, 'It is').replace(/\bI'm\b/gi, 'I am')
+          .replace(/\bWhat's\b/gi, 'What is').replace(/\bWho's\b/gi, 'Who is')
+          .replace(/\bLet's\b/gi, 'Let us').replace(/\bThat's\b/gi, 'That is')
+          .replace(/\bDon't\b/gi, 'Do not').replace(/\bCan't\b/gi, 'Can not')
+          .replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const youdaoUrl = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(expanded || cleanEn).replace(/%20/g, '+') + '&type=' + type;
+        const baiduEnUrl = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
+        // 含缩略撇号或长句子优先用百度英语（支持标点与缩略），单词/短语优先有道真人发音，双源互备绝不哑火
+        const enList = /['’]/.test(cleanEn) ? [baiduEnUrl, youdaoUrl] : [youdaoUrl, baiduEnUrl];
         try {
-          const url = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(cleanEn) + '&type=' + type;
-          playChunksOnAudio(audio, [[url]], rate < 0.75 ? 0.72 : 1.0, token, () => {
+          playChunksOnAudio(audio, [enList], rate < 0.75 ? 0.78 : 1.0, token, () => {
             speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85);
           });
           return;
@@ -149,7 +159,7 @@
         }
       }
 
-      // 中文：首选有道官方中文女声（稳定不限流，老 iPad 已验证最稳），百度女声作热备，断网兜底本地语音
+      // 中文：首选百度柔和女声（带 503 自动重试），次选有道去标点中文女声，断网兜底本地语音
       const clean = stripEmojiSafe(text);
       const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
       const chunks = [];
@@ -168,11 +178,13 @@
       if (buf) chunks.push(buf);
       if (!chunks.length) return;
       const spd = rate < 0.8 ? 3 : 4;
-      const urlsList = chunks.map(ch => {
+      const urlsList = chunks.map((ch, ci) => {
         const enc = encodeURIComponent(ch);
+        const plainZh = ch.replace(/[，。！？、：；《》“”‘’·.,!?;:'"()（）\s]+/g, '');
         return [
-          'https://dict.youdao.com/dictvoice?audio=' + enc + '&le=zh',
-          'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=web'
+          'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=web',
+          'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=wise&r=' + ci,
+          'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(plainZh || ch) + '&le=zh'
         ];
       });
       playChunksOnAudio(audio, urlsList, rate < 0.8 ? 0.85 : 1.0, token, fromIdx => {
