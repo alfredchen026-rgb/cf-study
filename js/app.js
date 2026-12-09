@@ -767,7 +767,8 @@
       try {
         const dataUrls = [];
         for (const f of arr) dataUrls.push(await AIHelper.compressImage(f, 1200, 0.82));
-        const fb = await AIHelper.checkHomeworkPhoto(item.text, nameFor(item.subject), dataUrls);
+        const sLabel = (C.semesters.up.subjects[item.subject] && subName(item.subject)) || item.subject || '综合';
+        const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls);
         item.feedback = fb;
         const allRight = /全对|全部正确|完全正确/.test(fb);
         if (allRight) {
