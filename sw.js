@@ -1,5 +1,5 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v40';
+const CACHE = 'cf-study-v41';
 const ASSETS = [
   './',
   './index.html',

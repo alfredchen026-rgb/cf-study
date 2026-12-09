@@ -93,9 +93,6 @@
         </div>
       </div>
       <div class="admin-body">
-        <div class="card" style="background:#fff7ed;border-color:#fdba74;margin-bottom:14px">
-          <b>🛡️ 安全提示：</b>孩子端已彻底移除后台入口。您可以把 <code>家长管理后台.bat</code> 剪切到私密文件夹或 U 盘里使用，或收藏 <code>http://localhost:8765/app/admin.html</code>。本页 10 分钟无操作自动锁定。
-        </div>
         <div class="card" style="background:linear-gradient(135deg,#f0fdf4,#eff6ff);border:2px solid #22c55e;margin-bottom:16px" id="mobileSyncCard">
           <div class="row space">
             <div>

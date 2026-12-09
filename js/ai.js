@@ -62,18 +62,66 @@
     });
   }
 
-  /** 调用 OpenAI 兼容多模态接口（未填本地 Key 时自动走腾讯云免 Key AI 代理！） */
+  /** 将 DataURL 按字节预算压缩到云网关上限以内（< 70 KB，清晰度足够 OCR/批改） */
+  function fitDataUrl(dataUrl, maxChars) {
+    maxChars = maxChars || 70000;
+    if (!dataUrl || dataUrl.length <= maxChars) return Promise.resolve(dataUrl);
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        let maxSide = 960, q = 0.68, out = dataUrl;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        for (let step = 0; step < 5; step++) {
+          let w = img.width, h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+            else { w = Math.round(w * maxSide / h); h = maxSide; }
+          }
+          canvas.width = w; canvas.height = h;
+          ctx.drawImage(img, 0, 0, w, h);
+          out = canvas.toDataURL('image/jpeg', q);
+          if (out.length <= maxChars) break;
+          q = Math.max(0.42, q - 0.1);
+          maxSide = Math.round(maxSide * 0.82);
+        }
+        resolve(out);
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  /** 调用 OpenAI 兼容多模态接口（未填本地 Key 时自动走腾讯云免 Key AI 代理，自动分片防 413！） */
   async function callVision(prompt, images) {
     const cfg = getConfig();
     const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
 
     if (!cfg.apiKey) {
+      const CB_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+      const fitted = [];
+      for (let i = 0; i < list.length; i++) fitted.push(await fitDataUrl(list[i], 70000));
+      let bodyObj;
+      if (fitted.length <= 1 && JSON.stringify({ action: 'vision', prompt, images: fitted }).length < 85000) {
+        bodyObj = { action: 'vision', prompt, images: fitted };
+      } else {
+        const jobId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        for (let i = 0; i < fitted.length; i++) {
+          const cr = await fetch(CB_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'chunk', jobId, idx: i, img: fitted[i] })
+          }).catch(e => { throw new Error('上传图片分片失败：' + (e.message || '网络异常')); });
+          if (!cr.ok) throw new Error('上传图片失败（HTTP ' + cr.status + '）');
+        }
+        bodyObj = { action: 'vision', jobId, count: fitted.length, prompt };
+      }
       let res;
       try {
-        res = await fetch('https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync', {
+        res = await fetch(CB_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'vision', prompt, images: list })
+          body: JSON.stringify(bodyObj)
         });
       } catch (e) {
         throw new Error('云端免 Key AI 暂不可达（' + (e.message || '网络异常') + '），请检查网络后重试。');
