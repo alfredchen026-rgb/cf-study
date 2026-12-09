@@ -14,11 +14,11 @@
     { id: 'weilong',  name: '威龙 · 王宇昊',   img: 'assets/delta/op_weilong.jpg',  desc: '突击干员 · 动力推进' }
   ];
   const ARMORY = [
-    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',   desc: '零号列兵标配 · 全能突击主武器', fire: 76, acc: 80, mob: 84 },
-    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg', desc: '突击下士解锁 (3分) · 超高射速', fire: 72, acc: 74, mob: 96 },
-    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', fire: 90, acc: 86, mob: 76 },
-    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', fire: 99, acc: 98, mob: 62 },
-    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
+    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',       desc: '零号列兵标配 · 全能突击主武器', fire: 76, acc: 80, mob: 84 },
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg?v=2', desc: '突击下士解锁 (3分) · 超高射速', fire: 72, acc: 74, mob: 96 },
+    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg?v=2',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', fire: 90, acc: 86, mob: 76 },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg?v=2',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', fire: 99, acc: 98, mob: 62 },
+    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
   ];
   const DELTA_MAPS = [
     { id: 'dam',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: '阿萨拉水力发电枢纽 · 每日必刷主战场' },

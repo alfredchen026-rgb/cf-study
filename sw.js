@@ -1,5 +1,5 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v53';
+const CACHE = 'cf-study-v54';
 const ASSETS = [
   './',
   './index.html',
@@ -16,17 +16,17 @@ const ASSETS = [
   './js/points.js?v=18',
   './js/speech.js?v=27',
   './js/ai.js?v=27',
-  './js/app.js?v=38',
+  './js/app.js?v=39',
   './assets/delta/op_wolf.jpg',
   './assets/delta/op_hackclaw.jpg',
   './assets/delta/op_stinger.jpg',
   './assets/delta/op_weilong.jpg',
   './assets/delta/banner.jpg',
   './assets/delta/gun_m4a1.jpg',
-  './assets/delta/gun_vector.jpg',
-  './assets/delta/gun_m7.jpg',
-  './assets/delta/gun_awm.jpg',
-  './assets/delta/gun_pkm.jpg',
+  './assets/delta/gun_vector.jpg?v=2',
+  './assets/delta/gun_m7.jpg?v=2',
+  './assets/delta/gun_awm.jpg?v=2',
+  './assets/delta/gun_pkm.jpg?v=2',
   './assets/delta/maps/map_dam.jpg',
   './assets/delta/maps/map_valley.jpg',
   './assets/delta/maps/map_space.jpg',
