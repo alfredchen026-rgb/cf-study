@@ -55,7 +55,7 @@
         subjectsOn: { chinese: true, math: true, english: true, science: true },
         unitOverride: {},
         ruleValues: {},
-        aiConfig: { provider: 'zhipu', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash', apiKey: '' }
+        aiConfig: { provider: 'modelscope', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen4-35B-A3B', apiKey: '' }
       },
       points: { balance: 0, total: 0, log: [] },
       checkins: [],
