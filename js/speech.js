@@ -134,7 +134,7 @@
       activeAudio = audio;
 
       if (lang.startsWith('en')) {
-        const cleanEn = stripEmojiSafe(text);
+        const cleanEn = stripEmojiSafe(text).replace(/[’‘]/g, "'");
         if (!cleanEn) return;
         const type = accent === 'uk' ? 1 : 2;
         const spdEn = rate < 0.75 ? 2 : 3;
@@ -142,17 +142,17 @@
           .replace(/\bIt's\b/gi, 'It is').replace(/\bI'm\b/gi, 'I am')
           .replace(/\bWhat's\b/gi, 'What is').replace(/\bWho's\b/gi, 'Who is')
           .replace(/\bLet's\b/gi, 'Let us').replace(/\bThat's\b/gi, 'That is')
+          .replace(/\bHe's\b/gi, 'He is').replace(/\bShe's\b/gi, 'She is')
           .replace(/\bDon't\b/gi, 'Do not').replace(/\bCan't\b/gi, 'Can not')
           .replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-        const youdaoUrl = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(expanded || cleanEn).replace(/%20/g, '+') + '&type=' + type;
-        // 全部英语单词和句子一律首选有道真人标准发音（清晰度最高）；极少数有道不支持的长句直接回退系统自带清晰英语发音（不用糊的百度英语）
+        const plus = encodeURIComponent(expanded || cleanEn).replace(/%20/g, '+');
+        const ydType = 'https://dict.youdao.com/dictvoice?audio=' + plus + '&type=' + type;
+        const ydEng = 'https://dict.youdao.com/dictvoice?audio=' + plus + '&le=eng';
+        const bdEn = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
+        // 1. 有道标准美/英音 → 2. 有道句子引擎(le=eng) → 3. 百度英语(保底绝不哑火) → 4. 系统语音
         try {
-          playChunksOnAudio(audio, [[youdaoUrl]], rate < 0.75 ? 0.78 : 1.0, token, () => {
-            if (synth) speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
-            else {
-              const baiduEnUrl = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
-              playChunksOnAudio(audio, [[baiduEnUrl]], 1.0, token, null);
-            }
+          playChunksOnAudio(audio, [[ydType, ydEng, bdEn]], rate < 0.75 ? 0.78 : 1.0, token, () => {
+            speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
           });
           return;
         } catch (e) {
