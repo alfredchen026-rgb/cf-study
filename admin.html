@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="css/style.css?v=13">
   <style>
     body { background: #0f172a; }
-    .admin-wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px; }
+    .admin-wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 60px; overflow-x: hidden; }
     .admin-header {
       background: linear-gradient(135deg, #1e293b, #0f172a);
       border: 1px solid rgba(255,184,0,.45);
@@ -24,7 +24,11 @@
       margin-bottom: 18px;
     }
     .admin-header h1 { color: #ffb800; margin: 0; font-size: 21px; }
-    .admin-body { background: #edf1f7; border-radius: 16px; padding: 20px 22px 36px; }
+    .admin-body { background: #edf1f7; border-radius: 16px; padding: 20px 22px 36px; overflow-x: hidden; }
+    .admin-body .card, .admin-body .grid > *, .admin-body label.field { min-width: 0; max-width: 100%; }
+    .admin-body input[type=text], .admin-body input[type=number], .admin-body input[type=date], .admin-body input[type=password], .admin-body select, .admin-body textarea {
+      width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+    }
     .login-card {
       max-width: 440px; margin: 60px auto; background: #fff; border-radius: 18px;
       padding: 28px 24px; box-shadow: 0 12px 36px rgba(0,0,0,.35); border-top: 5px solid #ff8c00;
@@ -34,9 +38,10 @@
       .admin-wrap { padding: 10px 8px 40px; }
       .admin-header { padding: 14px; border-radius: 12px; }
       .admin-header h1 { font-size: 18px; }
-      .admin-body { padding: 14px 12px 28px; border-radius: 12px; }
+      .admin-body { padding: 14px 10px 28px; border-radius: 12px; }
+      .admin-body h2 { font-size: 16px; word-break: break-word; }
       .login-card { margin: 28px 12px; padding: 24px 18px; }
-      .admin-body input[type=text], .admin-body input[type=password], .admin-body select { max-width: 100%; }
+      .desktop-only-ai { display: none !important; }
     }
   </style>
 </head>
@@ -45,7 +50,7 @@
   <div id="toast"></div>
   <div id="modal" class="hidden"><div class="modal-box" id="modalBox"></div></div>
 
-  <script src="js/store.js?v=23"></script>
+  <script src="js/store.js?v=24"></script>
   <script src="js/curriculum.js?v=17"></script>
   <script src="js/bank/chinese.js?v=17"></script>
   <script src="js/bank/math.js?v=17"></script>
@@ -55,6 +60,6 @@
   <script src="js/questions.js?v=17"></script>
   <script src="js/points.js?v=18"></script>
   <script src="js/ai.js?v=26"></script>
-  <script src="js/admin.js?v=25"></script>
+  <script src="js/admin.js?v=26"></script>
 </body>
 </html>

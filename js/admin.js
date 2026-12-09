@@ -90,7 +90,7 @@
           <div style="color:#94a3b8;font-size:13px;margin-top:4px">当前管理：<b>${esc(s.profile.name)}</b> · ${Course.semester().label} · ${lv.name} · 可用零花钱 ¥${fmt(s.points.balance)}</div>
           <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
             ${children.length > 1 ? children.map(ch => `<button type="button" class="btn small ${ch.id === curCid ? 'orange' : 'ghost'}" data-sw-child="${ch.id}">${ch.id === curCid ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('') : ''}
-            <button type="button" class="btn small ghost" id="addChildBtn" style="border-color:rgba(16,185,129,.5);color:#6ee7b7">➕ 添加双胞胎 / 第二个孩子</button>
+            <button type="button" class="btn small green" id="addChildBtn" style="font-weight:bold">➕ 添加双胞胎 / 第二个孩子</button>
           </div>
         </div>
         <div class="row">
@@ -186,6 +186,7 @@
           </div>
         </div>
 
+        <div class="desktop-only-ai">
         <h2>🤖 AI 识图拆作业 & 拍照批改错题配置</h2>
         <div class="card">
           <div class="muted" style="margin-bottom:10px">首推<b>🏆 魔搭社区 ModelScope</b>（阿里旗下，国内直连、支持跨域、<b>每天 2000 次长期免费</b>，直接用顶配 72B 视觉模型！）或<b>硅基流动永久免费视觉模型</b>。</div>
@@ -204,6 +205,7 @@
             <button class="btn small green" id="saveAiBtn">💾 保存 AI 配置</button>
             <span class="muted">${AIHelper.hasKey() ? '✅ 已配置 API Key（支持截图识别与拍照批改）' : '未配置 Key（当前仅支持粘贴钉钉文字自动拆单）'}</span>
           </div>
+        </div>
         </div>
 
         <h2>📊 最近 14 天战报</h2>

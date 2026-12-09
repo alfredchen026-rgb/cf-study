@@ -72,9 +72,7 @@
       rewards: [
         { id: 'r1', name: '💵 兑换 ¥1 零花钱', cost: 1 },
         { id: 'r2', name: '💵 兑换 ¥5 零花钱', cost: 5 },
-        { id: 'r3', name: '💵 兑换 ¥10 零花钱', cost: 10 },
-        { id: 'r4', name: '🎮 自由娱乐 20 分钟', cost: 0.5 },
-        { id: 'r5', name: '📚 挑选一本课外书', cost: 20 }
+        { id: 'r3', name: '💵 兑换 ¥10 零花钱', cost: 10 }
       ],
       redeemed: []
     };
@@ -117,6 +115,9 @@
   try {
     const raw = localStorage.getItem(storageKey());
     state = deepMerge(defaultState(), raw ? JSON.parse(raw) : {});
+    if (Array.isArray(state.rewards)) {
+      state.rewards = state.rewards.filter(r => !(r && ((r.id === 'r4' && /自由娱乐/.test(r.name)) || (r.id === 'r5' && /课外书/.test(r.name)))));
+    }
     if (Array.isArray(state.children) && state.children.length) {
       localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
     }
