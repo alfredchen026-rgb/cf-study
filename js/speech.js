@@ -145,16 +145,18 @@
           .replace(/\bDon't\b/gi, 'Do not').replace(/\bCan't\b/gi, 'Can not')
           .replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
         const youdaoUrl = 'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(expanded || cleanEn).replace(/%20/g, '+') + '&type=' + type;
-        const baiduEnUrl = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
-        // 含缩略撇号或长句子优先用百度英语（支持标点与缩略），单词/短语优先有道真人发音，双源互备绝不哑火
-        const enList = /['’]/.test(cleanEn) ? [baiduEnUrl, youdaoUrl] : [youdaoUrl, baiduEnUrl];
+        // 全部英语单词和句子一律首选有道真人标准发音（清晰度最高）；极少数有道不支持的长句直接回退系统自带清晰英语发音（不用糊的百度英语）
         try {
-          playChunksOnAudio(audio, [enList], rate < 0.75 ? 0.78 : 1.0, token, () => {
-            speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85);
+          playChunksOnAudio(audio, [[youdaoUrl]], rate < 0.75 ? 0.78 : 1.0, token, () => {
+            if (synth) speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
+            else {
+              const baiduEnUrl = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
+              playChunksOnAudio(audio, [[baiduEnUrl]], 1.0, token, null);
+            }
           });
           return;
         } catch (e) {
-          speakSystem(cleanEn, lang, rate < 0.75 ? 0.6 : 0.85);
+          speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
           return;
         }
       }
