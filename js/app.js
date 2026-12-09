@@ -1175,13 +1175,7 @@
       <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
       <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
       <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
-      <div class="row space" style="margin-top:18px;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-        <h2 style="margin:0">🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
-        <div class="row" style="gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn small orange" id="previewRankBtn">🎖️ 试看军衔升级动画</button>
-          <button type="button" class="btn small green" id="previewGunBtn">🔫 试看枪械解锁动画</button>
-        </div>
-      </div>
+      <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
       <div class="armory-grid" id="armoryGrid">${(() => {
         const eq = curWeapon().id;
         return ARMORY.map(g => {
@@ -1196,12 +1190,6 @@
       })()}</div>
       <h2>🧾 赏金明细（最近 100 条）</h2>
       <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
-    if ($('#previewRankBtn')) $('#previewRankBtn').onclick = () => {
-      UI.celebrateRankUp(Points.LEVELS[1][1], Points.LEVELS[4]);
-    };
-    if ($('#previewGunBtn')) $('#previewGunBtn').onclick = () => {
-      UI.celebrateGunUnlock(ARMORY[3]);
-    };
     v.querySelectorAll('[data-gun]').forEach(el => el.onclick = () => {
       if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
       Store.state.profile.weapon = el.dataset.gun; Store.save();
