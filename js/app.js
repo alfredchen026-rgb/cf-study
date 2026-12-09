@@ -718,17 +718,20 @@
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '学校作业已完成！有余力可以挑选下面的课外拓展任务继续赚赏金：' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
-        ${plan.extra.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
+        ${plan.extra.map((item, idx) => {
+          const validAct = (item.action === 'oral' && item.subject !== 'math') ? '' : (item.action === 'repeat' && item.subject !== 'english') ? '' : (item.action || '');
+          return `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
           <div class="row space">
             <div>${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
             <div class="row">
-              ${item.action && schoolAllDone ? `<button class="btn small orange" data-go-act="${item.action}">⚡ 去练习</button>` : ''}
+              ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}">⚡ 去练习</button>` : ''}
               ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
           ${renderFbFold(item.feedback, 'AI 教官批改')}
-        </div>`).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
+        </div>`;
+        }).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
       </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
         <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 学校当天作业清单</b> 和 <b>🚀 课外拓展清单</b>（支持拍照 AI 批改错题）。</div>
       </div>`;
@@ -805,7 +808,12 @@
       if (!it) return;
       askPin(() => { it.done = true; Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
     });
-    v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => go(b.dataset.goAct));
+    v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => {
+      const act = b.dataset.goAct, sub = b.dataset.goSub;
+      if (act === 'learn' && sub && C.semesters.up.subjects[sub]) return go('learn', sub);
+      if (act === 'homework' && sub && C.semesters.up.subjects[sub]) return startHomework(sub);
+      go(act);
+    });
     v.querySelectorAll('[data-pre-sub]').forEach(b => b.onclick = () => { learnState.sub = b.dataset.preSub; go('learn'); });
     v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN'));
   };

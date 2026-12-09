@@ -242,7 +242,7 @@
 要求：
 1. school 清单必须 100% 准确还原所有图片中老师布置的每一项学校作业，不遗漏、不重复。
 2. 跳过成绩统计/通知寒暄类非作业内容，只提取需要孩子做的作业。
-3. extra 清单生成 3~4 条合理的课外拓展作业（总耗时约 20~30 分钟），如果是软件内练习，action 填 oral/repeat/homework/learn，否则留空。
+3. extra 清单生成 3~4 条合理的课外拓展作业（总耗时约 20~30 分钟）。action 字段规则：仅数学口算填 "oral"，仅英语跟读填 "repeat"，课本预习填 "learn"，软件同步刷题填 "homework"；语文复述/朗读/阅读/抄写等纸面或口头任务必须留空 ""，严禁给语文填 "oral"！
 ${rawText ? '\n补充文字：\n' + rawText : ''}`;
 
     const reply = await callVision(prompt, list);
