@@ -8,6 +8,7 @@
 
   let unlocked = false;
   let idleTimer = null;
+  let ddImages = [];
 
   const UI = window.UI = {
     toast(msg, cls) {
@@ -258,7 +259,6 @@
     };
 
     // 支持多张照片（连拍家校本 / 相册多选钉钉截图 / 多次 Ctrl+V）& AI 合并拆单
-    let ddImages = [];
     const renderDdPreviews = () => {
       const box = $('#ddImgPreview'), stEl = $('#ddImgStatus'), clr = $('#ddClearImgs');
       if (!ddImages.length) {
@@ -287,6 +287,7 @@
     $('#ddCamFile').onchange = e => { addDdFiles(e.target.files); e.target.value = ''; };
     $('#ddImgFile').onchange = e => { addDdFiles(e.target.files); e.target.value = ''; };
     $('#ddClearImgs').onclick = () => { ddImages = []; renderDdPreviews(); };
+    if (ddImages.length) renderDdPreviews();
     document.onpaste = async e => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
       const fs = [];
@@ -306,6 +307,7 @@
         p.schoolAwarded = false;
         p.extraAwarded = {};
         Store.save();
+        ddImages = [];
         UI.toast(`✅ 已生成 ${res.school.length} 项学校作业 + ${res.extra.length} 项课外作业！`);
         render();
       } catch (err) {
