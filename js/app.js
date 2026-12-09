@@ -14,12 +14,23 @@
     { id: 'weilong',  name: '威龙 · 王宇昊',   img: 'assets/delta/op_weilong.jpg',  desc: '突击干员 · 动力推进' }
   ];
   const ARMORY = [
-    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',   desc: '零号列兵标配 · 全能突击主武器' },
-    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg', desc: '突击下士解锁 (3分) · 超高射速' },
-    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg',     desc: '侦察上士解锁 (20分) · 6.8mm重火力' },
-    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤' },
-    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg',    desc: '指挥少校解锁 (110分) · 巅峰火力压制' }
+    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',   desc: '零号列兵标配 · 全能突击主武器', fire: 76, acc: 80, mob: 84 },
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg', desc: '突击下士解锁 (3分) · 超高射速', fire: 72, acc: 74, mob: 96 },
+    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', fire: 90, acc: 86, mob: 76 },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', fire: 99, acc: 98, mob: 62 },
+    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
   ];
+  const DELTA_MAPS = [
+    { id: 'dam',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: '阿萨拉水力发电枢纽 · 每日必刷主战场' },
+    { id: 'valley',  name: '长弓溪谷', img: 'assets/delta/maps/map_valley.jpg',  desc: '水边森林与铁路码头 · 情报侦察战区' },
+    { id: 'space',   name: '航天基地', img: 'assets/delta/maps/map_space.jpg',   desc: '哈夫克发射中心 · 高价值物资战区' },
+    { id: 'bakkesh', name: '巴克什',   img: 'assets/delta/maps/map_bakkesh.jpg', desc: '海港新城与尖塔 · 特战精英行动区' }
+  ];
+  function getCurMap() {
+    const id = localStorage.getItem('df_active_map') || 'dam';
+    return DELTA_MAPS.find(m => m.id === id) || DELTA_MAPS[0];
+  }
+  function setCurMap(id) { try { localStorage.setItem('df_active_map', id); } catch (e) {} }
   function curAvatar() {
     const p = Store.state.profile;
     if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '自定义三角洲干员造型' };
@@ -107,28 +118,137 @@
         UI.toast('🔫 已切换主战武器：' + curWeapon().name);
       });
     },
-    celebrateUnlock(newRank, guns) {
-      if (!newRank && (!guns || !guns.length)) return;
-      if (window.SoundFX && SoundFX.fanfare) SoundFX.fanfare();
-      const g = guns && guns.length ? guns[guns.length - 1] : null;
-      UI.modal(`<div class="cel-box">
-        <div class="cel-badge">🔺 三角洲战功晋升荣耀时刻</div>
-        ${newRank ? `<div style="font-size:13px;color:#94a3b8;margin-top:4px">恭喜晋升全新军衔</div><div class="cel-rank">${esc(newRank.name)}</div>` : ''}
-        ${g ? `<div style="font-size:14px;color:#6ee7b7;font-weight:bold;margin-top:8px">🔓 解锁全新主战武器：${esc(g.name)}</div>
-          <img class="cel-gun-img" src="${g.img}" alt="${esc(g.name)}">
-          <div style="font-size:12px;color:#cbd5e1;margin-bottom:12px">${esc(g.desc)}</div>` : ''}
-        <div class="row" style="justify-content:center;gap:10px;margin-top:14px">
-          ${g ? `<button type="button" class="btn orange" id="celEquipBtn">🔫 立即装备这把枪</button>` : ''}
-          <button type="button" class="btn green" onclick="UI.close()">🔥 继续战斗</button>
-        </div>
-      </div>`);
-      if (g && $('#celEquipBtn')) {
-        $('#celEquipBtn').onclick = () => {
-          Store.state.profile.weapon = g.id; Store.save();
-          if (window.SoundFX) SoundFX.success();
-          UI.close(); refreshSide();
-          UI.toast('🔫 已装备新武器：' + g.name);
+    closeCel() {
+      const ov = $('#celOverlay');
+      if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
+    },
+    _openCel(innerHtml, colorA, colorB) {
+      let ov = $('#celOverlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'celOverlay';
+        document.body.appendChild(ov);
+      }
+      ov.innerHTML = `<canvas id="celCanvas"></canvas>${innerHtml}`;
+      ov.classList.remove('hidden');
+      const cv = $('#celCanvas');
+      if (cv && cv.getContext) {
+        cv.width = window.innerWidth; cv.height = window.innerHeight;
+        const ctx = cv.getContext('2d');
+        const cx = cv.width / 2, cy = cv.height * 0.45;
+        const pts = [];
+        for (let i = 0; i < 65; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 2.5 + Math.random() * 8.5;
+          pts.push({
+            x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 2,
+            r: 2 + Math.random() * 3.5, life: 1, dec: 0.012 + Math.random() * 0.015,
+            col: i % 2 === 0 ? (colorA || '#fbbf24') : (colorB || '#34d399')
+          });
+        }
+        const tick = () => {
+          if (ov.classList.contains('hidden')) return;
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          let alive = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            if (p.life <= 0) continue;
+            alive++;
+            p.x += p.vx; p.y += p.vy; p.vy += 0.14; p.vx *= 0.985; p.life -= p.dec;
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.col;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          if (alive > 0) requestAnimationFrame(tick);
         };
+        requestAnimationFrame(tick);
+      }
+    },
+    celebrateRankUp(oldRankName, newRank, nextCb) {
+      if (!newRank) return;
+      const rName = Array.isArray(newRank) ? newRank[1] : (newRank.name || String(newRank));
+      const rPts = Array.isArray(newRank) ? newRank[0] : (newRank.min || 0);
+      if (window.SoundFX && SoundFX.rankUp) SoundFX.rankUp();
+      UI._openCel(`
+        <div class="cel-rays"></div>
+        <div class="cel-shock"></div>
+        <div class="cel-stage">
+          <div class="cel-badge">🎖️ 三角洲战功军衔晋升</div>
+          <div class="cel-emblem">
+            <div class="cel-emblem-ico">🎖️</div>
+            <div class="cel-emblem-chev">▲ ▲ ▲</div>
+          </div>
+          ${oldRankName ? `<div class="cel-old-rank">原军衔：${esc(oldRankName)}</div>` : ''}
+          <div style="font-size:13px;color:#fde68a;letter-spacing:1px">恭喜晋升全新军衔</div>
+          <div class="cel-rank">${esc(rName)}</div>
+          <div style="font-size:12.5px;color:#94a3b8;margin-bottom:16px">本学期累计战功突破 ${fmt(rPts)} 分 · 荣耀特战干员！</div>
+          <div class="row" style="justify-content:center;gap:10px">
+            <button type="button" class="btn orange big" id="celRankNextBtn">${nextCb ? '🔫 下一步：领取解锁武器' : '🔥 荣耀归队！'}</button>
+          </div>
+        </div>`, '#fbbf24', '#f97316');
+      $('#celRankNextBtn').onclick = () => {
+        UI.closeCel();
+        if (nextCb) setTimeout(nextCb, 120);
+      };
+    },
+    celebrateGunUnlock(g) {
+      if (!g) return;
+      if (window.SoundFX && SoundFX.gunUnlock) SoundFX.gunUnlock();
+      UI._openCel(`
+        <div class="cel-rays green"></div>
+        <div class="cel-shock green"></div>
+        <div class="cel-stage gun-mode">
+          <div class="cel-badge green">🔓 三角洲军械库 · 新武器空投解锁</div>
+          <div style="font-size:20px;font-weight:900;color:#6ee7b7;margin-top:2px">${esc(g.name)}</div>
+          <div class="cel-gun-frame">
+            <img class="cel-gun-img" src="${g.img}" alt="${esc(g.name)}">
+            <div class="cel-scanline"></div>
+          </div>
+          <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:6px">${esc(g.desc)}</div>
+          <div class="cel-stats">
+            <div class="cel-stat-row"><span>火力</span><div class="cel-stat-bar"><div class="cel-stat-fill" style="width:${g.fire || 85}%"></div></div><b>${g.fire || 85}</b></div>
+            <div class="cel-stat-row"><span>精度</span><div class="cel-stat-bar"><div class="cel-stat-fill" style="width:${g.acc || 85}%"></div></div><b>${g.acc || 85}</b></div>
+            <div class="cel-stat-row"><span>机动</span><div class="cel-stat-bar"><div class="cel-stat-fill" style="width:${g.mob || 80}%"></div></div><b>${g.mob || 80}</b></div>
+          </div>
+          <div class="row" style="justify-content:center;gap:10px">
+            <button type="button" class="btn orange" id="celEquipBtn">🔫 立即装备这把枪</button>
+            <button type="button" class="btn green" id="celGunCloseBtn">🔥 收进军械库</button>
+          </div>
+        </div>`, '#34d399', '#fbbf24');
+      $('#celGunCloseBtn').onclick = () => UI.closeCel();
+      $('#celEquipBtn').onclick = () => {
+        Store.state.profile.weapon = g.id; Store.save();
+        if (window.SoundFX) SoundFX.success();
+        UI.closeCel(); refreshSide();
+        UI.toast('🔫 已装备新武器：' + g.name);
+      };
+    },
+    celebrateExtract(mapName, todayPts) {
+      if (window.SoundFX && SoundFX.extractWin) SoundFX.extractWin();
+      UI._openCel(`
+        <div class="cel-rays green"></div>
+        <div class="cel-shock green"></div>
+        <div class="cel-stage gun-mode">
+          <div class="cel-badge green">🚁 三角洲行动 · 满载撤离成功</div>
+          <div class="cel-emblem" style="background:radial-gradient(circle at 35% 30%, #6ee7b7, #059669 65%, #064e3b 100%);border-color:#d1fae5">
+            <div class="cel-emblem-ico">🚁</div>
+            <div class="cel-emblem-chev">CLEAR</div>
+          </div>
+          <div class="cel-rank" style="color:#6ee7b7;font-size:26px">${esc(mapName)} · 全清撤离！</div>
+          <div style="font-size:14px;color:#e2e8f0;margin-bottom:16px">今日作战任务全部圆满完成，共带出赏金 <b style="color:#fbbf24;font-size:18px">¥${fmt(todayPts)}</b>！</div>
+          <button type="button" class="btn green big" id="celExtCloseBtn">🎖️ 完美收工！</button>
+        </div>`, '#34d399', '#fbbf24');
+      $('#celExtCloseBtn').onclick = () => UI.closeCel();
+    },
+    celebrateUnlock(newRank, guns, oldRankName) {
+      const g = guns && guns.length ? guns[guns.length - 1] : null;
+      if (newRank && g) {
+        UI.celebrateRankUp(oldRankName, newRank, () => UI.celebrateGunUnlock(g));
+      } else if (newRank) {
+        UI.celebrateRankUp(oldRankName, newRank);
+      } else if (g) {
+        UI.celebrateGunUnlock(g);
       }
     }
   };
@@ -195,11 +315,12 @@
     refreshSide();
     const curPts = Points.seasonPoints(), curLv = Points.level();
     if (curPts > prevSeasonPts) {
+      const oldName = prevRankName;
       const rankUp = curLv.name !== prevRankName ? curLv : null;
       const newGuns = ARMORY.filter(g => prevSeasonPts < g.min && curPts >= g.min);
       prevSeasonPts = curPts; prevRankName = curLv.name;
       if (rankUp || newGuns.length) {
-        setTimeout(() => UI.celebrateUnlock(rankUp, newGuns), 260);
+        setTimeout(() => UI.celebrateUnlock(rankUp, newGuns, oldName), 260);
       }
     } else {
       prevSeasonPts = curPts; prevRankName = curLv.name;
@@ -276,7 +397,8 @@
         </div>
         <button class="btn big ${checked ? 'ghost' : 'orange'}" id="checkinBtn" ${checked ? 'disabled' : ''}>${checked ? '✅ 今日已报到' : '🎯 战前签到 +¥' + fmt(Points.val('checkin'))}</button>
       </div>
-      <div class="grid grid-4">
+      <div id="tacticalMapBox"></div>
+      <div class="grid grid-4" style="margin-top:15px">
         <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金积分（1:1真钱）</div></div>
         <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
         <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率（>95%才得分）</div></div>
@@ -323,6 +445,105 @@
       };
     }
     $('#heroSwitch').onclick = () => UI.chooseAvatar();
+    const renderTacticalMap = () => {
+      const box = $('#tacticalMapBox');
+      if (!box) return;
+      const mp = getCurMap();
+      const subs = Course.enabledSubjects();
+      const plan = Store.plan();
+      const schoolTotal = plan.school.length;
+      const schoolDone = plan.school.filter(x => x.done).length;
+      const schoolOk = schoolTotal === 0 || schoolDone === schoolTotal;
+      const prevDone = subs.filter(sub => day.flags.lesson && day.flags.lesson[sub]).length;
+      const prevOk = prevDone >= subs.length;
+      const nextUnprev = subs.find(sub => !(day.flags.lesson && day.flags.lesson[sub])) || subs[0];
+      const syncDone = subs.filter(sub => day.homework[sub] && day.homework[sub].submitted).length;
+      const syncOk = syncDone >= subs.length;
+      const repCount = rep ? rep.count : 0;
+      const repOk = repCount >= 3;
+      const misCount = s.mistakes.length;
+      const oralBest = s.oral.best || 0;
+      const specOk = misCount === 0 && oralBest >= 15;
+      const cleared = (schoolOk ? 1 : 0) + (prevOk ? 1 : 0) + (syncOk ? 1 : 0) + (repOk ? 1 : 0) + (specOk ? 1 : 0);
+      const canExtract = schoolOk && (prevOk || syncOk || rate > 95);
+
+      const pins = [
+        {
+          id: 'school', x: 18, y: 27, cls: 'school' + (schoolTotal > 0 && schoolOk ? ' done' : ''),
+          ico: schoolTotal > 0 && schoolOk ? '✅' : '🏫',
+          label: schoolTotal ? `学校作业 ${schoolDone}/${schoolTotal}` : '学校作业(免填)',
+          act: () => go('homework')
+        },
+        {
+          id: 'preview', x: 48, y: 24, cls: 'preview' + (prevOk ? ' done' : ''),
+          ico: prevOk ? '✅' : '📖',
+          label: `课本预习 ${prevDone}/${subs.length}`,
+          act: () => go('learn', nextUnprev)
+        },
+        {
+          id: 'sync', x: 77, y: 28, cls: 'sync' + (syncOk ? ' done' : ''),
+          ico: syncOk ? '✅' : (prevDone === 0 ? '🔒' : '⚔️'),
+          label: prevDone === 0 ? '同步题(先预习)' : `同步作战 ${syncDone}/${subs.length}`,
+          act: () => go('homework')
+        },
+        {
+          id: 'repeat', x: 22, y: 74, cls: 'special' + (repOk ? ' done' : ''),
+          ico: repOk ? '✅' : '🎧',
+          label: `英语复读 ${repCount}句`,
+          act: () => go('repeat')
+        },
+        {
+          id: 'special', x: 52, y: 74, cls: 'special' + (specOk ? ' done' : ''),
+          ico: misCount ? '💣' : '⚡',
+          label: misCount ? `错题排雷 ${misCount}题` : `极速口算(${oralBest})`,
+          act: () => go(misCount ? 'mistakes' : 'oral')
+        },
+        {
+          id: 'extract', x: 83, y: 72, cls: 'extract' + (canExtract ? ' ready' : ''),
+          ico: '🚁',
+          label: canExtract ? '撤离点·点击撤离!' : '撤离点(待清剿)',
+          act: () => {
+            if (canExtract) UI.celebrateExtract(mp.name, Points.todayPoints());
+            else UI.toast('🚁 请先完成「学校作业」和「课本预习/同步作战」，再呼叫直升机撤离！');
+          }
+        }
+      ];
+
+      box.innerHTML = `<div class="tmap-card">
+        <div class="tmap-head">
+          <div>
+            <div class="tmap-title">🗺️ 三角洲战术行动地图 · ${esc(mp.name)}</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px">${esc(mp.desc)} · 点击地图据点直接执行今日任务</div>
+          </div>
+          <div class="tmap-tabs">
+            ${DELTA_MAPS.map(m => `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${esc(m.name)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="tmap-stage" style="background-image:url('${mp.img}')">
+          <div class="tmap-hud">📡 战区进度：已占领 ${cleared}/5 个据点 · ${canExtract ? '🟢 撤离直升机已就绪' : '🟡 行动进行中'}</div>
+          <svg class="tmap-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polyline points="18,27 48,24 77,28 83,72 52,74 22,74 18,27" fill="none" stroke="rgba(52,211,153,0.68)" stroke-width="0.7" stroke-dasharray="2.4,1.8"/>
+          </svg>
+          ${pins.map(p => `<button type="button" class="tmap-pin ${p.cls}" data-pin="${p.id}" style="left:${p.x}%;top:${p.y}%">
+            <span class="tmap-dot">${p.ico}</span>
+            <span class="tmap-label">${esc(p.label)}</span>
+          </button>`).join('')}
+        </div>
+        <div class="tmap-foot">
+          <span>🔴 红色=学校作业　🔵 蓝色=课本预习　🟠 橙色=同步题　🟢 绿色=已占领</span>
+          <span style="color:#fbbf24;font-weight:bold">今日已带出：¥${fmt(Points.todayPoints())}</span>
+        </div>
+      </div>`;
+      box.querySelectorAll('[data-mapid]').forEach(btn => btn.onclick = () => {
+        setCurMap(btn.dataset.mapid);
+        renderTacticalMap();
+      });
+      box.querySelectorAll('[data-pin]').forEach(btn => btn.onclick = () => {
+        const p = pins.find(x => x.id === btn.dataset.pin);
+        if (p && p.act) p.act();
+      });
+    };
+    renderTacticalMap();
     $('#taskCards').innerHTML = Course.enabledSubjects().map(sub => {
       const u = Course.currentUnit(sub), hw = day.homework[sub];
       const read = day.flags.lesson && day.flags.lesson[sub];
@@ -954,9 +1175,12 @@
       <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
       <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
       <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
-      <div class="row space" style="margin-top:18px;margin-bottom:10px">
+      <div class="row space" style="margin-top:18px;margin-bottom:10px;flex-wrap:wrap;gap:8px">
         <h2 style="margin:0">🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
-        <button type="button" class="btn small orange" id="previewUnlockBtn">🎬 试看晋升与解锁动画</button>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn small orange" id="previewRankBtn">🎖️ 试看军衔升级动画</button>
+          <button type="button" class="btn small green" id="previewGunBtn">🔫 试看枪械解锁动画</button>
+        </div>
       </div>
       <div class="armory-grid" id="armoryGrid">${(() => {
         const eq = curWeapon().id;
@@ -972,8 +1196,11 @@
       })()}</div>
       <h2>🧾 赏金明细（最近 100 条）</h2>
       <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
-    if ($('#previewUnlockBtn')) $('#previewUnlockBtn').onclick = () => {
-      UI.celebrateUnlock(Points.LEVELS[4], [ARMORY[3]]);
+    if ($('#previewRankBtn')) $('#previewRankBtn').onclick = () => {
+      UI.celebrateRankUp(Points.LEVELS[1][1], Points.LEVELS[4]);
+    };
+    if ($('#previewGunBtn')) $('#previewGunBtn').onclick = () => {
+      UI.celebrateGunUnlock(ARMORY[3]);
     };
     v.querySelectorAll('[data-gun]').forEach(el => el.onclick = () => {
       if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');

@@ -245,7 +245,7 @@
   };
   window.Speech = Speech;
 
-  /* ================= 三角洲战术音效引擎（纯离线 Web Audio，支持 iOS 10+ / 安卓 / 电脑） ================= */
+  /* ================= 三角洲真实游戏音效引擎（本地真实游戏 MP3 + Web Audio 兜底，支持 iOS 10+ / 安卓 / 电脑） ================= */
   let audioCtx = null;
   function getCtx() {
     if (!audioCtx) {
@@ -276,36 +276,53 @@
     osc.start(t);
     osc.stop(t + dur + 0.02);
   }
+  function playMp3(src, vol, fallbackFn) {
+    try {
+      const a = new Audio(src);
+      a.volume = vol != null ? vol : 0.9;
+      a.onerror = () => { if (fallbackFn) fallbackFn(); };
+      const p = a.play();
+      if (p && p.catch) p.catch(() => { if (fallbackFn) fallbackFn(); });
+    } catch (e) {
+      if (fallbackFn) fallbackFn();
+    }
+  }
+  function fallbackSuccess() {
+    try {
+      const ctx = getCtx();
+      if (!ctx) return;
+      tone(ctx, 1046.50, 0.00, 0.12, 'triangle', 0.16);
+      tone(ctx, 1567.98, 0.09, 0.18, 'triangle', 0.18);
+      tone(ctx, 2093.00, 0.18, 0.28, 'sine', 0.20);
+    } catch (e) {}
+  }
+  function fallbackFanfare() {
+    try {
+      const ctx = getCtx();
+      if (!ctx) return;
+      tone(ctx, 523.25, 0.00, 0.18, 'triangle', 0.18);
+      tone(ctx, 659.25, 0.12, 0.18, 'triangle', 0.18);
+      tone(ctx, 783.99, 0.24, 0.20, 'triangle', 0.20);
+      tone(ctx, 1046.50, 0.36, 0.45, 'triangle', 0.24);
+    } catch (e) {}
+  }
   window.SoundFX = {
     success() {
-      try {
-        const ctx = getCtx();
-        if (!ctx) return;
-        // 1. 战术锁定清脆提示音
-        tone(ctx, 987.77, 0.00, 0.07, 'sine', 0.14);      // B5
-        // 2. 三角洲任务完成上行三和弦 + 奖赏高音
-        tone(ctx, 1046.50, 0.05, 0.14, 'triangle', 0.18); // C6
-        tone(ctx, 1318.51, 0.12, 0.16, 'triangle', 0.18); // E6
-        tone(ctx, 1567.98, 0.19, 0.22, 'triangle', 0.20); // G6
-        tone(ctx, 2093.00, 0.26, 0.36, 'sine', 0.22);     // C7
-        // 3. 金属金币微光泛音
-        tone(ctx, 2637.02, 0.28, 0.28, 'sine', 0.08);     // E7
-      } catch (e) {}
+      playMp3('assets/sfx/hit_confirm.mp3', 0.85, fallbackSuccess);
+    },
+    rankUp() {
+      playMp3('assets/sfx/rank_up.mp3', 0.95, fallbackFanfare);
+    },
+    gunUnlock() {
+      // 真实步枪上膛机械音 + 史诗军械库掉宝解锁音效
+      playMp3('assets/sfx/gun_cock.mp3', 0.95, fallbackSuccess);
+      setTimeout(() => playMp3('assets/sfx/gun_loot.mp3', 0.95, fallbackFanfare), 320);
+    },
+    extractWin() {
+      playMp3('assets/sfx/extract_win.mp3', 0.95, fallbackFanfare);
     },
     fanfare() {
-      try {
-        const ctx = getCtx();
-        if (!ctx) return;
-        // 军衔晋升 / 枪械解锁专属史诗号角音效
-        tone(ctx, 261.63, 0.00, 0.22, 'sawtooth', 0.10); // C4 低音冲击
-        tone(ctx, 523.25, 0.02, 0.18, 'triangle', 0.18); // C5
-        tone(ctx, 659.25, 0.12, 0.18, 'triangle', 0.18); // E5
-        tone(ctx, 783.99, 0.22, 0.20, 'triangle', 0.20); // G5
-        tone(ctx, 1046.50, 0.34, 0.48, 'triangle', 0.24); // C6 强音主和弦
-        tone(ctx, 1318.51, 0.36, 0.46, 'sine', 0.14);     // E6
-        tone(ctx, 1567.98, 0.38, 0.46, 'sine', 0.12);     // G6
-        tone(ctx, 2093.00, 0.44, 0.45, 'sine', 0.10);     // C7 荣耀尾音
-      } catch (e) {}
+      playMp3('assets/sfx/rank_up.mp3', 0.95, fallbackFanfare);
     }
   };
 })();

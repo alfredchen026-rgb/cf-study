@@ -1,11 +1,11 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v46';
+const CACHE = 'cf-study-v47';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/style.css?v=14',
-  './js/store.js?v=17',
+  './css/style.css?v=15',
+  './js/store.js?v=24',
   './js/curriculum.js?v=17',
   './js/bank/chinese.js?v=17',
   './js/bank/math.js?v=17',
@@ -13,10 +13,10 @@ const ASSETS = [
   './js/bank/science.js?v=17',
   './js/bank/grades_extra.js?v=17',
   './js/questions.js?v=17',
-  './js/points.js?v=17',
-  './js/speech.js?v=17',
-  './js/ai.js?v=17',
-  './js/app.js?v=17',
+  './js/points.js?v=18',
+  './js/speech.js?v=25',
+  './js/ai.js?v=26',
+  './js/app.js?v=33',
   './assets/delta/op_wolf.jpg',
   './assets/delta/op_hackclaw.jpg',
   './assets/delta/op_stinger.jpg',
@@ -26,7 +26,16 @@ const ASSETS = [
   './assets/delta/gun_vector.jpg',
   './assets/delta/gun_m7.jpg',
   './assets/delta/gun_awm.jpg',
-  './assets/delta/gun_pkm.jpg'
+  './assets/delta/gun_pkm.jpg',
+  './assets/delta/maps/map_dam.jpg',
+  './assets/delta/maps/map_valley.jpg',
+  './assets/delta/maps/map_space.jpg',
+  './assets/delta/maps/map_bakkesh.jpg',
+  './assets/sfx/rank_up.mp3',
+  './assets/sfx/gun_cock.mp3',
+  './assets/sfx/gun_loot.mp3',
+  './assets/sfx/hit_confirm.mp3',
+  './assets/sfx/extract_win.mp3'
 ];
 
 self.addEventListener('install', e => {
