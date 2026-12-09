@@ -106,6 +106,30 @@
         if (active && (active.dataset.route === 'home' || active.dataset.route === 'points')) go(active.dataset.route);
         UI.toast('🔫 已切换主战武器：' + curWeapon().name);
       });
+    },
+    celebrateUnlock(newRank, guns) {
+      if (!newRank && (!guns || !guns.length)) return;
+      if (window.SoundFX && SoundFX.fanfare) SoundFX.fanfare();
+      const g = guns && guns.length ? guns[guns.length - 1] : null;
+      UI.modal(`<div class="cel-box">
+        <div class="cel-badge">🔺 三角洲战功晋升荣耀时刻</div>
+        ${newRank ? `<div style="font-size:13px;color:#94a3b8;margin-top:4px">恭喜晋升全新军衔</div><div class="cel-rank">${esc(newRank.name)}</div>` : ''}
+        ${g ? `<div style="font-size:14px;color:#6ee7b7;font-weight:bold;margin-top:8px">🔓 解锁全新主战武器：${esc(g.name)}</div>
+          <img class="cel-gun-img" src="${g.img}" alt="${esc(g.name)}">
+          <div style="font-size:12px;color:#cbd5e1;margin-bottom:12px">${esc(g.desc)}</div>` : ''}
+        <div class="row" style="justify-content:center;gap:10px;margin-top:14px">
+          ${g ? `<button type="button" class="btn orange" id="celEquipBtn">🔫 立即装备这把枪</button>` : ''}
+          <button type="button" class="btn green" onclick="UI.close()">🔥 继续战斗</button>
+        </div>
+      </div>`);
+      if (g && $('#celEquipBtn')) {
+        $('#celEquipBtn').onclick = () => {
+          Store.state.profile.weapon = g.id; Store.save();
+          if (window.SoundFX) SoundFX.success();
+          UI.close(); refreshSide();
+          UI.toast('🔫 已装备新武器：' + g.name);
+        };
+      }
     }
   };
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') UI.close(); });
@@ -165,7 +189,22 @@
       if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 已与腾讯云同步完成！' : '⚪ 当前网络不佳，离线照常学习'); if (ok) UI.close(); });
     };
   }
-  Points.onChange(refreshSide);
+  let prevSeasonPts = Points.seasonPoints();
+  let prevRankName = Points.level().name;
+  Points.onChange(() => {
+    refreshSide();
+    const curPts = Points.seasonPoints(), curLv = Points.level();
+    if (curPts > prevSeasonPts) {
+      const rankUp = curLv.name !== prevRankName ? curLv : null;
+      const newGuns = ARMORY.filter(g => prevSeasonPts < g.min && curPts >= g.min);
+      prevSeasonPts = curPts; prevRankName = curLv.name;
+      if (rankUp || newGuns.length) {
+        setTimeout(() => UI.celebrateUnlock(rankUp, newGuns), 260);
+      }
+    } else {
+      prevSeasonPts = curPts; prevRankName = curLv.name;
+    }
+  });
   Store.onSync((st, updated) => {
     refreshSide();
     if (updated) {
@@ -295,8 +334,8 @@
           ${hw && hw.submitted ? '✅ 作战完成（对 ' + hw.correct + '/' + hw.total + '）' : '⬜ 每日作业'}
         </div>
         <div class="row">
-          <button class="btn small ghost" onclick="go('learn','${sub}')">📖 预习</button>
-          <button class="btn small ${hw && hw.submitted ? 'ghost' : ''}" onclick="startHomework('${sub}')">${hw && hw.submitted ? '再练一次' : '✏️ 出击做题'}</button>
+          <button class="btn small ${read ? 'ghost' : 'green'}" onclick="go('learn','${sub}')">${read ? '📖 复习课文' : '📖 1. 先预习（5题）'}</button>
+          <button class="btn small ${read ? (hw && hw.submitted ? 'ghost' : '') : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次' : '✏️ 2. 出击做题') : '🔒 需先预习'}</button>
         </div></div>`;
     }).join('');
   };
@@ -477,21 +516,21 @@
       ${planHtml}
       <h2>🎯 软件同步巩固题（每科 ${Store.state.settings.perSubject} 题）</h2>
       <div class="card" style="background:#fffbeb;border-left:5px solid #f59e0b;margin-bottom:12px;padding:12px 14px">
-        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">📖 温馨提示：下面的题目需要<b>先预习对应课文</b>再作答，正确率才高哦！</div>
-        <div class="muted" style="font-size:13px">建议先预习：${Course.enabledSubjects().map(sub => {
+        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">🔒 作战规则：必须<b>先完成【课本预习（5题）】</b>，才能解锁对应的同步巩固作战训练！</div>
+        <div class="muted" style="font-size:13px">当前进度：${Course.enabledSubjects().map(sub => {
           const u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
-          return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习' : '⏳未预习'})`;
+          return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习解锁' : '🔒需先预习'})`;
         }).join(' ｜ ')}</div>
       </div>
       <div class="sub"><b>规则：当天作业完成率必须高于 95% 才有积分拿（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；低于或等于 95% 为 0 分！</b></div>
       <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
         const hw = day.homework[sub], u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
         return `<div class="card b-${sub}">
-          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : (read ? '<span class="pill green">✅ 已预习</span>' : '<span class="pill orange">⏳ 建议先预习</span>')}</div>
+          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : (read ? '<span class="pill green">✅ 已预习 · 已解锁</span>' : '<span class="pill red">🔒 未预习 · 暂锁定</span>')}</div>
           <h3 style="margin-top:10px">${esc(u.title)}</h3>
           <div class="row" style="margin-top:8px;gap:8px">
-            ${!read ? `<button type="button" class="btn small ghost" data-pre-sub="${sub}">📖 先预习本课</button>` : ''}
-            <button class="btn" onclick="startHomework('${sub}')">${hw && hw.submitted ? '再练一次（不计分）' : '开始做作业'}</button>
+            ${!read ? `<button type="button" class="btn small green" data-pre-sub="${sub}">📖 1. 先去预习（5题）</button>` : ''}
+            <button class="btn ${read ? '' : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次（不计分）' : '✏️ 2. 开始作战训练') : '🔒 预习后解锁做题'}</button>
           </div></div>`;
       }).join('')}</div>
       <div class="card" style="margin-top:16px">
@@ -549,7 +588,14 @@
     v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#✅⚠️❌🌟🤖]/g, '。'), 'zh-CN'));
   };
   window.startHomework = sub => {
-    const hw = Store.day().homework[sub];
+    const day = Store.day();
+    const read = day.flags.lesson && day.flags.lesson[sub];
+    if (!read) {
+      UI.toast('🔒 必须先完成【' + subName(sub) + '】课本预习（5 题），才能开始作战训练！');
+      learnState.sub = sub;
+      return go('learn', sub);
+    }
+    const hw = day.homework[sub];
     const u = Course.currentUnit(sub);
     startQuiz({ mode: hw && hw.submitted ? 'practice' : 'homework', subject: sub, title: `${subName(sub)}作业 · ${u.title}`, questions: QB.homework(sub, Store.state.settings.perSubject) });
   };
@@ -908,7 +954,10 @@
       <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
       <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
       <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
-      <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
+      <div class="row space" style="margin-top:18px;margin-bottom:10px">
+        <h2 style="margin:0">🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
+        <button type="button" class="btn small orange" id="previewUnlockBtn">🎬 试看晋升与解锁动画</button>
+      </div>
       <div class="armory-grid" id="armoryGrid">${(() => {
         const eq = curWeapon().id;
         return ARMORY.map(g => {
@@ -923,6 +972,9 @@
       })()}</div>
       <h2>🧾 赏金明细（最近 100 条）</h2>
       <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
+    if ($('#previewUnlockBtn')) $('#previewUnlockBtn').onclick = () => {
+      UI.celebrateUnlock(Points.LEVELS[4], [ARMORY[3]]);
+    };
     v.querySelectorAll('[data-gun]').forEach(el => el.onclick = () => {
       if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
       Store.state.profile.weapon = el.dataset.gun; Store.save();

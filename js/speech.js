@@ -291,6 +291,21 @@
         // 3. 金属金币微光泛音
         tone(ctx, 2637.02, 0.28, 0.28, 'sine', 0.08);     // E7
       } catch (e) {}
+    },
+    fanfare() {
+      try {
+        const ctx = getCtx();
+        if (!ctx) return;
+        // 军衔晋升 / 枪械解锁专属史诗号角音效
+        tone(ctx, 261.63, 0.00, 0.22, 'sawtooth', 0.10); // C4 低音冲击
+        tone(ctx, 523.25, 0.02, 0.18, 'triangle', 0.18); // C5
+        tone(ctx, 659.25, 0.12, 0.18, 'triangle', 0.18); // E5
+        tone(ctx, 783.99, 0.22, 0.20, 'triangle', 0.20); // G5
+        tone(ctx, 1046.50, 0.34, 0.48, 'triangle', 0.24); // C6 强音主和弦
+        tone(ctx, 1318.51, 0.36, 0.46, 'sine', 0.14);     // E6
+        tone(ctx, 1567.98, 0.38, 0.46, 'sine', 0.12);     // G6
+        tone(ctx, 2093.00, 0.44, 0.45, 'sine', 0.10);     // C7 荣耀尾音
+      } catch (e) {}
     }
   };
 })();
