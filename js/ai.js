@@ -62,15 +62,31 @@
     });
   }
 
-  /** 调用 OpenAI 兼容多模态接口（支持传入单张或多张图片数组） */
+  /** 调用 OpenAI 兼容多模态接口（未填本地 Key 时自动走腾讯云免 Key AI 代理！） */
   async function callVision(prompt, images) {
     const cfg = getConfig();
-    if (!cfg.apiKey) throw new Error('尚未配置 AI 接口 Key，请先在下方填入【阿里通义千问】或【硅基流动】的 API Key');
-    if (/bigmodel\.cn/i.test(cfg.baseUrl)) {
-      throw new Error('智谱官网接口(open.bigmodel.cn)禁止手机/浏览器直接跨域访问，请在下方切换为【阿里通义千问】或【硅基流动】（均已实测支持 iPhone/安卓/电脑直接调用）！');
+    const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
+
+    if (!cfg.apiKey) {
+      let res;
+      try {
+        res = await fetch('https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'vision', prompt, images: list })
+        });
+      } catch (e) {
+        throw new Error('云端免 Key AI 暂不可达（' + (e.message || '网络异常') + '），请检查网络后重试。');
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.content) return data.content;
+      throw new Error(data.msg || ('云端 AI 接口返回错误（HTTP ' + res.status + '）'));
     }
 
-    const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
+    if (/bigmodel\.cn/i.test(cfg.baseUrl)) {
+      throw new Error('智谱官网接口(open.bigmodel.cn)禁止手机/浏览器直接跨域访问，请在下方切换为【魔搭社区】或留空使用默认免 Key AI！');
+    }
+
     const content = [{ type: 'text', text: prompt }];
     list.forEach(url => content.push({ type: 'image_url', image_url: { url } }));
 
