@@ -80,12 +80,18 @@
     const editable = ['checkin', 'lessonRead', 'homeworkPass', 'perfectHomework', 'earlyBird', 'weeklyFull', 'schoolHwAll', 'extraHwItem', 'extraHwCap', 'examStep', 'examPerfect', 'examImprove', 'examRetryPass', 'repeatCap', 'mistakeFix', 'mistakeFixCap', 'oralRecord', 'recite'];
     const plan = Store.plan();
     const aiCfg = AIHelper.getConfig();
+    const children = Store.getChildren();
+    const curCid = Store.getChildId();
     const subLabel = k => ({ chinese: '语文', math: '数学', english: '英语', science: '科学', other: '其他' }[k] || '其他');
     $('#adminApp').innerHTML = `<div class="admin-wrap">
       <div class="admin-header">
         <div>
           <h1>🔒 家长指挥官独立后台</h1>
-          <div style="color:#94a3b8;font-size:13px;margin-top:4px">当前孩子：${esc(s.profile.name)} · ${Course.semester().label} · ${lv.name} · 可用零花钱 ¥${fmt(s.points.balance)}</div>
+          <div style="color:#94a3b8;font-size:13px;margin-top:4px">当前管理：<b>${esc(s.profile.name)}</b> · ${Course.semester().label} · ${lv.name} · 可用零花钱 ¥${fmt(s.points.balance)}</div>
+          <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+            ${children.length > 1 ? children.map(ch => `<button type="button" class="btn small ${ch.id === curCid ? 'orange' : 'ghost'}" data-sw-child="${ch.id}">${ch.id === curCid ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('') : ''}
+            <button type="button" class="btn small ghost" id="addChildBtn" style="border-color:rgba(16,185,129,.5);color:#6ee7b7">➕ 添加双胞胎 / 第二个孩子</button>
+          </div>
         </div>
         <div class="row">
           <button class="btn small ghost" id="chgPinBtn">🔑 修改家长密码</button>
@@ -145,10 +151,12 @@
           </div>
           <div id="ddImgPreview" class="row hidden" style="margin-bottom:10px;gap:10px"></div>
           <textarea id="ddRawText" rows="3" style="width:100%;margin-bottom:10px" placeholder="（可选）也可以直接把钉钉群里的作业文字粘贴在这里（即使没配 AI Key 也能免 Key 自动按科目拆分）"></textarea>
-          <div class="row">
+          <div class="row" style="gap:10px;flex-wrap:wrap">
             <button class="btn green" id="ddParseBtn">🤖 智能生成今日学校清单 + 课外清单</button>
+            ${children.length > 1 ? `<label style="display:flex;align-items:center;gap:6px;font-size:13.5px;cursor:pointer;background:#f0fdf4;padding:6px 10px;border-radius:8px;border:1px solid #86efac"><input type="checkbox" id="ddBroadcastAll"> 📋 同班作业：同时发给全部 ${children.length} 个孩子</label>` : ''}
             <span id="ddParseMsg" class="muted"></span>
           </div>
+          ${children.length > 1 && (plan.school.length || plan.extra.length) ? `<div style="margin-top:8px"><button type="button" class="btn small ghost" id="broadcastNowBtn">📋 把当前这份清单一键同步发给其他孩子（同班适用）</button></div>` : ''}
 
           <div class="grid grid-2" style="margin-top:16px">
             <div style="background:#f8fafc;padding:12px;border-radius:10px;border:1px solid var(--border)">
@@ -245,6 +253,39 @@
     </div>`;
 
     $('#lockBtn').onclick = () => { unlocked = false; render(); };
+    document.querySelectorAll('[data-sw-child]').forEach(b => b.onclick = async () => {
+      UI.toast('🔄 正在切换孩子档案...');
+      await Store.switchChild(b.dataset.swChild);
+      render();
+    });
+    $('#addChildBtn').onclick = () => {
+      UI.modal(`<h3>👶 添加双胞胎 / 第二个孩子（共用同一个家庭码）</h3>
+        <div class="muted" style="margin-bottom:12px">两个孩子的积分、军衔、枪械库、错题本完全独立；同班可一键同时发作业，不同班可切换名字各自发！</div>
+        <div class="grid" style="gap:10px">
+          <label class="field">孩子昵称（如：二宝、妹妹）<input type="text" id="newChName" value="二宝"></label>
+          <label class="field">所在年级<select id="newChGrade">
+            ${[1, 2, 3, 4, 5, 6].map(g => `<option value="${g}" ${g === s.profile.grade ? 'selected' : ''}>${g} 年级</option>`).join('')}
+          </select></label>
+        </div>
+        <div class="row" style="justify-content:flex-end;margin-top:16px">
+          <button class="btn ghost" onclick="UI.close()">取消</button>
+          <button class="btn green" id="newChOk">✅ 创建并切换过去</button>
+        </div>`);
+      $('#newChOk').onclick = async () => {
+        const nm = ($('#newChName').value || '').trim() || '二宝';
+        const gr = Number($('#newChGrade').value) || 3;
+        UI.close();
+        UI.toast('🔄 正在创建独立档案并同步云端...');
+        await Store.addChild(nm, gr);
+        UI.toast(`✅ 已添加「${nm}」，现在管理的是 ${nm} 的独立档案！`);
+        render();
+      };
+    };
+    if ($('#broadcastNowBtn')) $('#broadcastNowBtn').onclick = async () => {
+      const p = Store.plan();
+      await Store.broadcastHomework(p.school, p.extra);
+      UI.toast(`✅ 已把当前作业清单同时下发给全部 ${children.length} 个孩子！`);
+    };
     $('#switchFamilyBtn').onclick = async () => {
       const c = $('#switchFamilyIn').value.trim();
       if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位数字或字母组成的家庭配对码');
@@ -303,9 +344,14 @@
         p.extra = res.extra;
         p.schoolAwarded = false;
         p.extraAwarded = {};
-        Store.save();
+        if ($('#ddBroadcastAll') && $('#ddBroadcastAll').checked) {
+          await Store.broadcastHomework(res.school, res.extra);
+          UI.toast(`✅ 已生成并同时下发给全部 ${children.length} 个孩子！`);
+        } else {
+          Store.save();
+          UI.toast(`✅ 已为【${s.profile.name}】生成 ${res.school.length} 项学校作业 + ${res.extra.length} 项课外作业！`);
+        }
         ddImages = [];
-        UI.toast(`✅ 已生成 ${res.school.length} 项学校作业 + ${res.extra.length} 项课外作业！`);
         render();
       } catch (err) {
         $('#ddParseBtn').disabled = false;
@@ -392,6 +438,9 @@
       const newGrade = Number($('#sGrade').value) || 3;
       s.profile.name = $('#sName').value.trim() || '小特种兵';
       s.profile.grade = newGrade;
+      const chList = Store.getChildren().map(c => c.id === Store.getChildId() ? Object.assign({}, c, { name: s.profile.name, grade: newGrade }) : c);
+      localStorage.setItem('tbxx_children_list', JSON.stringify(chList));
+      if (Store.getChildId() === 'c1') s.children = chList;
       st.semester = $('#sSem').value; st.upStart = $('#sUp').value || st.upStart; st.downStart = $('#sDown').value || st.downStart;
       st.perSubject = Math.min(20, Math.max(3, Number($('#sPer').value) || 5));
       st.examSize = Math.min(50, Math.max(10, Number($('#sExam').value) || 20));

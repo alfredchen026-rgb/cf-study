@@ -8,6 +8,8 @@
   const SYNC_URL_KEY = 'tbxx_sync_url';
   const CLOUD_KEY = 'tbxx_cloud_sync';
   const FAMILY_KEY = 'tbxx_family_code';
+  const CHILD_KEY = 'tbxx_child_id';
+  const CHILDREN_KEY = 'tbxx_children_list';
   const CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
 
   // 支持通过 URL Hash (#family=123456 或 #sync=...) 一键扫码绑定
@@ -90,10 +92,34 @@
     return base;
   }
 
+  function getChildId() {
+    const c = (localStorage.getItem(CHILD_KEY) || 'c1').trim();
+    return /^[a-z0-9_]{1,12}$/i.test(c) ? c : 'c1';
+  }
+  function storageKey(cid) {
+    cid = cid || getChildId();
+    return cid === 'c1' ? KEY : (KEY + '_' + cid);
+  }
+  function getChildrenList() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(CHILDREN_KEY) || 'null');
+      if (Array.isArray(arr) && arr.length) return arr;
+    } catch (e) {}
+    if (state && Array.isArray(state.children) && state.children.length) return state.children;
+    return [{ id: 'c1', name: (state && state.profile && state.profile.name) || '大宝', grade: (state && state.profile && state.profile.grade) || 3 }];
+  }
+  function saveChildrenList(arr) {
+    localStorage.setItem(CHILDREN_KEY, JSON.stringify(arr));
+    if (getChildId() === 'c1' && state) state.children = arr;
+  }
+
   let state;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(storageKey());
     state = deepMerge(defaultState(), raw ? JSON.parse(raw) : {});
+    if (Array.isArray(state.children) && state.children.length) {
+      localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+    }
   } catch (e) {
     console.error(e);
     state = defaultState();
@@ -106,6 +132,12 @@
   function getFamilyCode() {
     const c = (localStorage.getItem(FAMILY_KEY) || '').trim();
     return /^[A-Za-z0-9]{6,16}$/.test(c) ? c : '';
+  }
+  function cloudDocCode(cid) {
+    const f = getFamilyCode();
+    if (!f) return '';
+    cid = cid || getChildId();
+    return cid === 'c1' ? f : (f + '_' + cid);
   }
 
   function getCloud() {
@@ -138,7 +170,7 @@
   }
 
   async function pushToServer() {
-    const fcode = getFamilyCode();
+    const fcode = cloudDocCode();
     if (fcode) {
       try {
         notifySync('syncing', false);
@@ -220,11 +252,21 @@
   };
 
   async function syncWithServer(allowAutoDiscover) {
-    // 1. 优先使用腾讯云 CloudBase 6 位家庭配对码（国内直连、零配置开箱即用！）
-    const fcode = getFamilyCode();
+    // 1. 优先使用腾讯云 CloudBase 6 位家庭配对码（支持一码多娃独立存档！）
+    const rawFcode = getFamilyCode();
+    const fcode = cloudDocCode();
     if (fcode) {
       try {
         notifySync('syncing', false);
+        // 顺带同步家庭孩子列表（存在主码上）
+        if (getChildId() !== 'c1' && rawFcode) {
+          fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(rawFcode) + '&_=' + Date.now(), { cache: 'no-store' })
+            .then(r => r.json()).then(d => {
+              if (d && d.ok && d.state && Array.isArray(d.state.children) && d.state.children.length) {
+                localStorage.setItem(CHILDREN_KEY, JSON.stringify(d.state.children));
+              }
+            }).catch(() => {});
+        }
         const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
@@ -233,11 +275,14 @@
         const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
         if (remote && remoteTs > localTs) {
           state = deepMerge(defaultState(), remote);
-          localStorage.setItem(KEY, JSON.stringify(state));
+          if (getChildId() === 'c1' && Array.isArray(state.children) && state.children.length) {
+            localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+          }
+          localStorage.setItem(storageKey(), JSON.stringify(state));
           notifySync('cloud', true);
           return true;
         } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
-          if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+          if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(storageKey(), JSON.stringify(state)); }
           await pushToServer();
           return true;
         } else {
@@ -409,17 +454,158 @@
       localStorage.setItem(FAMILY_KEY, code);
       return code;
     },
-    async pullFromCloudForce() {
-      const fcode = getFamilyCode();
+    getChildId,
+    hasPickedChild() { return !!localStorage.getItem(CHILD_KEY); },
+    getChildren: getChildrenList,
+    async switchChild(cid) {
+      const prevCid = getChildId();
+      const prevSettings = JSON.parse(JSON.stringify(state.settings || {}));
+      const prevRewards = JSON.parse(JSON.stringify(state.rewards || []));
+      if (prevCid === cid) return;
+      localStorage.setItem(storageKey(prevCid), JSON.stringify(state));
+      localStorage.setItem(CHILD_KEY, cid);
+      const list = getChildrenList();
+      const meta = list.find(x => x.id === cid) || { id: cid, name: '二宝', grade: 3 };
+      const raw = localStorage.getItem(storageKey(cid));
+      if (raw) {
+        try { state = deepMerge(defaultState(), JSON.parse(raw)); } catch (e) { state = defaultState(); }
+      } else {
+        state = defaultState();
+        state.settings = deepMerge(state.settings, prevSettings);
+        state.rewards = prevRewards;
+        state.profile.name = meta.name;
+        state.profile.grade = meta.grade;
+        state.profile.avatar = 'wolf';
+      }
+      const fcode = cloudDocCode(cid);
       if (fcode) {
         try {
+          const r = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+          const d = await r.json();
+          if (d && d.ok && d.state && d.state.version) {
+            state = deepMerge(defaultState(), d.state);
+            if (cid === 'c1' && Array.isArray(state.children) && state.children.length) {
+              localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+            }
+          }
+        } catch (e) {}
+      }
+      localStorage.setItem(storageKey(cid), JSON.stringify(state));
+      notifySync(fcode ? 'cloud' : 'offline', true);
+    },
+    async addChild(name, grade) {
+      name = String(name || '').trim() || '二宝';
+      grade = Math.min(6, Math.max(1, Number(grade) || 3));
+      const list = getChildrenList().slice();
+      if (list.length === 1 && list[0].id === 'c1') {
+        list[0].name = state.profile.name || '大宝';
+        list[0].grade = state.profile.grade || 3;
+      }
+      let idx = list.length + 1;
+      while (list.some(x => x.id === 'c' + idx)) idx++;
+      const cid = 'c' + idx;
+      list.push({ id: cid, name, grade });
+      localStorage.setItem(CHILDREN_KEY, JSON.stringify(list));
+      // 把最新的 children 列表写回 c1 主档案并同步云端
+      const curCid = getChildId();
+      if (curCid === 'c1') {
+        state.children = list;
+        state.updatedAt = Date.now();
+        localStorage.setItem(storageKey('c1'), JSON.stringify(state));
+        if (cloudDocCode('c1')) {
+          await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudDocCode('c1'), state }) }).catch(() => {});
+        }
+      } else {
+        const c1Raw = localStorage.getItem(storageKey('c1'));
+        let c1State = c1Raw ? deepMerge(defaultState(), JSON.parse(c1Raw)) : defaultState();
+        c1State.children = list;
+        c1State.updatedAt = Date.now();
+        localStorage.setItem(storageKey('c1'), JSON.stringify(c1State));
+        if (cloudDocCode('c1')) {
+          await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudDocCode('c1'), state: c1State }) }).catch(() => {});
+        }
+      }
+      // 初始化新孩子档案并切换过去
+      const newChild = defaultState();
+      newChild.settings = deepMerge(newChild.settings, JSON.parse(JSON.stringify(state.settings || {})));
+      newChild.rewards = JSON.parse(JSON.stringify(state.rewards || newChild.rewards));
+      newChild.profile = { name, grade, avatar: 'wolf' };
+      newChild.updatedAt = Date.now();
+      localStorage.setItem(storageKey(cid), JSON.stringify(newChild));
+      await Store.switchChild(cid);
+      if (cloudDocCode(cid)) await pushToServer();
+      return cid;
+    },
+    async broadcastHomework(school, extra) {
+      const list = getChildrenList();
+      const date = todayStr();
+      const cloneItems = (arr, isExtra) => (arr || []).map(x => ({
+        id: Store.uid(),
+        subject: x.subject || 'other',
+        text: x.text,
+        action: isExtra ? (x.action || '') : '',
+        done: false,
+        feedback: ''
+      }));
+      const curCid = getChildId();
+      for (const ch of list) {
+        if (ch.id === curCid) {
+          if (!state.schoolPlan) state.schoolPlan = {};
+          state.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          state.updatedAt = Date.now();
+          localStorage.setItem(storageKey(ch.id), JSON.stringify(state));
+          if (cloudDocCode(ch.id)) {
+            await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudDocCode(ch.id), state }) }).catch(() => {});
+          }
+        } else {
+          const fc = cloudDocCode(ch.id);
+          let st = null;
+          if (fc) {
+            try {
+              const r = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fc) + '&_=' + Date.now(), { cache: 'no-store' });
+              const d = await r.json();
+              if (d && d.ok && d.state && d.state.version) st = deepMerge(defaultState(), d.state);
+            } catch (e) {}
+          }
+          if (!st) {
+            const raw = localStorage.getItem(storageKey(ch.id));
+            st = raw ? deepMerge(defaultState(), JSON.parse(raw)) : defaultState();
+          }
+          if (!st.schoolPlan) st.schoolPlan = {};
+          st.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          st.updatedAt = Date.now();
+          localStorage.setItem(storageKey(ch.id), JSON.stringify(st));
+          if (fc) {
+            await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: fc, state: st }) }).catch(() => {});
+          }
+        }
+      }
+    },
+    async pullFromCloudForce() {
+      const rawFcode = getFamilyCode();
+      const fcode = cloudDocCode();
+      if (fcode) {
+        try {
+          // 先拉取主码上的家庭成员列表
+          if (rawFcode) {
+            try {
+              const r0 = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(rawFcode) + '&_=' + Date.now(), { cache: 'no-store' });
+              const d0 = await r0.json();
+              if (d0 && d0.ok && d0.state && Array.isArray(d0.state.children) && d0.state.children.length) {
+                localStorage.setItem(CHILDREN_KEY, JSON.stringify(d0.state.children));
+              }
+            } catch (e) {}
+          }
           const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
           if (!res.ok) return { ok: false, msg: '拉取失败 HTTP ' + res.status };
           const data = await res.json();
           const remote = (data && data.ok && data.state) ? data.state : null;
           if (!remote || !remote.version) return { ok: false, msg: '该家庭码云端暂无存档，请先在家长端保存一次' };
           state = deepMerge(defaultState(), remote);
-          localStorage.setItem(KEY, JSON.stringify(state));
+          if (getChildId() === 'c1' && Array.isArray(state.children) && state.children.length) {
+            localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+          }
+          localStorage.setItem(storageKey(), JSON.stringify(state));
           notifySync('cloud', true);
           return { ok: true, msg: '已从腾讯云拉取最新数据！' };
         } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
@@ -446,7 +632,7 @@
     },
     async pushToCloudForce() {
       state.updatedAt = Date.now();
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey(), JSON.stringify(state));
       const ok = await pushToServer();
       return ok ? { ok: true, msg: '本机数据与 AI Key 已强制上传到云端！' } : { ok: false, msg: '上传失败：' + (lastCloudError || '请检查网络和令牌') };
     },
@@ -454,7 +640,7 @@
     sync: syncWithServer,
     save() {
       state.updatedAt = Date.now();
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey(), JSON.stringify(state));
       if (pushTimer) clearTimeout(pushTimer);
       // 零延迟快速自动同步到云端/电脑，用户无需再手动点“上传”
       pushTimer = setTimeout(() => { pushToServer(); }, 80);

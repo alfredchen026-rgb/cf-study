@@ -143,7 +143,17 @@
             ${fc ? '<button class="btn ghost" id="syncNowBtn">🔄 立即同步</button>' : ''}
           </div>
         </div>
+        ${Store.getChildren().length > 1 ? `<div class="card" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:12px">
+          <div style="font-weight:bold;color:#1d4ed8;margin-bottom:8px">👶 切换当前使用这台设备的孩子</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">${Store.getChildren().map(ch => `<button type="button" class="btn small ${ch.id === Store.getChildId() ? 'orange' : 'ghost'}" data-mod-child="${ch.id}">${ch.id === Store.getChildId() ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('')}</div>
+        </div>` : ''}
         <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+      document.querySelectorAll('[data-mod-child]').forEach(b => b.onclick = async () => {
+        UI.close();
+        UI.toast('🔄 正在切换孩子档案...');
+        await Store.switchChild(b.dataset.modChild);
+        go('home');
+      });
       $('#bindFamilyBtn').onclick = async () => {
         const c = $('#familyCodeIn').value.trim();
         if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
@@ -200,6 +210,22 @@
           </div>
         </div>
       </div>` : ''}
+      ${(() => {
+        const chs = Store.getChildren(), cid = Store.getChildId();
+        if (chs.length <= 1) return '';
+        const picked = Store.hasPickedChild();
+        return `<div class="card" style="margin-bottom:14px;background:${picked ? '#eff6ff' : '#fef3c7'};border:2px solid ${picked ? '#60a5fa' : '#f59e0b'}">
+          <div class="row space" style="gap:10px;flex-wrap:wrap">
+            <div>
+              <b style="font-size:15.5px;color:${picked ? '#1d4ed8' : '#b45309'}">${picked ? '👦 当前账号：' + esc(s.profile.name) + '（可点右侧切换）' : '👶 请选择这台设备属于哪位小特种兵：'}</b>
+              ${!picked ? '<div class="muted" style="font-size:12.5px">选好后这台平板会永久记住你的专属作业与赏金！</div>' : ''}
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              ${chs.map(ch => `<button type="button" class="btn small ${ch.id === cid && picked ? 'orange' : 'green'}" data-pick-child="${ch.id}">${ch.id === cid && picked ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('')}
+            </div>
+          </div>
+        </div>`;
+      })()}
       <div class="cf-banner">
         <div class="cf-banner-left">
           <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换三角洲特战干员">
@@ -241,6 +267,11 @@
         <div class="card clickable" onclick="go('oral')"><h3>⚡ 极速口算靶场</h3><div class="muted">60 秒连射口算，最高纪录 ${s.oral.best || 0} 题</div></div>
         <div class="card clickable" onclick="go('mistakes')"><h3>💣 错题排雷本</h3><div class="muted">还有 ${s.mistakes.length} 颗错题地雷等你清除</div></div>
       </div>`;
+    v.querySelectorAll('[data-pick-child]').forEach(b => b.onclick = async () => {
+      UI.toast('🔄 正在切换孩子档案...');
+      await Store.switchChild(b.dataset.pickChild);
+      go('home');
+    });
     $('#checkinBtn').onclick = () => { Points.checkin(); go('home'); };
     if ($('#inlineFamilyBtn')) {
       $('#inlineFamilyBtn').onclick = async () => {
