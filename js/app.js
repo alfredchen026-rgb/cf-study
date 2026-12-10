@@ -400,35 +400,15 @@
         </div>
       </div>
       <div id="tacticalMapBox"></div>
-      <div class="grid grid-4" style="margin-top:15px">
-        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金积分（1:1真钱）</div></div>
+      <div class="home-stats-compact">
+        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金(1:1真钱)</div></div>
         <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
-        <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率（>95%才得分）</div></div>
+        <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
         <div class="card stat"><div class="num">${Points.streak()} 天</div><div class="lbl">连续报到天数</div></div>
       </div>
-      <div class="card" style="margin-top:15px">
-        <div class="row space"><b>🎖️ ${Course.semester().label}军衔：${lv.name}（本学期战功 ${fmt(lv.seasonPts)} 分）</b><span class="muted">${lv.next ? '距离晋升 ' + lv.next[1] + ' 还差 ' + fmt(lv.next[0] - lv.seasonPts) + ' 分（新学期自动重置）' : '已晋升本学期最高军衔！'}</span></div>
+      <div class="card" style="margin-top:12px">
+        <div class="row space"><b>🎖️ ${Course.semester().label}军衔：${lv.name}（本学期战功 ${fmt(lv.seasonPts)} 分）</b><span class="muted">${lv.next ? '距离晋升 ' + lv.next[1] + ' 还差 ' + fmt(lv.next[0] - lv.seasonPts) + ' 分' : '已晋升本学期最高军衔！'}</span></div>
         <div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div>
-      </div>
-      ${(() => {
-        const p = Store.plan();
-        if (!p.school.length) return '';
-        const doneN = p.school.filter(x => x.done).length;
-        const allOk = doneN === p.school.length;
-        return `<div class="card clickable" style="margin-top:15px;border-left:5px solid ${allOk ? 'var(--green)' : '#0284c7'};background:${allOk ? '#f0fdf4' : '#f0f9ff'}" onclick="go('homework')">
-          <div class="row space">
-            <div><h3 style="margin:0">🏫 今日学校钉钉作业清单（已完成 ${doneN} / ${p.school.length}）</h3>
-            <div class="muted" style="margin-top:4px">${allOk ? '✅ 学校作业已全部完成！课外拓展清单已解锁，快去赚额外赏金吧！' : '请优先完成学校布置的作业并拍照让教官检查指导，全完成奖 +¥' + fmt(Points.val('schoolHwAll'))}</div></div>
-            <button class="btn ${allOk ? 'green' : ''}">📋 进入作业清单</button>
-          </div></div>`;
-      })()}
-      <h2>🎯 今日作战任务（按教材进度同步）</h2>
-      <div class="grid grid-4" id="taskCards"></div>
-      <h2>🔥 专项特训靶场</h2>
-      <div class="grid grid-3">
-        <div class="card clickable" onclick="go('repeat')"><h3>🎧 英语无线电复读</h3><div class="muted">今日已跟读 ${rep ? rep.count : 0} 句${rep && rep.count ? '，平均准确率 ' + Math.round(rep.sumAcc / rep.count) + '%' : ''}（每日上限 ¥${fmt(Points.val('repeatCap'))}）</div></div>
-        <div class="card clickable" onclick="go('oral')"><h3>⚡ 极速口算靶场</h3><div class="muted">60 秒连射口算，最高纪录 ${s.oral.best || 0} 题</div></div>
-        <div class="card clickable" onclick="go('mistakes')"><h3>💣 错题排雷本</h3><div class="muted">还有 ${s.mistakes.length} 颗错题地雷等你清除</div></div>
       </div>`;
     v.querySelectorAll('[data-pick-child]').forEach(b => b.onclick = async () => {
       UI.toast('🔄 正在切换孩子档案...');
@@ -548,21 +528,6 @@
       });
     };
     renderTacticalMap();
-    $('#taskCards').innerHTML = Course.enabledSubjects().map(sub => {
-      const u = Course.currentUnit(sub), hw = day.homework[sub];
-      const read = day.flags.lesson && day.flags.lesson[sub];
-      return `<div class="card b-${sub}">
-        <div class="row space">${subTag(sub)}<span class="muted">第 ${Course.unitIndex(sub) + 1}/${Course.subject(sub).units.length} 单元</span></div>
-        <h3 style="margin-top:10px">${esc(u.title)}</h3>
-        <div style="margin:10px 0;line-height:2;font-size:14px">
-          ${read ? '✅' : '⬜'} 课本预习（+¥${fmt(Points.val('lessonRead'))}）<br>
-          ${hw && hw.submitted ? '✅ 作战完成（对 ' + hw.correct + '/' + hw.total + '）' : '⬜ 每日作业'}
-        </div>
-        <div class="row">
-          <button class="btn small ${read ? 'ghost' : 'green'}" onclick="go('learn','${sub}')">${read ? '📖 复习课文' : '📖 1. 先预习（5题）'}</button>
-          <button class="btn small ${read ? (hw && hw.submitted ? 'ghost' : '') : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次' : '✏️ 2. 出击做题') : '🔒 需先预习'}</button>
-        </div></div>`;
-    }).join('');
   };
 
   /* ================= 课本同步 ================= */
@@ -597,6 +562,7 @@
               : `<button class="btn green" id="previewBtn">🎯 开始预习闯关（5 题，做完 +¥${fmt(Points.val('lessonRead'))}）</button>`) : ''}
             <button class="btn orange" id="xylBtn">📘 《学与练》同步练习</button>
             <button class="btn ${uIdx === curIdx && !read ? 'ghost' : ''}" id="practiceBtn">✏️ 练习本单元（10 题）</button>
+            ${learnState.sub === 'english' ? `<button class="btn purple" onclick="go('repeat')">🎧 英语无线电复读</button>` : ''}
             <button class="btn ghost" id="bookBtn">📖 打开电子课本</button>
           </div>
           <div id="xylPanel" class="hidden" style="margin-top:12px;padding:12px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px">
@@ -1054,50 +1020,51 @@
     const doneMap = (r && r.done) || {};
     const wordCount = QB.englishRepeatItems(u.id, 'word').length;
     const sentCount = QB.englishRepeatItems(u.id, 'sentence').length;
-    v.innerHTML = `<h1>🎧 英语无线电复读</h1>
-      <div class="sub">以<b>课本单词复读</b>为主，搭配核心句子。先听原音再大声跟读，准确率 90%+ 得 ¥0.05，75%+ 得 ¥0.03，60%+ 得 ¥0.01（每日上限 ¥${fmt(Points.val('repeatCap'))}）。今日已获 ¥${fmt(Points.todayPoints('repeat'))}。</div>
-      <div class="row space" style="margin-bottom:10px">
-        <div class="row">
-          <select id="unitSel">${subj.units.map((x, i) => `<option value="${i}" ${i === repeatState.unitIdx ? 'selected' : ''}>${esc(x.title)}${i === cur ? '（当前）' : ''}</option>`).join('')}</select>
-          <button class="btn small ${repeatState.filter === 'all' ? '' : 'ghost'}" data-flt="all">📦 单词+句子（${wordCount + sentCount}）</button>
-          <button class="btn small ${repeatState.filter === 'word' ? '' : 'ghost'}" data-flt="word">🔤 只练单词（${wordCount}）</button>
-          <button class="btn small ${repeatState.filter === 'sentence' ? '' : 'ghost'}" data-flt="sentence">💬 只练句子（${sentCount}）</button>
-          <button class="btn small orange" id="reshuffleRepeat">🔀 随机换序</button>
-        </div>
-        <span class="muted">第 ${repeatState.i + 1} / ${list.length} 项　今日已跟读 ${r ? r.count : 0} 次</span>
+    v.innerHTML = `<div class="rep-shell">
+      <div class="rep-top-bar">
+        <select id="unitSel">${subj.units.map((x, i) => `<option value="${i}" ${i === repeatState.unitIdx ? 'selected' : ''}>${esc(x.title)}${i === cur ? '（当前）' : ''}</option>`).join('')}</select>
+        <button type="button" class="btn small ghost" id="reshuffleRepeat" style="height:38px;white-space:nowrap">🔀 随机</button>
       </div>
-      <div class="card" style="text-align:center">
-        <div style="text-align:left"><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单元单词' : '💬 单元句子'}</span>${doneMap[item.text] ? ' <span class="pill green">✅ 今日已得分</span>' : ''}</div>
-        <div class="sentence-box" id="sentBox" style="${item.kind === 'word' ? 'font-size:44px;font-weight:bold;letter-spacing:1px' : ''}">${esc(item.text)}</div>
-        <div class="sentence-cn">${esc(item.cn)}</div>
-        <div class="row" style="justify-content:center;margin:20px 0;gap:10px">
-          <button class="btn green" id="playN">🔊 听标准原音</button>
-          <button class="btn ghost" id="playS">🐢 慢速跟读</button>
-          <button class="btn ghost small" id="accentBtn" title="切换标准美音/英音">${Speech.getAccent() === 'uk' ? '🇬🇧 英音' : '🇺🇸 美音'}</button>
-          ${Speech.canRecord ? `<button class="btn orange" id="recBtn">🎙 录音自听对比</button>
-          <button class="btn ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine">▶️ 听我的录音</button>` : ''}
-          ${Speech.canListen ? `<button class="btn purple small" id="aiMicBtn" title="尝试浏览器在线AI识别">🤖 在线AI识别</button>` : ''}
+      <div class="rep-seg">
+        <button type="button" class="${repeatState.filter === 'all' ? 'on' : ''}" data-flt="all">全部 ${wordCount + sentCount}</button>
+        <button type="button" class="${repeatState.filter === 'word' ? 'on' : ''}" data-flt="word">单词 ${wordCount}</button>
+        <button type="button" class="${repeatState.filter === 'sentence' ? 'on' : ''}" data-flt="sentence">句子 ${sentCount}</button>
+      </div>
+      <div class="rep-card">
+        <div class="rep-meta">
+          <span><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单元单词' : '💬 单元句子'}</span>${doneMap[item.text] ? ' <span class="pill green">✅ 已得分</span>' : ''}</span>
+          <span>第 <b>${repeatState.i + 1}</b> / ${list.length} · 今日 ¥${fmt(Points.todayPoints('repeat'))}</span>
         </div>
-        <div id="repeatResult" class="muted">${Speech.canRecord ? '推荐用法：先点 <b>🔊 听原音</b> → 点 <b>🎙 录音自听对比</b> 录下跟读 → 对比原音后点下方评分领赏金！' : '老款 iPad 听写测评法：点下方输入框 → 点键盘左下角 <b>🎙 麦克风</b> 读出英文 → 点 <b>✅ 评测发音</b>，机器会自动听懂并逐词打分！'}</div>
-        <div class="row" style="justify-content:center;margin-top:12px;gap:8px">
-          <input type="text" id="dictateIn" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点这里，再点键盘上的 🎙 麦克风读出来" style="max-width:300px;width:100%;text-align:center">
-          <button type="button" class="btn small green" id="dictateBtn">✅ 评测发音</button>
+        <div class="rep-word-box">
+          <div class="rep-word-txt ${item.kind === 'word' ? '' : 'sent'}" id="sentBox">${esc(item.text)}</div>
+          <div class="rep-word-cn">${esc(item.cn)}</div>
         </div>
-        <div id="parentScore" class="row" style="justify-content:center;margin-top:14px">
-          <span class="muted">跟读评分：</span>
-          <button class="btn small green" data-ps="95">🌟 读得很准(95% +¥0.05)</button>
-          <button class="btn small" data-ps="80">👍 基本正确(80% +¥0.03)</button>
-          <button class="btn small orange" data-ps="65">💪 还需练习(65% +¥0.01)</button>
+        <div class="rep-play-grid">
+          <button type="button" class="btn green" id="playN">🔊 听原音</button>
+          <button type="button" class="btn ghost" id="playS">🐢 慢速</button>
+          <button type="button" class="btn ghost" id="accentBtn" title="切换标准美音/英音">${Speech.getAccent() === 'uk' ? '🇬🇧 英音' : '🇺🇸 美音'}</button>
         </div>
-        <div class="row" style="justify-content:space-between;margin-top:20px">
-          <button class="btn ghost" id="prevS">⬅ 上一个</button>
-          <button class="btn" id="nextS">下一个 ➡</button>
+        <div class="rep-dict-row">
+          <input type="text" id="dictateIn" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 读出英文评测">
+          <button type="button" class="btn small green" id="dictateBtn" style="height:38px;white-space:nowrap">✅ 测发音</button>
+          ${Speech.canRecord ? `<button type="button" class="btn small orange" id="recBtn" style="height:38px;white-space:nowrap">🎙 录音</button><button type="button" class="btn small ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine" style="height:38px">▶️</button>` : ''}
+        </div>
+        <div id="repeatResult" style="text-align:center;font-size:12.5px;color:#64748b;min-height:18px">先听原音再跟读，点下方评分或听写自动领赏金</div>
+        <div id="parentScore" class="rep-score-grid">
+          <button type="button" class="rep-score-btn" data-ps="95">🌟 很准<small>+¥0.05</small></button>
+          <button type="button" class="rep-score-btn" data-ps="80">👍 基本对<small>+¥0.03</small></button>
+          <button type="button" class="rep-score-btn" data-ps="65">💪 再练练<small>+¥0.01</small></button>
+        </div>
+        <div class="rep-nav-grid">
+          <button type="button" class="btn ghost" id="prevS">⬅ 上一个</button>
+          <button type="button" class="btn orange" id="nextS">下一个 ➡</button>
         </div>
       </div>
-      <div class="card" style="margin-top:14px">
-        <div class="muted" style="margin-bottom:8px">快速点选本单元词汇与句子：</div>
-        <div class="row" style="gap:6px">${list.map((x, idx) => `<button class="btn small ${idx === repeatState.i ? '' : 'ghost'}" data-jump="${idx}" style="${doneMap[x.text] && idx !== repeatState.i ? 'border:1px solid var(--green);color:var(--green)' : ''}">${doneMap[x.text] ? '✅ ' : (x.kind === 'word' ? '🔤 ' : '💬 ')}${esc(x.text.length > 18 ? x.text.slice(0, 16) + '…' : x.text)}</button>`).join('')}</div>
-      </div>`;
+      <details style="margin-top:4px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:8px 12px">
+        <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#475569;user-select:none">📋 展开本单元全部 ${list.length} 项快速点选</summary>
+        <div class="row" style="gap:6px;margin-top:8px">${list.map((x, idx) => `<button class="btn small ${idx === repeatState.i ? '' : 'ghost'}" data-jump="${idx}" style="${doneMap[x.text] && idx !== repeatState.i ? 'border:1px solid var(--green);color:var(--green)' : ''}">${doneMap[x.text] ? '✅ ' : (x.kind === 'word' ? '🔤 ' : '💬 ')}${esc(x.text.length > 18 ? x.text.slice(0, 16) + '…' : x.text)}</button>`).join('')}</div>
+      </details>
+    </div>`;
     $('#unitSel').onchange = e => { repeatState = { unitIdx: Number(e.target.value), filter: repeatState.filter, i: 0, audioUrl: null }; go('repeat'); };
     v.querySelectorAll('[data-flt]').forEach(b => b.onclick = () => { repeatState.filter = b.dataset.flt; repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); });
     if ($('#reshuffleRepeat')) $('#reshuffleRepeat').onclick = () => { repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); UI.toast('🔀 已重新随机打乱单词顺序！'); };
