@@ -1281,5 +1281,4 @@
 
   /* ================= 启动 ================= */
   go('home');
-  if (!Store.state.checkins.includes(Store.today())) setTimeout(() => UI.toast('🎯 特种兵欢迎归队！别忘了点击右上角战前签到领赏金'), 600);
 })();

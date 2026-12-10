@@ -471,42 +471,43 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
     flex-direction: row; align-items: stretch; justify-content: space-between; gap: 8px;
     border-right: none; border-bottom: 1px solid rgba(251,191,36,.35);
   }
-  /* 顶部重新排布：左=赏金与同步，中=枪械展示(枪口朝左绝不对头像)，右=头像与军衔 */
+  /* 顶部重新排布：左=精简赏金与同步，中=震撼大尺寸枪械展示(枪口朝左)，右=大尺寸干员头像与军衔 */
   .side-points {
-    order: 1; margin-top: 0; padding: 6px 10px; font-size: 11px; line-height: 1.35;
+    order: 1; margin-top: 0; padding: 5px 8px; font-size: 10.5px; line-height: 1.32;
     text-align: left; flex: 0 0 auto; min-width: 0; white-space: normal;
     display: flex; flex-direction: column; justify-content: center;
     background: rgba(255,255,255,.05); border: 1px solid rgba(148,163,184,.25); border-radius: 10px;
   }
-  .side-points b { font-size: 16px; }
-  .side-points .sync-pill { margin-top: 3px; font-size: 10px; padding: 1px 6px; white-space: nowrap; }
+  .side-points b { font-size: 14.5px; }
+  .side-points .sync-pill { margin-top: 3px; font-size: 9.5px; padding: 1px 5px; white-space: nowrap; }
   .side-weapon {
-    order: 2; margin: 0; padding: 4px 8px; gap: 2px; flex: 1; max-width: 240px; min-width: 120px;
-    justify-content: center; background: rgba(12,19,28,.85); border: 1px solid rgba(16,185,129,.4); border-radius: 10px;
+    order: 2; margin: 0; padding: 4px 10px; gap: 3px; flex: 1; max-width: none; min-width: 140px;
+    justify-content: center; background: rgba(12,19,28,.88); border: 1px solid rgba(16,185,129,.45); border-radius: 10px;
   }
-  .side-weapon img { width: 100%; height: 44px; border-radius: 6px; object-fit: contain; background: transparent; border: none; }
-  .side-weapon-name { font-size: 10.5px; color: #cbd5e1; }
+  .side-weapon img { width: 100%; height: 74px; border-radius: 6px; object-fit: contain; background: transparent; border: none; }
+  .side-weapon-name { font-size: 11px; color: #e2e8f0; }
   .side-weapon-tip { display: none; }
   .brand {
     order: 3; flex-direction: row; align-items: center; gap: 0;
-    padding: 6px 10px; margin-bottom: 0; flex-shrink: 0;
-    background: rgba(255,255,255,.05); border: 1px solid rgba(251,191,36,.38); border-radius: 10px;
+    padding: 5px 9px; margin-bottom: 0; flex-shrink: 0;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(251,191,36,.42); border-radius: 10px;
   }
-  .brand-top { flex-direction: row-reverse; gap: 8px; align-items: center; }
-  .brand-avatar { width: 46px; height: 46px; border-radius: 9px; border-width: 1.5px; box-shadow: none; }
-  .brand-name { font-size: 13px; white-space: nowrap; line-height: 1.25; text-align: right; }
+  .brand-top { flex-direction: row-reverse; gap: 9px; align-items: center; }
+  .brand-avatar { width: 68px; height: 68px; border-radius: 10px; border-width: 2px; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+  .brand-name { font-size: 13.5px; white-space: nowrap; line-height: 1.25; text-align: right; }
   .brand-sub { display: none; }
   .brand-rank {
-    margin-top: 3px; padding: 2px 7px; font-size: 11px; letter-spacing: 0.5px;
+    margin-top: 4px; padding: 3px 8px; font-size: 12px; letter-spacing: 0.5px;
     white-space: nowrap; line-height: 1.2; border: none; border-radius: 6px;
-    background: rgba(251,191,36,.18); text-shadow: none;
+    background: rgba(251,191,36,.2); text-shadow: none;
   }
   #nav { display: none; }
+  #toast { top: auto; right: auto; bottom: 78px; left: 50%; transform: translateX(-50%); align-items: center; max-width: 90vw; }
   main { padding: 12px 12px 84px; }
   .cf-banner { padding: 14px 16px; flex-wrap: nowrap; gap: 12px; }
   .cf-banner-left { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .cf-banner-right { gap: 10px; }
-  .cf-hero-img { width: 64px; height: 64px; border-radius: 12px; }
+  .cf-banner-right { gap: 12px; }
+  .cf-hero-img { width: 78px; height: 78px; border-radius: 12px; }
   .cf-banner h1 { font-size: 18px; }
   .cf-banner .sub { font-size: 12px; }
   .grid-4, .grid-3, .grid-2, .learn-grid { grid-template-columns: 1fr !important; }
