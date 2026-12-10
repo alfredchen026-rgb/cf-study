@@ -553,20 +553,25 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   .cf-banner-right { justify-content: space-between; }
   .cf-hero-img { width: 64px; height: 64px; }
 }
-/* ================= 方案 A：护眼暖纸张一屏英语复读 & 整洁卡片排版 ================= */
-.rep-shell { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
-.rep-top-bar { display: flex; align-items: center; gap: 8px; }
-.rep-top-bar select { flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--text); }
-.rep-seg { display: flex; background: #dad5cb; border-radius: 10px; padding: 3px; gap: 3px; }
+/* ================= 方案 A：护眼暖纸张一屏英语复读 & 整洁卡片排版（100% 兼容 iOS 10.3.4：禁用 grid 嵌套 flex-column 及 flex gap） ================= */
+.rep-shell { max-width: 640px; margin: 0 auto; display: block; }
+.rep-shell > * { margin-bottom: 8px; }
+.rep-shell > *:last-child { margin-bottom: 0; }
+.rep-top-bar { display: flex; align-items: center; }
+.rep-top-bar select { flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--text); margin-right: 8px; }
+.rep-seg { display: flex; background: #dad5cb; border-radius: 10px; padding: 3px; }
 .rep-seg button {
   flex: 1; border: none; background: transparent; color: var(--muted); font-size: 12.5px;
-  font-weight: 700; padding: 6px 4px; border-radius: 8px; cursor: pointer; font-family: inherit;
+  font-weight: 700; padding: 6px 4px; border-radius: 8px; cursor: pointer; font-family: inherit; margin-right: 3px;
 }
+.rep-seg button:last-child { margin-right: 0; }
 .rep-seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(34,32,29,.1); }
 .rep-card {
   background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px;
-  box-shadow: 0 6px 20px rgba(34,32,29,.06); display: flex; flex-direction: column; gap: 10px;
+  box-shadow: 0 6px 20px rgba(34,32,29,.06); display: block;
 }
+.rep-card > * { margin-bottom: 10px; }
+.rep-card > *:last-child { margin-bottom: 0; }
 .rep-meta { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
 .rep-word-box {
   background: var(--inset); border: 1px solid var(--border); border-radius: 14px;
@@ -575,22 +580,28 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .rep-word-txt { font-size: 36px; font-weight: 800; color: var(--text); line-height: 1.2; word-break: break-word; }
 .rep-word-txt.sent { font-size: 23px; }
 .rep-word-cn { font-size: 15px; color: var(--muted); margin-top: 6px; font-weight: 500; }
-.rep-play-grid { display: grid; grid-template-columns: 1.5fr 1fr 0.85fr; gap: 8px; }
-.rep-play-grid .btn { width: 100%; justify-content: center; padding: 10px 6px; font-size: 13px; border-radius: 11px; }
-.rep-dict-row { display: flex; gap: 6px; align-items: center; }
+.rep-play-grid { display: flex; align-items: center; }
+.rep-play-grid .btn { flex: 1; text-align: center; padding: 10px 6px; font-size: 13px; border-radius: 11px; margin-right: 8px; height: 42px; line-height: 22px; }
+.rep-play-grid .btn:first-child { flex: 1.5; }
+.rep-play-grid .btn:last-child { flex: 0.9; margin-right: 0; }
+.rep-dict-row { display: flex; align-items: center; }
 .rep-dict-row input {
   flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--border);
-  background: #f7f4ee; padding: 0 10px; font-size: 13px; min-width: 0; color: var(--text);
+  background: #f7f4ee; padding: 0 10px; font-size: 13px; min-width: 0; color: var(--text); margin-right: 6px;
 }
-.rep-score-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.rep-dict-row .btn { margin-right: 6px; }
+.rep-dict-row .btn:last-child { margin-right: 0; }
+.rep-score-grid { display: flex; align-items: stretch; }
 .rep-score-btn {
-  border: 1px solid var(--border); background: var(--inset); border-radius: 11px; padding: 8px 4px;
-  text-align: center; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--text);
+  flex: 1; border: 1px solid var(--border); background: var(--inset); border-radius: 11px; padding: 8px 4px;
+  text-align: center; cursor: pointer; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--text); margin-right: 7px;
 }
+.rep-score-btn:last-child { margin-right: 0; }
 .rep-score-btn:active { background: #d6eadc; border-color: var(--green); }
 .rep-score-btn small { display: block; font-size: 11px; color: var(--green); margin-top: 2px; font-weight: 700; }
-.rep-nav-grid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 2px; }
-.rep-nav-grid .btn { width: 100%; justify-content: center; height: 42px; font-size: 14px; border-radius: 12px; }
+.rep-nav-grid { display: flex; align-items: center; margin-top: 2px; }
+.rep-nav-grid .btn { flex: 1; text-align: center; height: 42px; line-height: 24px; font-size: 14px; border-radius: 12px; margin-right: 8px; }
+.rep-nav-grid .btn:last-child { flex: 1.6; margin-right: 0; }
 .home-stats-compact { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
 @media (max-width: 820px) {
   .home-stats-compact { grid-template-columns: repeat(2, 1fr) !important; gap: 8px; }
