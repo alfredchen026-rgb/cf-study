@@ -125,6 +125,8 @@
     },
     streak() {
       const set = new Set(S().checkins); let n = 0; const d = new Date(Store.today() + 'T00:00:00');
+      // 今天还没签到时，从昨天往前算当前连续报到天数，避免新的一天早上显示 0 天
+      if (!set.has(Store.today(d))) d.setDate(d.getDate() - 1);
       while (set.has(Store.today(d))) { n++; d.setDate(d.getDate() - 1); }
       return n;
     },
