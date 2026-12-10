@@ -453,7 +453,7 @@
       const plan = Store.plan();
       const schoolTotal = plan.school.length;
       const schoolDone = plan.school.filter(x => x.done).length;
-      const schoolOk = schoolTotal === 0 || schoolDone === schoolTotal;
+      const schoolOk = schoolTotal > 0 && schoolDone === schoolTotal;
       const prevDone = subs.filter(sub => day.flags.lesson && day.flags.lesson[sub]).length;
       const prevOk = prevDone >= subs.length;
       const nextUnprev = subs.find(sub => !(day.flags.lesson && day.flags.lesson[sub])) || subs[0];
@@ -463,16 +463,17 @@
       const repOk = repCount >= 3;
       const misCount = s.mistakes.length;
       const oralBest = s.oral.best || 0;
-      const oralPlayed = !!(day.flags && day.flags.oralPlayed) || oralBest > 0;
-      const specOk = misCount === 0 && oralPlayed;
+      const oralPlayedToday = !!(day.flags && (day.flags.oralPlayed || day.flags.oralPts > 0));
+      const specOk = misCount === 0 && oralPlayedToday;
+      const totalPins = schoolTotal > 0 ? 5 : 4;
       const cleared = (schoolOk ? 1 : 0) + (prevOk ? 1 : 0) + (syncOk ? 1 : 0) + (repOk ? 1 : 0) + (specOk ? 1 : 0);
-      const canExtract = schoolOk && (prevOk || syncOk || rate > 95);
+      const canExtract = (schoolTotal === 0 || schoolOk) && prevOk && syncOk;
 
       const pins = [
         {
-          id: 'school', x: 18, y: 27, cls: 'school' + (schoolTotal > 0 && schoolOk ? ' done' : ''),
-          ico: schoolTotal > 0 && schoolOk ? '✅' : '🏫',
-          label: schoolTotal ? `学校作业 ${schoolDone}/${schoolTotal}` : '学校作业(免填)',
+          id: 'school', x: 18, y: 27, cls: 'school' + (schoolOk ? ' done' : ''),
+          ico: schoolOk ? '✅' : '🏫',
+          label: schoolTotal ? `学校作业 ${schoolDone}/${schoolTotal}` : '学校作业(待发布)',
           act: () => go('homework')
         },
         {
@@ -521,7 +522,7 @@
           </div>
         </div>
         <div class="tmap-stage" style="background-image:url('${mp.img}')">
-          <div class="tmap-hud">📡 战区进度：已占领 ${cleared}/5 个据点 · ${canExtract ? '🟢 撤离直升机已就绪' : '🟡 行动进行中'}</div>
+          <div class="tmap-hud">📡 战区进度：已占领 ${cleared}/${totalPins} 个据点 · ${canExtract ? '🟢 撤离直升机已就绪' : '🟡 行动进行中'}</div>
           <svg class="tmap-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
             <polyline points="18,27 48,24 77,28 83,72 52,74 22,74 18,27" fill="none" stroke="rgba(52,211,153,0.68)" stroke-width="0.7" stroke-dasharray="2.4,1.8"/>
           </svg>
@@ -1023,15 +1024,22 @@
     });
   };
 
-  /* ================= 英语无线电复读（单词为主 + 句子结合 + 本地录音对比） ================= */
-  let repeatState = { unitIdx: null, filter: 'all', i: 0, audioUrl: null };
+  /* ================= 英语无线电复读（随机顺序单词为主 + 句子结合 + 本地录音对比） ================= */
+  let repeatState = { unitIdx: null, filter: 'all', i: 0, audioUrl: null, orderKey: '', list: [] };
   routes.repeat = v => {
     const subj = Course.subject('english');
     const cur = Course.unitIndex('english');
     if (repeatState.unitIdx === null) repeatState.unitIdx = cur;
     const u = subj.units[repeatState.unitIdx];
-    const list = QB.englishRepeatItems(u.id, repeatState.filter);
-    if (!list.length) { repeatState.filter = 'all'; return go('repeat'); }
+    const rawList = QB.englishRepeatItems(u.id, repeatState.filter);
+    if (!rawList.length) { repeatState.filter = 'all'; repeatState.orderKey = ''; return go('repeat'); }
+    const oKey = u.id + '|' + repeatState.filter;
+    if (repeatState.orderKey !== oKey || repeatState.list.length !== rawList.length) {
+      repeatState.orderKey = oKey;
+      repeatState.list = shuffle(rawList);
+      repeatState.i = 0;
+    }
+    const list = repeatState.list;
     if (repeatState.i >= list.length) repeatState.i = 0;
     const item = list[repeatState.i];
     const today = Store.today();
@@ -1047,6 +1055,7 @@
           <button class="btn small ${repeatState.filter === 'all' ? '' : 'ghost'}" data-flt="all">📦 单词+句子（${wordCount + sentCount}）</button>
           <button class="btn small ${repeatState.filter === 'word' ? '' : 'ghost'}" data-flt="word">🔤 只练单词（${wordCount}）</button>
           <button class="btn small ${repeatState.filter === 'sentence' ? '' : 'ghost'}" data-flt="sentence">💬 只练句子（${sentCount}）</button>
+          <button class="btn small orange" id="reshuffleRepeat">🔀 随机换序</button>
         </div>
         <span class="muted">第 ${repeatState.i + 1} / ${list.length} 项　今日已跟读 ${r ? r.count : 0} 次</span>
       </div>
@@ -1083,7 +1092,8 @@
         <div class="row" style="gap:6px">${list.map((x, idx) => `<button class="btn small ${idx === repeatState.i ? '' : 'ghost'}" data-jump="${idx}" style="${doneMap[x.text] && idx !== repeatState.i ? 'border:1px solid var(--green);color:var(--green)' : ''}">${doneMap[x.text] ? '✅ ' : (x.kind === 'word' ? '🔤 ' : '💬 ')}${esc(x.text.length > 18 ? x.text.slice(0, 16) + '…' : x.text)}</button>`).join('')}</div>
       </div>`;
     $('#unitSel').onchange = e => { repeatState = { unitIdx: Number(e.target.value), filter: repeatState.filter, i: 0, audioUrl: null }; go('repeat'); };
-    v.querySelectorAll('[data-flt]').forEach(b => b.onclick = () => { repeatState.filter = b.dataset.flt; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); });
+    v.querySelectorAll('[data-flt]').forEach(b => b.onclick = () => { repeatState.filter = b.dataset.flt; repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); });
+    if ($('#reshuffleRepeat')) $('#reshuffleRepeat').onclick = () => { repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); UI.toast('🔀 已重新随机打乱单词顺序！'); };
     v.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { repeatState.i = Number(b.dataset.jump); repeatState.audioUrl = null; go('repeat'); });
     $('#playN').onclick = () => Speech.speak(item.text, 'en-US', 1.0);
     $('#playS').onclick = () => Speech.speak(item.text, 'en-US', 0.6);

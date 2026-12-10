@@ -51,6 +51,12 @@
         return;
       }
       let settled = false;
+      const markAlive = () => {
+        if (token !== playToken) return;
+        settled = true;
+        clearWatchdog();
+        if (rate && rate < 0.95) { try { audio.playbackRate = rate; } catch (e) {} }
+      };
       const failNext = () => {
         if (settled || token !== playToken) return;
         settled = true;
@@ -61,11 +67,9 @@
           onAllFail(idx);
         }
       };
-      audio.onplaying = () => {
-        if (token !== playToken) return;
-        settled = true;
-        clearWatchdog();
-      };
+      audio.onplaying = markAlive;
+      audio.ontimeupdate = () => { if (!settled && audio.currentTime > 0) markAlive(); };
+      audio.onloadedmetadata = () => { if (rate && rate < 0.95) { try { audio.playbackRate = rate; } catch (e) {} } };
       audio.onended = () => {
         clearWatchdog();
         if (token !== playToken) return;
@@ -73,12 +77,10 @@
         if (idx < urlsList.length) playStep(0);
       };
       audio.onerror = failNext;
-      // 2.5 秒防卡死看门狗：若首选源慢/限流则自动切备用源，绝不卡死
-      activeWatchdog = setTimeout(failNext, 2500);
+      // 4.5 秒防卡死看门狗（避免老 iPad 冷启动建连慢被误杀），超时自动切换备用源
+      activeWatchdog = setTimeout(failNext, 4500);
       try {
         audio.src = url;
-        if (rate && rate !== 1.0) audio.playbackRate = rate;
-        else audio.playbackRate = 1.0;
         const p = audio.play();
         if (p && p.catch) p.catch(failNext);
       } catch (e) {
@@ -128,9 +130,8 @@
       lang = lang || (/[\u4e00-\u9fa5]/.test(text) ? 'zh-CN' : 'en-US');
       rate = rate || 1.0;
 
-      // 每次新点击新建独立 Audio（防止老 iPad 久用死锁），本次朗读内部多段复用同一个 Audio（防止 iOS 10 拦截第 2 段）
+      // 每次新点击新建独立 Audio（不提前设 preload/playbackRate，避免 iOS 10.3.4 静音 Bug）
       const audio = new Audio();
-      audio.preload = 'auto';
       activeAudio = audio;
 
       if (lang.startsWith('en')) {
@@ -197,7 +198,13 @@
     stopAudio() {
       playToken++;
       clearWatchdog();
-      if (activeAudio) { try { activeAudio.pause(); activeAudio.src = ''; } catch (e) {} activeAudio = null; }
+      if (activeAudio) {
+        try {
+          activeAudio.onplaying = activeAudio.ontimeupdate = activeAudio.onloadedmetadata = activeAudio.onended = activeAudio.onerror = null;
+          activeAudio.pause();
+        } catch (e) {}
+        activeAudio = null;
+      }
       if (synth && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch (e) {} }
     },
 
