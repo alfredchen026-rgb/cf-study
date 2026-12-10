@@ -222,6 +222,26 @@
     return { school, extra };
   }
 
+  /** 强制把合并在一起的编号/分号作业（如 "1.xxx 2.yyy 3.zzz" 或 "a; b; c"）拆成独立逐条任务（兼容 iOS 10，不使用正则后行断言） */
+  function splitAtomicTasks(text) {
+    let s = String(text || '').replace(/\r/g, '\n').trim();
+    if (!s) return [];
+    // 在编号前插入统一分隔符（跳过小数/页码如 p56、2-3、3.5）
+    s = s.replace(/(^|[\s。；;，,！!\n])([1-9]\d?\s*[\.、\)）]|[①②③④⑤⑥⑦⑧⑨⑩]|[\(（][1-9]\d?[\)）])/g, '\n$2');
+    // 分号也作为独立任务分隔符
+    s = s.replace(/[;；]+/g, '\n');
+    const rawParts = s.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const out = [];
+    rawParts.forEach(p => {
+      const cleaned = p
+        .replace(/^([1-9]\d?\s*[\.、\)）]|[①②③④⑤⑥⑦⑧⑨⑩]|[\(（][1-9]\d?[\)）])\s*/, '')
+        .replace(/^[。，、；;：:\-—\s]+/, '')
+        .trim();
+      if (cleaned.length >= 2) out.push(cleaned);
+    });
+    return out.length ? out : [String(text || '').trim()];
+  }
+
   /** AI 识别多张钉钉作业截图/家校本照片或文字 -> 返回 { school, extra } */
   async function parseDingTalkHomework(images, rawText) {
     const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
@@ -230,35 +250,39 @@
       return parseTextLocal(rawText);
     }
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
-    const prompt = `你是一位严谨的小学${gl}班主任助手。请仔细阅读${list.length ? `这 ${list.length} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
+    const prompt = `你是一位严谨的小学${gl}班主任助手。请仔细阅读${list.length ? `这 ${list.length} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有学校作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
 {
   "school": [
-    { "subject": "chinese|math|english|science|other", "text": "具体作业要求（保持清晰简洁，保留页码和题号）" }
-  ],
-  "extra": [
-    { "subject": "chinese|math|english|science|other", "text": "针对今天学校作业设计的1条课外拓展/巩固任务", "action": "oral|repeat|homework|learn|" }
+    { "subject": "chinese|math|english|science|other", "text": "单条具体作业要求（去掉开头1.2.序号，保留页码和题号）" }
   ]
 }
-要求：
-1. school 清单必须 100% 准确还原所有图片中老师布置的每一项学校作业，不遗漏、不重复。
-2. 跳过成绩统计/通知寒暄类非作业内容，只提取需要孩子做的作业。
-3. extra 清单生成 3~4 条合理的课外拓展作业（总耗时约 20~30 分钟）。action 字段规则：仅数学口算填 "oral"，仅英语跟读填 "repeat"，课本预习填 "learn"，软件同步刷题填 "homework"；语文复述/朗读/阅读/抄写等纸面或口头任务必须留空 ""，严禁给语文填 "oral"！
+严格要求（必须遵守）：
+1. 【逐条拆分铁律】：哪怕同一科目下面有 1. 2. 3. 多项作业，也**必须拆成多条独立的 JSON 对象**，绝不允许把两项及以上作业合并在同一条 text 里！
+   例如语文老师发了“1.完成励耘天天练第21课 2.词语表第21课抄2遍 3.背诵第21课第2自然段上传视频”，必须输出 3 条独立对象：
+   - {"subject":"chinese","text":"完成励耘天天练第21课"}
+   - {"subject":"chinese","text":"词语表第21课的词语各抄写2遍"}
+   - {"subject":"chinese","text":"背诵第21课第2自然段并上传视频"}
+2. 钉钉里老师发完文字后常附带绿色“家校本”卡片重复其中某一条，请自动去重，不遗漏也不重复。
+3. 跳过“语回/数回/英回”标题、成绩统计、已完成人数、截止时间、通知寒暄等非作业内容。
 ${rawText ? '\n补充文字：\n' + rawText : ''}`;
 
     const reply = await callVision(prompt, list);
     const m = reply.match(/\{[\s\S]*\}/);
     if (!m) throw new Error('AI 返回格式无法解析，请重试');
     const obj = JSON.parse(m[0]);
-    const normList = (arr, isExtra) => (Array.isArray(arr) ? arr : []).map(x => ({
-      id: Store.uid(),
-      subject: ['chinese', 'math', 'english', 'science', 'other'].includes(x.subject) ? x.subject : 'other',
-      text: String(x.text || '').trim(),
-      action: isExtra ? String(x.action || '') : '',
-      done: false,
-      feedback: ''
-    })).filter(x => x.text);
-    const school = normList(obj.school, false);
-    const extra = normList(obj.extra, true);
+    const school = [];
+    const seenKeys = [];
+    (Array.isArray(obj.school) ? obj.school : []).forEach(x => {
+      const sub = ['chinese', 'math', 'english', 'science', 'other'].includes(x.subject) ? x.subject : 'other';
+      const parts = splitAtomicTasks(x.text);
+      parts.forEach(part => {
+        const key = sub + '|' + part.replace(/[\s。，、；;：:!！?？]/g, '');
+        if (!part || seenKeys.includes(key)) return;
+        seenKeys.push(key);
+        school.push({ id: Store.uid(), subject: sub, text: part, action: '', done: false, feedback: '' });
+      });
+    });
+    const extra = (window.Store && Store.defaultExtra) ? Store.defaultExtra() : [];
     if (!school.length && rawText) return parseTextLocal(rawText);
     return { school, extra };
   }

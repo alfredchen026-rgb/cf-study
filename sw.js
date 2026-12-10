@@ -1,5 +1,5 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v61';
+const CACHE = 'cf-study-v62';
 const ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,7 @@ const ASSETS = [
   './js/questions.js?v=17',
   './js/points.js?v=18',
   './js/speech.js?v=32',
-  './js/ai.js?v=27',
+  './js/ai.js?v=28',
   './js/app.js?v=42',
   './assets/delta/op_wolf.jpg',
   './assets/delta/op_hackclaw.jpg',
