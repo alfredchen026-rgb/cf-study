@@ -532,5 +532,25 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   .mobile-nav a span { font-size: 19px; }
   .mobile-nav a.active { color: #ffb800; background: rgba(255,140,0,.18); font-weight: bold; }
 }
+/* 窄屏手机（≤560px）专属自适应：保证顶部三栏与欢迎横幅 100% 完整不溢出，同时保留 iPad 大尺寸枪械与头像 */
+@media (max-width: 560px) {
+  .sidebar { gap: 5px; padding: calc(6px + env(safe-area-inset-top)) 6px 6px; }
+  .side-points { padding: 4px 6px; font-size: 9.5px; line-height: 1.25; }
+  .side-points b { font-size: 13px; }
+  .side-points .rmb { display: none; }
+  .side-points .sync-pill { font-size: 9px; padding: 1px 4px; }
+  .side-weapon { min-width: 0; padding: 3px 4px; }
+  .side-weapon img { height: 52px; }
+  .side-weapon-name { font-size: 9.5px; }
+  .brand { padding: 4px 6px; }
+  .brand-top { gap: 5px; }
+  .brand-avatar { width: 48px; height: 48px; border-radius: 8px; }
+  .brand-name { font-size: 11px; }
+  .brand-rank { margin-top: 2px; padding: 2px 5px; font-size: 10px; }
+  .cf-banner { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; }
+  .cf-banner h1 { font-size: 17px; }
+  .cf-banner-right { justify-content: space-between; }
+  .cf-hero-img { width: 64px; height: 64px; }
+}
 /* 隐藏免费托管平台注入的悬浮广告角标（老 iPad 上点不掉会遮挡底部导航） */
 #nl-badge-frame, #nl-hud-frame, iframe[id^="nl-"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }
