@@ -86,7 +86,7 @@ html, body { margin: 0; height: 100%; font-family: "Microsoft YaHei", "PingFang 
   cursor: pointer; transition: all .15s; text-align: center;
 }
 .side-weapon:hover { border-color: #fbbf24; background: rgba(251,191,36,.12); }
-.side-weapon img { width: 100%; height: 68px; border-radius: 7px; object-fit: cover; object-position: center; border: 1px solid rgba(251,191,36,.55); display: block; }
+.side-weapon img { width: 100%; height: 68px; border-radius: 7px; object-fit: contain; object-position: center; background: #0c131c; display: block; }
 .side-weapon-name { font-size: 11.5px; font-weight: bold; color: #fbbf24; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.2; }
 .side-weapon-tip { font-size: 10px; color: #6ee7b7; line-height: 1.1; }
 
@@ -113,11 +113,12 @@ html, body { margin: 0; height: 100%; font-family: "Microsoft YaHei", "PingFang 
   display: flex; align-items: center; justify-content: space-between; gap: 18px;
   flex-wrap: wrap;
 }
-.cf-banner-left { display: flex; align-items: center; gap: 18px; }
+.cf-banner-left { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; }
+.cf-banner-right { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
 .cf-hero-img {
-  width: 96px; height: 96px; border-radius: 14px; object-fit: cover; object-position: center 15%;
-  border: 2px solid #ffb800;
-  box-shadow: 0 0 18px rgba(255,140,0,.5);
+  width: 82px; height: 82px; border-radius: 14px; object-fit: cover; object-position: center 15%;
+  border: 2px solid rgba(251,191,36,.85);
+  box-shadow: 0 4px 16px rgba(0,0,0,.45);
   cursor: pointer; transition: transform .15s; flex-shrink: 0;
 }
 .cf-hero-img:hover { transform: scale(1.05); }
@@ -467,35 +468,47 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   #app { flex-direction: column; height: 100vh; }
   .sidebar {
     width: 100%; padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
-    flex-direction: row; align-items: center; justify-content: space-between; gap: 8px;
-    border-right: none; border-bottom: 2px solid #ff8c0066;
+    flex-direction: row; align-items: stretch; justify-content: space-between; gap: 8px;
+    border-right: none; border-bottom: 1px solid rgba(251,191,36,.35);
   }
-  .brand {
-    flex-direction: column; align-items: stretch; gap: 4px;
-    padding: 5px 8px; margin-bottom: 0; flex-shrink: 0;
-  }
-  .brand-top { gap: 8px; }
-  .brand-avatar { width: 44px; height: 44px; border-radius: 8px; }
-  .brand-name { font-size: 13.5px; white-space: nowrap; line-height: 1.2; }
-  .brand-sub { display: none; }
-  .brand-rank { padding: 2px 6px; font-size: 12px; letter-spacing: 0.5px; white-space: nowrap; line-height: 1.25; }
-  #nav { display: none; }
-  .side-weapon {
-    margin: 0; padding: 3px 6px; gap: 2px; flex: 1; max-width: 190px; min-width: 110px;
-  }
-  .side-weapon img { width: 100%; height: 48px; border-radius: 6px; }
-  .side-weapon-name { font-size: 10px; }
-  .side-weapon-tip { display: none; }
+  /* 顶部重新排布：左=赏金与同步，中=枪械展示(枪口朝左绝不对头像)，右=头像与军衔 */
   .side-points {
-    margin-top: 0; padding: 5px 8px; font-size: 11px; line-height: 1.35;
-    text-align: right; flex: 0 0 auto; min-width: 0; white-space: normal;
+    order: 1; margin-top: 0; padding: 6px 10px; font-size: 11px; line-height: 1.35;
+    text-align: left; flex: 0 0 auto; min-width: 0; white-space: normal;
+    display: flex; flex-direction: column; justify-content: center;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(148,163,184,.25); border-radius: 10px;
   }
-  .side-points b { font-size: 15px; }
-  .side-points .sync-pill { margin-top: 3px; font-size: 10.5px; padding: 1px 6px; white-space: nowrap; }
-  main { padding: 14px 12px 84px; }
-  .cf-banner { padding: 14px 16px; }
-  .cf-hero-img { width: 78px; height: 78px; }
-  .cf-banner h1 { font-size: 19px; }
+  .side-points b { font-size: 16px; }
+  .side-points .sync-pill { margin-top: 3px; font-size: 10px; padding: 1px 6px; white-space: nowrap; }
+  .side-weapon {
+    order: 2; margin: 0; padding: 4px 8px; gap: 2px; flex: 1; max-width: 240px; min-width: 120px;
+    justify-content: center; background: rgba(12,19,28,.85); border: 1px solid rgba(16,185,129,.4); border-radius: 10px;
+  }
+  .side-weapon img { width: 100%; height: 44px; border-radius: 6px; object-fit: contain; background: transparent; border: none; }
+  .side-weapon-name { font-size: 10.5px; color: #cbd5e1; }
+  .side-weapon-tip { display: none; }
+  .brand {
+    order: 3; flex-direction: row; align-items: center; gap: 0;
+    padding: 6px 10px; margin-bottom: 0; flex-shrink: 0;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(251,191,36,.38); border-radius: 10px;
+  }
+  .brand-top { flex-direction: row-reverse; gap: 8px; align-items: center; }
+  .brand-avatar { width: 46px; height: 46px; border-radius: 9px; border-width: 1.5px; box-shadow: none; }
+  .brand-name { font-size: 13px; white-space: nowrap; line-height: 1.25; text-align: right; }
+  .brand-sub { display: none; }
+  .brand-rank {
+    margin-top: 3px; padding: 2px 7px; font-size: 11px; letter-spacing: 0.5px;
+    white-space: nowrap; line-height: 1.2; border: none; border-radius: 6px;
+    background: rgba(251,191,36,.18); text-shadow: none;
+  }
+  #nav { display: none; }
+  main { padding: 12px 12px 84px; }
+  .cf-banner { padding: 14px 16px; flex-wrap: nowrap; gap: 12px; }
+  .cf-banner-left { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .cf-banner-right { gap: 10px; }
+  .cf-hero-img { width: 64px; height: 64px; border-radius: 12px; }
+  .cf-banner h1 { font-size: 18px; }
+  .cf-banner .sub { font-size: 12px; }
   .grid-4, .grid-3, .grid-2, .learn-grid { grid-template-columns: 1fr !important; }
   .q-options { grid-template-columns: 1fr; }
   .q-card { padding: 18px 16px; }

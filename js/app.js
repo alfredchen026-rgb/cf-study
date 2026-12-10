@@ -388,14 +388,16 @@
       })()}
       <div class="cf-banner">
         <div class="cf-banner-left">
-          <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换三角洲特战干员">
           <div>
             <div class="cf-tag">🔺 ${esc(av.name)} · ${lv.name} · 🔫 ${esc(curWeapon().name)}</div>
             <h1>${hello}，${esc(s.profile.name)}！准备空降特训！</h1>
             <div class="sub">${today} · ${Course.semester().label} · 第 ${Course.weekNo()} 周 · 每日目标：稳赚 ¥1.00 赏金</div>
           </div>
         </div>
-        <button class="btn big ${checked ? 'ghost' : 'orange'}" id="checkinBtn" ${checked ? 'disabled' : ''}>${checked ? '✅ 今日已报到' : '🎯 战前签到 +¥' + fmt(Points.val('checkin'))}</button>
+        <div class="cf-banner-right">
+          <button class="btn ${checked ? 'ghost' : 'orange'}" id="checkinBtn" ${checked ? 'disabled' : ''}>${checked ? '✅ 已报到' : '🎯 战前签到 +¥' + fmt(Points.val('checkin'))}</button>
+          <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换三角洲特战干员">
+        </div>
       </div>
       <div id="tacticalMapBox"></div>
       <div class="grid grid-4" style="margin-top:15px">
