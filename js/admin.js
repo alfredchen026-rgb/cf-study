@@ -470,11 +470,11 @@
         const res = await AIHelper.parseDingTalkHomework(ddImages, rawText);
         const p = Store.plan();
         p.school = res.school;
-        p.extra = res.extra;
+        if (!p.extra || !p.extra.length) p.extra = Store.defaultExtra();
+        p.extraInited = true;
         p.schoolAwarded = false;
-        p.extraAwarded = {};
         if ($('#ddBroadcastAll') && $('#ddBroadcastAll').checked) {
-          await Store.broadcastHomework(res.school, res.extra);
+          await Store.broadcastHomework(p.school, p.extra);
           UI.toast(`已生成并同步给全部 ${children.length} 个孩子`);
         } else {
           Store.save();

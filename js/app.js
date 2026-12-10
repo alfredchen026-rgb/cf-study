@@ -665,7 +665,7 @@
   routes.homework = v => {
     const day = Store.day(), rate = Points.completionRate(), plan = Store.plan();
     const schoolDone = plan.school.filter(x => x.done).length;
-    const schoolAllDone = plan.school.length > 0 && schoolDone === plan.school.length;
+    const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
     const fbBadge = fb => {
       if (/全对|全部正确|完全正确/.test(fb)) return { cls: 'green', label: '✅ 全对', color: '#15803d' };
@@ -694,7 +694,7 @@
       </details>`;
     };
 
-    const planHtml = plan.school.length ? `
+    const schoolCardHtml = plan.school.length ? `
       <div class="card" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
@@ -712,14 +712,17 @@
           </div>
           ${renderFbFold(item.feedback, 'AI 教官批改')}
         </div>`).join('')}
-      </div>
+      </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
+        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持拍照 AI 批改错题）。</div>
+      </div>`;
 
+    const planHtml = `${schoolCardHtml}
       <div class="card" style="border-top:4px solid #8b5cf6;margin-bottom:18px;${schoolAllDone ? '' : 'opacity:.72'}">
         <div class="row space">
-          <h2 style="margin:0">🚀 第二关：课外拓展作业清单（每项 +¥${fmt(Points.val('extraHwItem'))}，上限 ¥${fmt(Points.val('extraHwCap'))}）</h2>
+          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +¥${fmt(Points.val('extraHwItem'))}，上限 ¥${fmt(Points.val('extraHwCap'))}）</h2>
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
-        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '学校作业已完成！有余力可以挑选下面的课外拓展任务继续赚赏金：' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
+        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可直接拍照让 AI 教官检查指导（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
         ${plan.extra.map((item, idx) => {
           const validAct = (item.action === 'oral' && item.subject !== 'math') ? '' : (item.action === 'repeat' && item.subject !== 'english') ? '' : (item.action || '');
           return `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
@@ -734,8 +737,6 @@
           ${renderFbFold(item.feedback, 'AI 教官批改')}
         </div>`;
         }).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
-      </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
-        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 学校当天作业清单</b> 和 <b>🚀 课外拓展清单</b>（支持拍照 AI 批改错题）。</div>
       </div>`;
 
     v.innerHTML = `<h1>✏️ 每日作战作业</h1>
@@ -812,6 +813,10 @@
     });
     v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => {
       const act = b.dataset.goAct, sub = b.dataset.goSub;
+      if (act === 'science5') {
+        const u = Course.currentUnit('science');
+        return startQuiz({ mode: 'practice', subject: 'science', title: `科学 · ${u.title} · 单元随机 5 题`, questions: QB.make('science', u.id, 5) });
+      }
       if (act === 'learn' && sub && C.semesters.up.subjects[sub]) return go('learn', sub);
       if (act === 'homework' && sub && C.semesters.up.subjects[sub]) return startHomework(sub);
       go(act);
@@ -921,7 +926,7 @@
       let match = false;
       if (actType === 'oral' && (item.action === 'oral' || (item.subject === 'math' && /口算|速算/.test(item.text)))) match = true;
       else if (actType === 'repeat' && (item.action === 'repeat' || (item.subject === 'english' && /跟读|复读|单词|句子|朗读/.test(item.text)))) match = true;
-      else if ((actType === 'quiz' || actType === 'learn' || actType === 'homework') && sub && item.subject === sub && (item.action === 'learn' || item.action === 'homework' || item.action === 'practice')) match = true;
+      else if ((actType === 'quiz' || actType === 'learn' || actType === 'homework') && sub && item.subject === sub && (item.action === 'learn' || item.action === 'homework' || item.action === 'practice' || item.action === 'science5')) match = true;
       if (match) {
         item.done = true;
         Points.extraTaskDone(Store.today(), item.id, item.text);

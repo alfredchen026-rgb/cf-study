@@ -651,10 +651,27 @@
       if (!state.daily[date]) state.daily[date] = { homework: {}, flags: {} };
       return state.daily[date];
     },
+    defaultExtra(date) {
+      date = date || todayStr();
+      return [
+        { id: 'fix_cn_' + date, subject: 'chinese', text: '每天课本最后的生词表，1个单元，抄3遍，带拼音', action: '', done: false, feedback: '' },
+        { id: 'fix_en_' + date, subject: 'english', text: '每天课本最后的生词表，1个单元，抄3遍，带拼音', action: '', done: false, feedback: '' },
+        { id: 'fix_ma_' + date, subject: 'math',    text: '自主计算练习1页，应用题练习1页', action: '', done: false, feedback: '' },
+        { id: 'fix_sc_' + date, subject: 'science', text: '单元内随机出题 5 道（点去练习直接作答）', action: 'science5', done: false, feedback: '' }
+      ];
+    },
     plan(date) {
       date = date || todayStr();
       if (!state.schoolPlan) state.schoolPlan = {};
-      if (!state.schoolPlan[date]) state.schoolPlan[date] = { school: [], extra: [], schoolAwarded: false, extraAwarded: {} };
+      if (!state.schoolPlan[date]) {
+        state.schoolPlan[date] = { school: [], extra: Store.defaultExtra(date), schoolAwarded: false, extraAwarded: {}, extraInited: true };
+      } else {
+        const p = state.schoolPlan[date];
+        if (!p.extraInited && (!p.extra || !p.extra.length)) {
+          p.extra = Store.defaultExtra(date);
+          p.extraInited = true;
+        }
+      }
       return state.schoolPlan[date];
     },
     exportJSON() { return JSON.stringify(state, null, 2); },
