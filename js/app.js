@@ -636,7 +636,9 @@
     const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
     const fbBadge = fb => {
-      if (/全对|全部正确|完全正确/.test(fb)) return { cls: 'green', label: '✅ 全对', color: '#15803d' };
+      if (/照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成/.test(fb)) return { cls: 'red', label: '🚫 照片不符', color: '#dc2626' };
+      const firstLine = String(fb || '').split(/\n/)[0] || '';
+      if (/全对|全部正确|完全正确/.test(firstLine)) return { cls: 'green', label: '✅ 全对', color: '#15803d' };
       if (/部分错误|错题|有[1-9一二两三四五]道|需要修改|漏题/.test(fb)) return { cls: 'orange', label: '⚠️ 部分错误', color: '#c2410c' };
       return { cls: '', label: '📝 已批改', color: '#0369a1' };
     };
@@ -649,7 +651,8 @@
     const renderFbFold = (fb, title) => {
       if (!fb) return '';
       const b = fbBadge(fb);
-      return `<details style="margin-top:8px">
+      const isMismatch = b.cls === 'red';
+      return `<details style="margin-top:8px"${isMismatch ? ' open' : ''}>
         <summary style="cursor:pointer;font-weight:bold;color:${b.color};user-select:none">
           <span class="pill ${b.cls}">${b.label}</span> ${title}（点击展开/收起评语）
         </summary>
@@ -744,7 +747,9 @@
         const sLabel = (C.semesters.up.subjects[item.subject] && subName(item.subject)) || item.subject || '综合';
         const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls);
         item.feedback = fb;
-        const allRight = /全对|全部正确|完全正确/.test(fb);
+        const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
+        const firstLine = String(fb || '').split(/\n/)[0] || '';
+        const allRight = !mismatch && /全对|全部正确|完全正确/.test(firstLine);
         if (allRight) {
           item.done = true;
           if (isExtra) Points.extraTaskDone(Store.today(), item.id, item.text);
@@ -753,7 +758,7 @@
         }
         Store.save();
         UI.close();
-        UI.toast(allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）');
+        UI.toast(mismatch ? '🚫 照片与本项作业不符，未通过！请重拍正确科目作业' : (allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）'));
         go('homework');
         setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN'), 150);
       } catch (err) {
