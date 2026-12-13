@@ -1239,12 +1239,32 @@
     const cur = Course.unitIndex('english');
     if (repeatState.unitIdx === null) repeatState.unitIdx = cur;
     const u = subj.units[repeatState.unitIdx];
-    const rawList = QB.englishRepeatItems(u.id, repeatState.filter);
-    if (!rawList.length) { repeatState.filter = 'all'; repeatState.orderKey = ''; return go('repeat'); }
+    const curList = QB.englishRepeatItems(u.id, repeatState.filter);
+    if (!curList.length) { repeatState.filter = 'all'; repeatState.orderKey = ''; return go('repeat'); }
     const oKey = u.id + '|' + repeatState.filter;
-    if (repeatState.orderKey !== oKey || repeatState.list.length !== rawList.length) {
+    if (repeatState.orderKey !== oKey || !repeatState.list.length) {
       repeatState.orderKey = oKey;
-      repeatState.list = shuffle(rawList);
+      // 以当前单元为主，适当混入以前已学单元的单词/句子温故防遗忘（约占 20%-25%，2~5 项）
+      let reviewItems = [];
+      if (repeatState.unitIdx > 0) {
+        const curTexts = new Set(curList.map(x => String(x.text || '').toLowerCase()));
+        const prevPool = [];
+        for (let pi = 0; pi < repeatState.unitIdx; pi++) {
+          const pu = subj.units[pi];
+          const shortTag = (pu.title || ('U' + (pi + 1))).split(/\s+/)[0] || ('Unit ' + (pi + 1));
+          QB.englishRepeatItems(pu.id, repeatState.filter).forEach(it => {
+            const k = String(it.text || '').toLowerCase();
+            if (!curTexts.has(k)) {
+              curTexts.add(k);
+              prevPool.push(Object.assign({}, it, { isReview: true, unitTag: shortTag }));
+            }
+          });
+        }
+        const revCount = Math.min(prevPool.length, Math.max(2, Math.min(5, Math.round(curList.length * 0.25))));
+        reviewItems = shuffle(prevPool).slice(0, revCount);
+      }
+      repeatState.reviewCount = reviewItems.length;
+      repeatState.list = shuffle(curList.concat(reviewItems));
       repeatState.i = 0;
     }
     const list = repeatState.list;
@@ -1255,6 +1275,7 @@
     const doneMap = (r && r.done) || {};
     const wordCount = QB.englishRepeatItems(u.id, 'word').length;
     const sentCount = QB.englishRepeatItems(u.id, 'sentence').length;
+    const revBadge = repeatState.reviewCount ? ` · 含 ${repeatState.reviewCount} 项温故` : '';
     v.innerHTML = `<div class="rep-shell">
       <div class="rep-top-bar">
         <select id="unitSel">${subj.units.map((x, i) => `<option value="${i}" ${i === repeatState.unitIdx ? 'selected' : ''}>${esc(x.title)}${i === cur ? '（当前）' : ''}</option>`).join('')}</select>
@@ -1267,8 +1288,8 @@
       </div>
       <div class="rep-card">
         <div class="rep-meta">
-          <span><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单元单词' : '💬 单元句子'}</span>${doneMap[item.text] ? ' <span class="pill green">✅ 已得分</span>' : ''}</span>
-          <span>第 <b>${repeatState.i + 1}</b> / ${list.length} · 今日 ¥${fmt(Points.todayPoints('repeat'))}</span>
+          <span><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单词' : '💬 句子'}</span>${item.isReview ? ` <span class="pill" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe">🔁 温故·${esc(item.unitTag)}</span>` : ''}${doneMap[item.text] ? ' <span class="pill green">✅ 已得分</span>' : ''}</span>
+          <span>第 <b>${repeatState.i + 1}</b> / ${list.length}${revBadge} · 今日 ¥${fmt(Points.todayPoints('repeat'))}</span>
         </div>
         <div class="rep-word-box">
           <div class="rep-word-txt ${item.kind === 'word' ? '' : 'sent'}" id="sentBox">${esc(item.text)}</div>
@@ -1300,7 +1321,7 @@
         <div class="row" style="gap:6px;margin-top:8px">${list.map((x, idx) => `<button class="btn small ${idx === repeatState.i ? '' : 'ghost'}" data-jump="${idx}" style="${doneMap[x.text] && idx !== repeatState.i ? 'border:1px solid var(--green);color:var(--green)' : ''}">${doneMap[x.text] ? '✅ ' : (x.kind === 'word' ? '🔤 ' : '💬 ')}${esc(x.text.length > 18 ? x.text.slice(0, 16) + '…' : x.text)}</button>`).join('')}</div>
       </details>
     </div>`;
-    $('#unitSel').onchange = e => { repeatState = { unitIdx: Number(e.target.value), filter: repeatState.filter, i: 0, audioUrl: null }; go('repeat'); };
+    $('#unitSel').onchange = e => { repeatState = { unitIdx: Number(e.target.value), filter: repeatState.filter, i: 0, audioUrl: null, orderKey: '', list: [], reviewCount: 0 }; go('repeat'); };
     v.querySelectorAll('[data-flt]').forEach(b => b.onclick = () => { repeatState.filter = b.dataset.flt; repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); });
     if ($('#reshuffleRepeat')) $('#reshuffleRepeat').onclick = () => { repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); UI.toast('🔀 已重新随机打乱单词顺序！'); };
     v.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { repeatState.i = Number(b.dataset.jump); repeatState.audioUrl = null; go('repeat'); });
@@ -1370,17 +1391,27 @@
   /* ================= 极速口算靶场 ================= */
   routes.oral = v => {
     v.innerHTML = `<h1>⚡ 极速口算靶场</h1>
-      <div class="sub">60 秒连射口算（加减乘除）。答对 15/20/25 题分别奖 ¥0.05 / ¥0.10 / ¥0.15，打破个人纪录再 +¥${fmt(Points.val('oralRecord'))}。最高纪录：<b>${Store.state.oral.best || 0}</b> 题</div>
+      <div class="sub">60 秒连射口算（加减乘除）。答对 <b>5 / 10 / 15 题</b>分别奖 ¥0.05 / ¥0.10 / ¥0.15，打破个人纪录再 +¥${fmt(Points.val('oralRecord'))}。最高纪录：<b>${Store.state.oral.best || 0}</b> 题</div>
       <div class="card" style="text-align:center;max-width:600px;margin:0 auto"><button class="btn big orange" id="oralStart">🔥 开始连射挑战！</button></div>`;
     $('#oralStart').onclick = () => {
       let ok = 0, wrong = 0, q = BANK.mathOral(); const end = Date.now() + 60000;
       const card = v.querySelector('.card');
       const draw = () => {
         card.innerHTML = `<div class="row space"><span class="timer" id="oralT">⏱ 60</span><span>🎯 命中 ${ok}　❌ 脱靶 ${wrong}</span></div>
-          <div style="font-size:56px;margin:30px 0;font-weight:bold">${q.q} = ?</div>
-          <input class="q-input" id="oralIn" style="text-align:center" autocomplete="off"><div class="muted" style="margin-top:8px">输入答案后按回车</div>`;
+          <div style="font-size:56px;margin:26px 0;font-weight:bold">${q.q} = ?</div>
+          <div class="row" style="justify-content:center;gap:10px;max-width:340px;margin:0 auto">
+            <input class="q-input" id="oralIn" type="number" inputmode="numeric" pattern="[0-9]*" style="text-align:center;flex:1;max-width:200px" autocomplete="off" placeholder="输入得数">
+            <button type="button" class="btn green" id="oralSubmit" style="height:48px;padding:0 20px">✅ 下一题</button>
+          </div>
+          <div class="muted" style="margin-top:8px">输入数字后按回车或点【✅ 下一题】</div>`;
         const inp = $('#oralIn'); inp.focus();
-        inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim() !== '') { if (Number(inp.value) === q.a) { ok++; if (window.SoundFX) SoundFX.success(); } else wrong++; q = BANK.mathOral(); draw(); } };
+        const checkAndNext = () => {
+          if (inp.value.trim() === '') return;
+          if (Number(inp.value) === q.a) { ok++; if (window.SoundFX) SoundFX.success(); } else wrong++;
+          q = BANK.mathOral(); draw();
+        };
+        inp.onkeydown = e => { if (e.key === 'Enter') checkAndNext(); };
+        $('#oralSubmit').onclick = checkAndNext;
       };
       draw();
       activeTimer = setInterval(() => {
