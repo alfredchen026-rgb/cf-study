@@ -674,7 +674,7 @@
         <div class="muted" style="margin:6px 0 12px">先认真完成学校老师在钉钉布置的作业。做完一项可点 <b>📸 拍照检查</b> 让 AI 教官批改并指导错题，或由家长验收通过！</div>
         ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
           <div class="row space">
-            <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} <b>${idx + 1}. ${esc(item.text)}</b></div>
+            <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
             <div class="row">
               <label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
               <label class="btn small ghost">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>

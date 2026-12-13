@@ -661,7 +661,8 @@
       ];
     },
     plan(date) {
-      date = date || todayStr();
+      const today = todayStr();
+      date = date || today;
       if (!state.schoolPlan) state.schoolPlan = {};
       if (!state.schoolPlan[date]) {
         state.schoolPlan[date] = { school: [], extra: Store.defaultExtra(date), schoolAwarded: false, extraAwarded: {}, extraInited: true };
@@ -670,6 +671,35 @@
         if (!p.extraInited && (!p.extra || !p.extra.length)) {
           p.extra = Store.defaultExtra(date);
           p.extraInited = true;
+        }
+      }
+      // 跨天自动顺延：如果之前日期（如周五）还有未完成的学校作业，自动移到今天顶部继续挂着，直到完成或家长手动点完成/删除
+      if (date === today) {
+        const cur = state.schoolPlan[today];
+        if (!Array.isArray(cur.school)) cur.school = [];
+        const existingIds = new Set(cur.school.map(x => x.id));
+        const carried = [];
+        const pastDates = Object.keys(state.schoolPlan).filter(d => d < today).sort();
+        pastDates.forEach(d => {
+          const old = state.schoolPlan[d];
+          if (!old || !Array.isArray(old.school) || !old.school.length) return;
+          const remain = [];
+          old.school.forEach(item => {
+            if (!item.done) {
+              if (!existingIds.has(item.id)) {
+                existingIds.add(item.id);
+                carried.push(Object.assign({}, item, { fromDate: item.fromDate || d }));
+              }
+            } else {
+              remain.push(item);
+            }
+          });
+          if (remain.length !== old.school.length) old.school = remain;
+        });
+        if (carried.length) {
+          cur.school = carried.concat(cur.school);
+          cur.schoolAwarded = false;
+          try { Store.save(); } catch (e) {}
         }
       }
       return state.schoolPlan[date];

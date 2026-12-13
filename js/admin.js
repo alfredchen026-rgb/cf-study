@@ -214,9 +214,12 @@
               ${plan.school.map(x => `<div class="p-list-item">
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
                   <span class="p-dot ${esc(x.subject)}"></span>
-                  <span style="font-size:13.5px;${x.done ? 'color:#94a3b8;text-decoration:line-through;' : 'color:#0f172a;font-weight:500;'}word-break:break-word">${esc(subLabel(x.subject))} · ${esc(x.text)}</span>
+                  <span style="font-size:13.5px;${x.done ? 'color:#94a3b8;text-decoration:line-through;' : 'color:#0f172a;font-weight:500;'}word-break:break-word">${x.fromDate ? `<span style="display:inline-block;padding:1px 6px;border-radius:6px;background:#fef3c7;color:#b45309;font-size:11px;font-weight:700;margin-right:4px">补做 ${esc(x.fromDate.slice(5))}</span>` : ''}${esc(subLabel(x.subject))} · ${esc(x.text)}</span>
                 </div>
-                <button type="button" class="p-btn sm soft" data-del-school="${x.id}" style="flex-shrink:0">删</button>
+                <div style="display:flex;gap:6px;flex-shrink:0">
+                  <button type="button" class="p-btn sm ${x.done ? 'soft' : 'soft-blue'}" data-done-school="${x.id}">${x.done ? '已完成' : '✔ 完成'}</button>
+                  <button type="button" class="p-btn sm soft" data-del-school="${x.id}">删</button>
+                </div>
               </div>`).join('') || '<div style="font-size:13px;color:#94a3b8;padding:8px 0">今天还没有发布学校作业</div>'}
             </div>
             <div style="display:flex;gap:8px;padding-top:4px">
@@ -469,7 +472,8 @@
       try {
         const res = await AIHelper.parseDingTalkHomework(ddImages, rawText);
         const p = Store.plan();
-        p.school = res.school;
+        const pendingCarry = (p.school || []).filter(x => !x.done && x.fromDate);
+        p.school = pendingCarry.concat(res.school);
         if (!p.extra || !p.extra.length) p.extra = Store.defaultExtra();
         p.extraInited = true;
         p.schoolAwarded = false;
@@ -487,6 +491,15 @@
         $('#ddParseMsg').innerHTML = '<span style="color:#dc2626">' + esc(err.message) + '</span>';
       }
     };
+    document.querySelectorAll('[data-done-school]').forEach(b => b.onclick = () => {
+      const p = Store.plan();
+      const it = p.school.find(x => x.id === b.dataset.doneSchool);
+      if (!it) return;
+      it.done = !it.done;
+      Store.save();
+      if (it.done) Points.checkSchoolPlan(Store.today());
+      render();
+    });
     document.querySelectorAll('[data-del-school]').forEach(b => b.onclick = () => {
       const p = Store.plan(); p.school = p.school.filter(x => x.id !== b.dataset.delSchool); Store.save(); render();
     });
