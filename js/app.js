@@ -21,16 +21,18 @@
     { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
   ];
   const DELTA_MAPS = [
-    { id: 'dam',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: '阿萨拉水力发电枢纽 · 每日必刷主战场' },
-    { id: 'valley',  name: '长弓溪谷', img: 'assets/delta/maps/map_valley.jpg',  desc: '水边森林与铁路码头 · 情报侦察战区' },
-    { id: 'space',   name: '航天基地', img: 'assets/delta/maps/map_space.jpg',   desc: '哈夫克发射中心 · 高价值物资战区' },
-    { id: 'bakkesh', name: '巴克什',   img: 'assets/delta/maps/map_bakkesh.jpg', desc: '海港新城与尖塔 · 特战精英行动区' }
+    { id: 'dam',     stars: '⭐',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: 'Lv.1 入门基础区 · 巩固本单元核心考点' },
+    { id: 'valley',  stars: '⭐⭐',   name: '长弓溪谷', img: 'assets/delta/maps/map_valley.jpg',  desc: 'Lv.2 能力提升区 · 语数英进阶综合拉练' },
+    { id: 'bakkesh', stars: '⭐⭐⭐', name: '巴克什',   img: 'assets/delta/maps/map_bakkesh.jpg', desc: 'Lv.3 思维攻坚区 · 跨单元数科突围挑战' },
+    { id: 'space',   stars: '⭐⭐⭐⭐', name: '航天基地', img: 'assets/delta/maps/map_space.jpg',   desc: 'Lv.4 巅峰战神区 · 超纲侦察 & 奥数试炼' }
   ];
   function getCurMap() {
     const id = localStorage.getItem('df_active_map') || 'dam';
     return DELTA_MAPS.find(m => m.id === id) || DELTA_MAPS[0];
   }
   function setCurMap(id) { try { localStorage.setItem('df_active_map', id); } catch (e) {} }
+  function getCurMapMode() { return localStorage.getItem('df_active_map_mode') === 'secret' ? 'secret' : 'conf'; }
+  function setCurMapMode(m) { try { localStorage.setItem('df_active_map_mode', m === 'secret' ? 'secret' : 'conf'); } catch (e) {} }
   function curAvatar() {
     const p = Store.state.profile;
     if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '自定义三角洲干员造型' };
@@ -250,6 +252,165 @@
       } else if (g) {
         UI.celebrateGunUnlock(g);
       }
+    },
+    closeChalk() {
+      if (UI._chalkTimer) { clearTimeout(UI._chalkTimer); UI._chalkTimer = null; }
+      Speech.stopAudio();
+      const ov = $('#chalkOverlay');
+      if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
+    },
+    playChalkboard(q) {
+      if (!q) return;
+      const ansText = QB.answerText(q);
+      const anim = q.anim || {
+        title: '🧑‍🏫 教官黑板分步精讲',
+        steps: [
+          { visual: 'formula', data: { lines: ['📌 审题：', String(q.q || '').slice(0, 72)], rule: q.hint || '先抓住题目里的关键信息！' }, caption: '第一步：仔细读题，圈出关键数字与条件。', say: '我们先仔细审题。' + String(q.q || '').replace(/【[^】]+】/g, '') },
+          { visual: 'formula', data: { lines: ['✅ 正确答案：' + ansText, '💡 思路：' + String(q.e || '')], rule: '理解过程比背答案更重要！' }, caption: '第二步：对照讲解理清解题思路！', say: '正确答案是：' + ansText + '。' + String(q.e || '') }
+        ]
+      };
+      const steps = anim.steps || [];
+      if (!steps.length) return;
+      let ov = $('#chalkOverlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'chalkOverlay';
+        document.body.appendChild(ov);
+      }
+      ov.classList.remove('hidden');
+
+      const renderVisual = (st) => {
+        const d = st.data || {};
+        if (st.visual === 'trees') {
+          const n = d.gaps || 5;
+          const stepX = 300 / n;
+          let svg = `<svg viewBox="0 0 360 120" style="width:100%;max-width:360px;height:125px">
+            <line x1="30" y1="88" x2="330" y2="88" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>`;
+          for (let i = 0; i < n; i++) {
+            const x1 = 30 + i * stepX, x2 = x1 + stepX;
+            svg += `<line x1="${x1}" y1="82" x2="${x1}" y2="94" stroke="#94a3b8" stroke-width="2"/>
+              <text x="${(x1 + x2) / 2}" y="108" fill="#a7f3d0" font-size="11" text-anchor="middle">${d.dist}m</text>`;
+          }
+          svg += `<line x1="330" y1="82" x2="330" y2="94" stroke="#94a3b8" stroke-width="2"/>`;
+          if (d.showTrees) {
+            const startI = d.mode === 'none' ? 1 : 0;
+            const endI = d.mode === 'both' ? n : (d.mode === 'one' ? n - 1 : n - 1);
+            for (let i = startI; i <= endI; i++) {
+              const tx = 30 + i * stepX;
+              svg += `<text x="${tx}" y="68" font-size="24" text-anchor="middle">🌳</text>`;
+            }
+          }
+          return svg + `</svg>`;
+        }
+        if (st.visual === 'bars') {
+          const wA = 220, wB = Math.max(70, Math.round(220 * (d.valB / Math.max(1, d.valA))));
+          return `<svg viewBox="0 0 360 130" style="width:100%;max-width:360px;height:130px">
+            <text x="14" y="42" fill="#fde047" font-size="14" font-weight="bold">${esc(d.labelA)}</text>
+            <rect x="65" y="24" width="${wB}" height="24" rx="6" fill="#34d399"/>
+            <rect x="${65 + wB}" y="24" width="${wA - wB}" height="24" rx="6" fill="${d.phase === 2 && !d.askBig ? '#ef4444' : '#f59e0b'}"/>
+            <text x="${65 + wB + (wA - wB) / 2}" y="40" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">+${d.diff}</text>
+            <text x="14" y="92" fill="#93c5fd" font-size="14" font-weight="bold">${esc(d.labelB)}</text>
+            <rect x="65" y="74" width="${wB}" height="24" rx="6" fill="#38bdf8"/>
+            ${d.phase === 2 && d.askBig ? `<rect x="${65 + wB}" y="74" width="${wA - wB}" height="24" rx="6" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="4,3"/><text x="${65 + wB + (wA - wB) / 2}" y="90" fill="#fde047" font-size="11" text-anchor="middle">补${d.diff}</text>` : ''}
+            <text x="300" y="64" fill="#fef08a" font-size="13" font-weight="bold">共 ${d.sum}</text>
+          </svg>`;
+        }
+        if (st.visual === 'chicken_rabbit') {
+          let row = '';
+          const cnt = Math.min(10, d.heads || 6);
+          for (let i = 0; i < cnt; i++) {
+            const isRab = d.phase === 2 && i < (d.rabbits || 0);
+            row += `<div style="display:inline-block;margin:4px 6px;text-align:center"><div style="font-size:28px">${isRab ? '🐰' : '🐔'}</div><div style="font-size:11px;color:${isRab ? '#fde047' : '#a7f3d0'}">${isRab ? '4条腿(+2)' : '2条腿'}</div></div>`;
+          }
+          return `<div style="text-align:center">${row}<div style="margin-top:8px;font-size:13px;color:#fde047;font-weight:bold">${d.phase === 1 ? `全当成鸡：${d.heads}×2 = ${d.allChickenLegs} 条腿` : `多出 ${d.extraLegs} 条腿 → 换出 ${d.rabbits} 只兔子！`}</div></div>`;
+        }
+        if (st.visual === 'cycle') {
+          const pat = d.pattern || [];
+          const targetIdx = d.rem === 0 ? pat.length - 1 : d.rem - 1;
+          const balls = pat.map((c, idx) => `<div style="display:inline-flex;flex-direction:column;align-items:center;margin:0 8px">
+            <div style="width:42px;height:42px;border-radius:50%;background:${c.hex};border:${d.highlight && idx === targetIdx ? '4px solid #fde047' : '2px solid #fff'};display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-size:15px">${c.name}</div>
+            <div style="font-size:11px;color:#cbd5e1;margin-top:4px">第${idx + 1}个</div>
+          </div>`).join('');
+          return `<div style="text-align:center"><div style="font-size:12px;color:#a7f3d0;margin-bottom:10px">循环周期 = ${d.k}（每 ${d.k} 个为一组）</div><div>${balls}</div>${d.highlight ? `<div style="margin-top:10px;font-size:14px;color:#fde047;font-weight:bold">${d.pos} ÷ ${d.k} = ${d.groups} 组 …… 余 ${d.rem}</div>` : ''}</div>`;
+        }
+        if (st.visual === 'flow') {
+          const arrow = d.reverse ? '⬅' : '➡';
+          return `<div style="text-align:center;font-size:15px;font-weight:bold;line-height:2.2">
+            <div style="color:${d.reverse ? '#fde047' : '#a7f3d0'}">${d.reverse ? '⏪ 火车倒着开（加变减，乘变除）' : '⏩ 按题意正着画'}</div>
+            <div style="font-size:18px;margin-top:6px">
+              <span style="padding:5px 12px;border-radius:8px;background:#1e3a2f;border:1px solid #34d399">${d.start}</span>
+              <span style="margin:0 6px;color:#fde047">${arrow} ${d.reverse ? '÷' + d.mul : '×' + d.mul}</span>
+              <span style="padding:5px 12px;border-radius:8px;background:#1e3a2f;border:1px solid #34d399">${d.reverse ? d.mid : '?'}</span>
+              <span style="margin:0 6px;color:#fde047">${arrow} ${d.reverse ? '-' + d.add : '+' + d.add}</span>
+              <span style="padding:5px 12px;border-radius:8px;background:#3b2414;border:1px solid #fbbf24;color:#fde047">${d.end}</span>
+            </div>
+          </div>`;
+        }
+        if (st.visual === 'segments') {
+          const n = d.pts || 4, gap = 280 / (n - 1);
+          const names = 'ABCDEFG';
+          let svg = `<svg viewBox="0 0 340 120" style="width:100%;max-width:340px;height:125px">
+            <line x1="30" y1="88" x2="310" y2="88" stroke="#fde047" stroke-width="3"/>`;
+          if (d.showArcs) {
+            for (let i = 0; i < n; i++) {
+              for (let j = i + 1; j < n; j++) {
+                const x1 = 30 + i * gap, x2 = 30 + j * gap, h = 16 + (j - i) * 14;
+                svg += `<path d="M ${x1} 86 Q ${(x1 + x2) / 2} ${86 - h} ${x2} 86" fill="none" stroke="${i === 0 ? '#34d399' : '#38bdf8'}" stroke-width="1.8" opacity="0.85"/>`;
+              }
+            }
+          }
+          for (let i = 0; i < n; i++) {
+            const x = 30 + i * gap;
+            svg += `<circle cx="${x}" cy="88" r="5" fill="#fff"/><text x="${x}" y="108" fill="#fde047" font-size="13" font-weight="bold" text-anchor="middle">${names[i]}</text>`;
+          }
+          return svg + `</svg>`;
+        }
+        // formula / default
+        return `<div style="width:100%;text-align:left;padding:6px 10px">
+          ${(d.lines || []).map(l => `<div style="font-size:17px;font-weight:800;color:#fef08a;margin:8px 0;line-height:1.5">${esc(l)}</div>`).join('')}
+          ${d.rule ? `<div style="margin-top:12px;padding:8px 12px;border-radius:9px;background:rgba(52,211,153,0.18);border:1px solid #34d399;color:#a7f3d0;font-size:13.5px;font-weight:bold">${esc(d.rule)}</div>` : ''}
+        </div>`;
+      };
+
+      let idx = 0, autoPlay = true;
+      const drawStep = () => {
+        if (UI._chalkTimer) { clearTimeout(UI._chalkTimer); UI._chalkTimer = null; }
+        const st = steps[idx];
+        const pct = Math.round(((idx + 1) / steps.length) * 100);
+        ov.innerHTML = `<div class="chalk-box">
+          <div class="chalk-head">
+            <div class="chalk-title">${esc(anim.title)}（第 ${idx + 1}/${steps.length} 幕）</div>
+            <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 关闭</button>
+          </div>
+          <div class="chalk-prog"><div style="width:${pct}%"></div></div>
+          <div class="chalk-stage">${renderVisual(st)}</div>
+          <div class="chalk-caption">${esc(st.caption)}</div>
+          <div class="chalk-ctrl">
+            <div>
+              <button type="button" class="btn small ghost" id="chalkPrev" style="background:#334155;color:#fff;border:none" ${idx === 0 ? 'disabled' : ''}>⏮ 上一幕</button>
+              <button type="button" class="btn small green" id="chalkReplay">🔊 重听本幕</button>
+              <button type="button" class="btn small orange" id="chalkNext">${idx < steps.length - 1 ? '下一幕 ⏭' : '🔁 重新播放'}</button>
+            </div>
+            <span style="font-size:12px;color:#94a3b8">${autoPlay && idx < steps.length - 1 ? '▶ 自动播放中…' : '已到最后一幕'}</span>
+          </div>
+        </div>`;
+        $('#chalkClose').onclick = () => UI.closeChalk();
+        $('#chalkPrev').onclick = () => { autoPlay = false; if (idx > 0) { idx--; drawStep(); } };
+        $('#chalkReplay').onclick = () => { if (st.say) Speech.speak(st.say, 'zh-CN'); };
+        $('#chalkNext').onclick = () => {
+          autoPlay = false;
+          if (idx < steps.length - 1) { idx++; drawStep(); }
+          else { idx = 0; autoPlay = true; drawStep(); }
+        };
+        if (st.say) Speech.speak(st.say, 'zh-CN');
+        if (autoPlay && idx < steps.length - 1) {
+          const waitMs = Math.max(4800, Math.min(9500, (st.say ? st.say.length : 20) * 230));
+          UI._chalkTimer = setTimeout(() => {
+            if (!ov.classList.contains('hidden') && idx < steps.length - 1) { idx++; drawStep(); }
+          }, waitMs);
+        }
+      };
+      drawStep();
     }
   };
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') UI.close(); });
@@ -493,15 +654,30 @@
         }
       ];
 
+      const mode = getCurMapMode();
+      const mapOps = (day.flags && day.flags.mapOps) || {};
+      const mCfg = (QB.MAP_MISSIONS[mp.id] && QB.MAP_MISSIONS[mp.id][mode]) || QB.MAP_MISSIONS.dam.conf;
+      const mKey = mp.id + '_' + mode;
+      const mDone = !!mapOps[mKey];
+      const confDone = !!mapOps[mp.id + '_conf'];
+      const secDone = !!mapOps[mp.id + '_secret'];
+
       box.innerHTML = `<div class="tmap-card">
         <div class="tmap-head">
           <div>
-            <div class="tmap-title">🗺️ 三角洲战术行动地图 · ${esc(mp.name)}</div>
-            <div style="font-size:12px;color:#94a3b8;margin-top:2px">${esc(mp.desc)} · 点击地图据点直接执行今日任务</div>
+            <div class="tmap-title">🗺️ 三角洲战术行动地图 · ${mp.stars} ${esc(mp.name)}</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px">${esc(mp.desc)}</div>
           </div>
           <div class="tmap-tabs">
-            ${DELTA_MAPS.map(m => `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${esc(m.name)}</button>`).join('')}
+            ${DELTA_MAPS.map(m => `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${m.stars} ${esc(m.name)}</button>`).join('')}
           </div>
+        </div>
+        <div class="tmap-mode-bar">
+          <div class="tmap-modes">
+            <button type="button" class="tmap-mode-btn ${mode === 'conf' ? 'on-conf' : ''}" data-mapmode="conf">🟠 机密行动${confDone ? ' ✅' : ''}</button>
+            <button type="button" class="tmap-mode-btn ${mode === 'secret' ? 'on-secret' : ''}" data-mapmode="secret">🔴 绝密行动${secDone ? ' ✅' : ''}</button>
+          </div>
+          <span style="font-size:11.5px;color:#94a3b8">本战区双难度：${(confDone ? 1 : 0) + (secDone ? 1 : 0)}/2 通关</span>
         </div>
         <div class="tmap-stage" style="background-image:url('${mp.img}')">
           <div class="tmap-hud">📡 战区进度：已占领 ${cleared}/${totalPins} 个据点 · ${canExtract ? '🟢 撤离直升机已就绪' : '🟡 行动进行中'}</div>
@@ -513,6 +689,13 @@
             <span class="tmap-label">${esc(p.label)}</span>
           </button>`).join('')}
         </div>
+        <div class="tmap-op-strip ${mode === 'secret' ? 'secret-mode' : ''}">
+          <div class="tmap-op-info">
+            <div class="tmap-op-name">${mode === 'secret' ? '🔴 绝密拓展副本' : '🟠 机密拓展副本'} · ${esc(mCfg.name)}（+¥${fmt(mCfg.reward)}）</div>
+            <div class="tmap-op-desc">${esc(mCfg.desc)}</div>
+          </div>
+          <button type="button" class="btn small ${mDone ? 'green' : (mode === 'secret' ? 'red' : 'orange')}" id="startMapOpBtn">${mDone ? '✅ 今日已清剿 · 再练' : '🚀 立即出击'}</button>
+        </div>
         <div class="tmap-foot">
           <span>🔴 红色=学校作业　🔵 蓝色=课本预习　🟠 橙色=同步题　🟢 绿色=已占领</span>
           <span style="color:#fbbf24;font-weight:bold">今日已带出：¥${fmt(Points.todayPoints())}</span>
@@ -522,6 +705,24 @@
         setCurMap(btn.dataset.mapid);
         renderTacticalMap();
       });
+      box.querySelectorAll('[data-mapmode]').forEach(btn => btn.onclick = () => {
+        setCurMapMode(btn.dataset.mapmode);
+        renderTacticalMap();
+      });
+      if ($('#startMapOpBtn')) $('#startMapOpBtn').onclick = () => {
+        const res = QB.mapMission(mp.id, mode);
+        startQuiz({
+          mode: 'mapop',
+          subject: 'math',
+          mapId: mp.id,
+          mapMode: mode,
+          missionKey: mKey,
+          passScore: res.cfg.pass,
+          reward: res.cfg.reward,
+          title: `${mp.name}·${mode === 'secret' ? '绝密' : '机密'}｜${res.cfg.name}`,
+          questions: res.questions
+        });
+      };
       box.querySelectorAll('[data-pin]').forEach(btn => btn.onclick = () => {
         const p = pins.find(x => x.id === btn.dataset.pin);
         if (p && p.act) p.act();
@@ -832,13 +1033,15 @@
   function renderQuiz() {
     const v = $('#view'), q = session.questions[session.idx], n = session.questions.length;
     const ans = session.answers[q.id];
-    const modeName = { homework: '每日作战作业', preview: '课本预习闯关', practice: '靶场练习', exam: '实战考卷', mistake: '错题排雷' }[session.mode];
+    const modeName = { homework: '每日作战作业', preview: '课本预习闯关', practice: '靶场练习', exam: '实战考卷', mistake: '错题排雷', mapop: '战区拓展副本' }[session.mode] || '特训任务';
     v.innerHTML = `<div class="quiz-wrap">
       <div class="row space"><h2 style="margin:0">${esc(session.title)}</h2><div class="row"><span class="pill">${modeName}</span>${session.minutes ? '<span class="timer" id="timer"></span>' : ''}</div></div>
       <div class="dots">${session.questions.map((x, i) => `<div class="dot ${i === session.idx ? 'cur' : session.answers[x.id] !== undefined && session.answers[x.id] !== '' ? 'done' : ''}" data-i="${i}">${i + 1}</div>`).join('')}</div>
       <div class="q-card">
-        <div class="q-head">${subTag(q.subject)}<span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
+        <div class="q-head"><span>${subTag(q.subject)}${q.isOlympiad ? '<span class="pill orange" style="margin-left:4px">🧠 奥数思维</span>' : (q.isAhead ? '<span class="pill" style="margin-left:4px">🚀 超前侦察</span>' : '')}</span><span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
+        ${q.hint ? `<div class="q-hint-box">${esc(q.hint)}</div>` : ''}
         <div class="q-stem">${esc(q.q)}</div>
+        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">🎬 不会做？看教官黑板动画讲解</button></div>` : ''}
         ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
         ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
           : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
@@ -851,6 +1054,7 @@
       ${session.idx < n - 1 ? '<div style="text-align:right;margin-top:12px"><button class="btn small ghost" id="submitEarly">提前交卷</button></div>' : ''}
     </div>`;
     if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
+    if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q);
     v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
       const picked = q.o[Number(el.dataset.o)];
       session.answers[q.id] = picked;
@@ -943,6 +1147,16 @@
       results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
       Store.save();
     }
+    if (s.mode === 'mapop') {
+      const passNeed = s.passScore || 80;
+      if (score >= passNeed) {
+        got = Points.mapMissionDone(s.missionKey, s.title, s.reward, true);
+        if (window.SoundFX && SoundFX.extractWin) SoundFX.extractWin();
+        extraTip = `🎉 战区副本通关成功（正确率 ${score}% ≥ ${passNeed}%）！`;
+      } else {
+        extraTip = `当前正确率 ${score}%（需 ≥${passNeed}% 通关拿赏金），点下方「🎬 看黑板动画讲解」弄懂后再战！`;
+      }
+    }
     if ((s.mode === 'preview' || s.mode === 'homework' || s.mode === 'practice') && answered >= Math.min(qs.length, 3)) {
       autoCompleteExtra('quiz', s.subject);
     }
@@ -969,8 +1183,9 @@
           <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力：' + esc(r.q.listen) + '）' : ''}</div>
           <div>你的答案：<b style="color:${r.ok ? 'var(--green)' : 'var(--red)'}">${esc(r.ans === undefined || r.ans === '' ? '（未作答）' : r.ans)}</b>　正确答案：<b style="color:var(--green)">${esc(QB.answerText(r.q))}</b></div>
           <div class="explain">💡 讲解：${esc(r.q.e)}</div>
-          <div class="row" style="margin-top:8px"><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
+          <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 看黑板动画讲解</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
         </div>`).join('')}</div></div>`;
+    v.querySelectorAll('[data-chalk]').forEach(b => b.onclick = () => UI.playChalkboard(results[b.dataset.chalk].q));
     v.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const r = results[b.dataset.say]; Speech.speak(`正确答案是：${QB.answerText(r.q)}。${r.q.e}`.replace(/[×]/g, '乘').replace(/÷/g, '除以').replace(/−/g, '减').replace(/\n/g, '。'), 'zh-CN'); });
     v.querySelectorAll('[data-en]').forEach(b => b.onclick = () => Speech.speak(results[b.dataset.en].q.tts, 'en-US'));
     let onlyWrong = false;

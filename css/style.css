@@ -461,6 +461,68 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   padding: 10px 15px; background: #0f172a; font-size: 12.5px; color: #cbd5e1;
   border-top: 1px solid rgba(148,163,184,0.18);
 }
+/* 地图双难度模式栏（机密行动 / 绝密行动）与战区专属副本条 */
+.tmap-mode-bar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 9px 14px; background: #131e2c; border-bottom: 1px solid rgba(148,163,184,0.18);
+}
+.tmap-modes { display: flex; align-items: center; }
+.tmap-mode-btn {
+  border: 1px solid rgba(148,163,184,0.35); background: rgba(30,41,59,0.75); color: #cbd5e1;
+  border-radius: 999px; padding: 5px 13px; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  margin-right: 7px; font-family: inherit;
+}
+.tmap-mode-btn:last-child { margin-right: 0; }
+.tmap-mode-btn.on-conf { background: linear-gradient(90deg, #f59e0b, #fbbf24); color: #0f172a; border-color: #fde68a; }
+.tmap-mode-btn.on-secret { background: linear-gradient(90deg, #dc2626, #ef4444); color: #fff; border-color: #fca5a5; box-shadow: 0 0 12px rgba(239,68,68,0.45); }
+.tmap-op-strip {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 11px 14px; background: linear-gradient(90deg, #162333, #1a293a);
+  border-top: 1px solid rgba(251,191,36,0.3);
+}
+.tmap-op-strip.secret-mode {
+  background: linear-gradient(90deg, #2a1419, #1f1726);
+  border-top: 1px solid rgba(239,68,68,0.45);
+}
+.tmap-op-info { flex: 1; min-width: 200px; margin-right: 10px; }
+.tmap-op-name { font-size: 14.5px; font-weight: 900; color: #fde047; }
+.tmap-op-strip.secret-mode .tmap-op-name { color: #fca5a5; }
+.tmap-op-desc { font-size: 12px; color: #cbd5e1; margin-top: 3px; }
+.q-hint-box {
+  margin: 0 0 14px; padding: 10px 13px; border-radius: 10px;
+  background: #f3e6cc; border-left: 4px solid #d97706; color: #78350f;
+  font-size: 13.5px; font-weight: 600; line-height: 1.5;
+}
+
+/* ================= 教官动态黑板动画讲解（兼容 iOS 10.3.4） ================= */
+#chalkOverlay {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1250;
+  background: rgba(8, 13, 20, 0.9);
+  display: flex; align-items: center; justify-content: center; padding: 14px;
+}
+#chalkOverlay.hidden { display: none; }
+.chalk-box {
+  width: 100%; max-width: 580px; background: #14281f; color: #f8fafc;
+  border: 6px solid #8c5a2b; border-radius: 16px; padding: 16px 16px 14px;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.65); max-height: 90vh; overflow-y: auto;
+}
+.chalk-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.chalk-title { font-size: 16px; font-weight: 900; color: #fde047; }
+.chalk-prog { height: 6px; background: rgba(255,255,255,0.16); border-radius: 99px; overflow: hidden; margin-bottom: 12px; }
+.chalk-prog > div { height: 100%; background: linear-gradient(90deg, #34d399, #fde047); transition: width 0.35s; }
+@keyframes chalkFade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.chalk-stage {
+  min-height: 195px; background: rgba(10, 24, 18, 0.72);
+  border: 1px dashed rgba(255,255,255,0.22); border-radius: 12px;
+  padding: 14px 12px; display: flex; align-items: center; justify-content: center;
+  animation: chalkFade 0.35s ease;
+}
+.chalk-caption {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(255,255,255,0.08); font-size: 14px; line-height: 1.6; color: #fef9c3;
+}
+.chalk-ctrl { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; flex-wrap: wrap; }
+.chalk-ctrl .btn { margin-right: 6px; margin-top: 4px; }
 
 /* 手机/平板底部导航栏（默认隐藏，小屏显示） */
 .mobile-nav { display: none; }

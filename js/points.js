@@ -329,6 +329,15 @@
       Store.save();
       return Points.award('extraHwItem', pts, '🚀 课外拓展完成：' + (label || '').slice(0, 18));
     },
+    mapMissionDone(missionKey, title, reward, passed) {
+      const day = Store.day();
+      day.flags.mapOps = day.flags.mapOps || {};
+      if (!passed) return 0;
+      if (day.flags.mapOps[missionKey]) return 0;
+      day.flags.mapOps[missionKey] = true;
+      Store.save();
+      return Points.award('mapOp', round2(reward || 0.08), '🗺️ 战区行动通关：' + title);
+    },
     redeem(reward) {
       const s = S();
       if (s.points.balance < reward.cost) return false;

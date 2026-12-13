@@ -221,6 +221,111 @@
       if (filter === 'word') return words;
       if (filter === 'sentence') return sents;
       return words.concat(sents); // 单词为主，单词排在前面，句子排在后面
+    },
+
+    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本（统一 6-8 题） ---------------- */
+    MAP_MISSIONS: {
+      dam: {
+        conf:   { name: '大坝基础巩固', count: 6, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（6题，≥80%通关）' },
+        secret: { name: '大坝易错提速', count: 6, pass: 85, reward: 0.08, desc: '本单元语/数/英易错变式（6题，≥85%通关）' }
+      },
+      valley: {
+        conf:   { name: '溪谷能力提升', count: 7, pass: 80, reward: 0.08, desc: '语/数/英同步能力提升（7题，≥80%通关）' },
+        secret: { name: '溪谷综合拉练', count: 7, pass: 85, reward: 0.12, desc: '已学多单元综合拉练（7题，≥85%通关）' }
+      },
+      bakkesh: {
+        conf:   { name: '巴克什思维攻坚', count: 7, pass: 85, reward: 0.10, desc: '跨单元综合攻坚训练（7题，≥85%通关）' },
+        secret: { name: '尖塔数科突围', count: 7, pass: 90, reward: 0.15, desc: '数学应用 + 科学探究突围（7题，≥90%通关）' }
+      },
+      space: {
+        conf:   { name: '航天超前侦察', count: 8, pass: 85, reward: 0.15, desc: '含下一单元超纲基础题 + 课本页码秘诀（8题，≥85%通关）' },
+        secret: { name: '航天奥数试炼', count: 8, pass: 85, reward: 0.20, desc: '小学经典奥数思维题 + 教官黑板动画讲解（8题，≥85%通关）' }
+      }
+    },
+
+    /** 根据战区与难度（conf 机密 / secret 绝密）生成 6-8 道梯度拓展题 */
+    mapMission(mapId, mode) {
+      const cfg = (QB.MAP_MISSIONS[mapId] && QB.MAP_MISSIONS[mapId][mode]) || QB.MAP_MISSIONS.dam.conf;
+      const subs = Course.enabledSubjects();
+      const hasSub = s => subs.includes(s);
+      const seen = new Set();
+      let qs = [];
+
+      const addFrom = (sub, unitIdx, n, extraMeta) => {
+        if (!hasSub(sub) || n <= 0) return;
+        const units = Course.subject(sub).units;
+        const safeIdx = Math.min(units.length - 1, Math.max(0, unitIdx));
+        const u = units[safeIdx];
+        const batch = QB.make(sub, u.id, n, seen);
+        if (extraMeta) batch.forEach(q => Object.assign(q, extraMeta(u, safeIdx, units.length)));
+        qs = qs.concat(batch);
+      };
+
+      const estPage = (sub, idx, total) => {
+        const bookPages = { chinese: 108, math: 104, english: 72, science: 64 };
+        const maxP = bookPages[sub] || 88;
+        const p1 = Math.max(2, Math.round((idx / Math.max(1, total)) * maxP) + 2);
+        const p2 = Math.min(maxP, p1 + 10);
+        return `第 ${p1}~${p2} 页`;
+      };
+      const subCn = s => ({ chinese: '语文', math: '数学', english: '英语', science: '科学' }[s] || s);
+
+      if (mapId === 'dam' && mode === 'conf') {
+        addFrom('chinese', Course.unitIndex('chinese'), 3);
+        addFrom('math', Course.unitIndex('math'), 3);
+      } else if (mapId === 'dam' && mode === 'secret') {
+        addFrom('chinese', Course.unitIndex('chinese'), 2);
+        addFrom('math', Course.unitIndex('math'), 2);
+        addFrom('english', Course.unitIndex('english'), 2);
+      } else if (mapId === 'valley' && mode === 'conf') {
+        addFrom('english', Course.unitIndex('english'), 3);
+        addFrom('chinese', Course.unitIndex('chinese'), 2);
+        addFrom('math', Course.unitIndex('math'), 2);
+      } else if (mapId === 'valley' && mode === 'secret') {
+        subs.forEach(sub => {
+          const cur = Course.unitIndex(sub);
+          const pickIdx = cur > 0 ? Math.floor(Math.random() * (cur + 1)) : 0;
+          addFrom(sub, pickIdx, 2);
+        });
+      } else if (mapId === 'bakkesh' && mode === 'conf') {
+        subs.forEach(sub => {
+          const cur = Course.unitIndex(sub);
+          const prevIdx = Math.max(0, cur - 1);
+          addFrom(sub, cur, 1);
+          addFrom(sub, prevIdx, 1);
+        });
+      } else if (mapId === 'bakkesh' && mode === 'secret') {
+        addFrom('math', Course.unitIndex('math'), 4);
+        addFrom('science', Course.unitIndex('science'), 3);
+      } else if (mapId === 'space' && mode === 'conf') {
+        // 航天基地 · 机密行动：4 道下一单元超纲基础题（带课本页码通关秘诀） + 4 道当前综合题
+        subs.forEach(sub => {
+          const cur = Course.unitIndex(sub);
+          const units = Course.subject(sub).units;
+          const nextIdx = Math.min(units.length - 1, cur + 1);
+          addFrom(sub, nextIdx, 1, (u, idx, total) => ({
+            isAhead: true,
+            hint: `📖 通关秘诀（超前侦察）：这是一道超纲预习题！翻开《${subCn(sub)}》课本 ${estPage(sub, idx, total)}《${u.title}》就能找到答案线索！`
+          }));
+        });
+        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
+      } else if (mapId === 'space' && mode === 'secret') {
+        // 航天基地 · 绝密行动：6 道小学奥数启蒙题（带动态黑板动画脚本） + 2 道高难数科题
+        if (BANK.olympiad) {
+          const oly = BANK.olympiad(6).map(r => finalize(r, 'math', 'olympiad'));
+          qs = qs.concat(oly);
+        }
+        addFrom('math', Course.unitIndex('math'), 1);
+        addFrom('science', Course.unitIndex('science'), 1);
+      }
+
+      // 精确补齐或裁剪至 cfg.count（6-8 题）
+      while (qs.length < cfg.count) {
+        const sub = pick(subs);
+        addFrom(sub, Course.unitIndex(sub), 1);
+        if (qs.length >= cfg.count) break;
+      }
+      return { cfg, questions: shuffle(qs).slice(0, cfg.count) };
     }
   };
 
