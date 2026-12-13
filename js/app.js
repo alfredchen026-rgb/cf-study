@@ -259,7 +259,7 @@
       const ov = $('#chalkOverlay');
       if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
     },
-    playChalkboard(q) {
+    playChalkboard(q, hintOnly) {
       if (!q) return;
       const ansText = QB.answerText(q);
       const anim = q.anim || {
@@ -269,12 +269,27 @@
           { visual: 'formula', data: { lines: ['✅ 正确答案：' + ansText, '💡 思路：' + String(q.e || '')], rule: '理解过程比背答案更重要！' }, caption: '第二步：对照讲解理清解题思路！', say: '正确答案是：' + ansText + '。' + String(q.e || '') }
         ]
       };
-      const steps = anim.steps || [];
-      if (!steps.length) return;
+      const rawSteps = anim.steps || [];
+      if (!rawSteps.length) return;
+      const steps = hintOnly
+        ? [
+            rawSteps[0],
+            {
+              visual: 'formula',
+              data: {
+                lines: ['🧠 教官黑板思路已画好！', '✏️ 现在轮到特种兵自己动脑算一算最终答案啦～'],
+                rule: '💡 提示：交卷后点击「🎬 看黑板动画讲解」，还能看完整分步算式与必背口诀！'
+              },
+              caption: '思路提示完毕！关掉黑板去选出你的答案吧，交卷后可看完整答案动画～',
+              say: '思路已经画在黑板上了，现在轮到特种兵自己算一算，去选出正确答案吧！交卷后还可以看完整算式讲解哦。'
+            }
+          ]
+        : rawSteps;
       let ov = $('#chalkOverlay');
       if (!ov) {
         ov = document.createElement('div');
         ov.id = 'chalkOverlay';
+        ov.addEventListener('click', e => { if (e.target === ov) UI.closeChalk(); });
         document.body.appendChild(ov);
       }
       ov.classList.remove('hidden');
@@ -1041,7 +1056,7 @@
         <div class="q-head"><span>${subTag(q.subject)}${q.isOlympiad ? '<span class="pill orange" style="margin-left:4px">🧠 奥数思维</span>' : (q.isAhead ? '<span class="pill" style="margin-left:4px">🚀 超前侦察</span>' : '')}</span><span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
         ${q.hint ? `<div class="q-hint-box">${esc(q.hint)}</div>` : ''}
         <div class="q-stem">${esc(q.q)}</div>
-        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">🎬 不会做？看教官黑板动画讲解</button></div>` : ''}
+        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : ''}
         ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
         ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
           : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
@@ -1054,7 +1069,7 @@
       ${session.idx < n - 1 ? '<div style="text-align:right;margin-top:12px"><button class="btn small ghost" id="submitEarly">提前交卷</button></div>' : ''}
     </div>`;
     if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
-    if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q);
+    if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q, true);
     v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
       const picked = q.o[Number(el.dataset.o)];
       session.answers[q.id] = picked;

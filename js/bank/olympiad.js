@@ -2,6 +2,13 @@
 (function () {
   const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const uniqOpts = (ans, cands) => {
+    const s = new Set([String(ans)]);
+    (cands || []).forEach(x => { if (Number(x) > 0) s.add(String(x)); });
+    let d = 1;
+    while (s.size < 4) { s.add(String(Number(ans) + d)); d++; }
+    return Array.from(s).slice(0, 4);
+  };
   const BANK = window.BANK = window.BANK || {};
 
   function genTree() {
@@ -20,7 +27,7 @@
       ans = gaps - 1; modeName = '两端都不栽'; formula = `${totalLen} ÷ ${dist} - 1 = ${ans}（棵）`;
       rule = '两端都不栽：棵数 = 段数 - 1';
     }
-    const opts = Array.from(new Set([String(ans), String(ans + 1), String(Math.max(1, ans - 1)), String(ans + 2)]));
+    const opts = uniqOpts(ans, [ans + 1, ans - 1, ans + 2, ans + 3]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '🌳 奥数·植树问题',
       q: `【奥数·植树问题】一条长 ${totalLen} 米的小路一旁栽树，每隔 ${dist} 米栽 1 棵，如果${modeName}，一共需要栽多少棵树？`,
@@ -62,7 +69,7 @@
     const formula = askBig
       ? `(${sum} + ${diff}) ÷ 2 = ${big}`
       : `(${sum} - ${diff}) ÷ 2 = ${small}`;
-    const opts = Array.from(new Set([String(ans), String(askBig ? small : big), String(ans + 2), String(Math.max(1, ans - 2))]));
+    const opts = uniqOpts(ans, [askBig ? small : big, ans + 2, ans - 2, ans + 4]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '📏 奥数·和差问题',
       q: `【奥数·和差问题】红狼和威龙一共有 ${sum} 枚勋章，红狼比威龙多 ${diff} 枚。请问${askBig ? '红狼' : '威龙'}有多少枚勋章？`,
@@ -107,7 +114,7 @@
     const ans = askRabbit ? rabbits : chickens;
     const allChickenLegs = heads * 2;
     const extraLegs = legs - allChickenLegs;
-    const opts = Array.from(new Set([String(ans), String(askRabbit ? chickens : rabbits), String(ans + 1), String(Math.max(1, ans - 1))]));
+    const opts = uniqOpts(ans, [askRabbit ? chickens : rabbits, ans + 1, ans - 1, ans + 2]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '🐔 奥数·鸡兔同笼',
       q: `【奥数·鸡兔同笼】笼子里有鸡和兔共 ${heads} 只，数一数一共有 ${legs} 条腿。请问笼子里有几只${askRabbit ? '兔子' : '鸡'}？`,
@@ -196,7 +203,7 @@
     const pad = a < 100 ? (100 - a) : (a < 200 ? (200 - a) : (300 - a));
     const roundA = a + pad;
     const ans = a + b;
-    const opts = Array.from(new Set([String(ans), String(ans + pad), String(ans - pad), String(ans + 10)]));
+    const opts = uniqOpts(ans, [ans + pad, ans - pad, ans + 10, ans - 10]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '⚡ 奥数·巧算速算',
       q: `【奥数·巧算凑整】用最巧妙的方法口算：${a} + ${b} = ?`,
@@ -227,7 +234,7 @@
     const mul = pick([2, 3]);
     const add = rand(5, 15);
     const end = start * mul + add;
-    const opts = Array.from(new Set([String(start), String(start + 2), String(Math.max(1, start - 2)), String(start + 4)]));
+    const opts = uniqOpts(start, [start + 2, start - 2, start + 4, start + 1]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '⏪ 奥数·倒推还原',
       q: `【奥数·还原问题】有一个神秘数字，先乘 ${mul}，再加上 ${add}，最后结果是 ${end}。这个神秘数字原来是多少？`,
@@ -258,7 +265,7 @@
     const diff = rand(24, 30);
     const dad = kid + diff;
     const years = rand(5, 12);
-    const opts = Array.from(new Set([String(diff), String(diff + years), String(diff - years), String(dad - years)]));
+    const opts = uniqOpts(diff, [diff + years, diff - years, dad - years, diff + 2]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '🎂 奥数·年龄问题',
       q: `【奥数·年龄问题】今年小羽 ${kid} 岁，爸爸 ${dad} 岁。请问 ${years} 年以后，爸爸比小羽大多少岁？`,
@@ -269,9 +276,9 @@
         steps: [
           {
             visual: 'bars',
-            data: { labelA: '爸爸', labelB: '小羽', valA: dad, valB: kid, diff, sum: dad + kid, phase: 1 },
-            caption: `第一步：先算今年的年龄差：${dad} - ${kid} = ${diff} 岁。`,
-            say: `今年爸爸${dad}岁，小羽${kid}岁，爸爸比小羽大${diff}岁。`
+            data: { labelA: '爸爸', labelB: '小羽', valA: dad, valB: kid, diff: '?', sum: dad + kid, phase: 1 },
+            caption: `第一步：画两条线段表示今年爸爸 ${dad} 岁、小羽 ${kid} 岁，先想想两人今年相差几岁？`,
+            say: `先画出线段图，今年爸爸${dad}岁，小羽${kid}岁。想一想，过了${years}年，爸爸和小羽是不是都同时长大了${years}岁？`
           },
           {
             visual: 'formula',
@@ -291,7 +298,7 @@
     const pts = pick([4, 5, 6]);
     const ans = pts * (pts - 1) / 2;
     const sumExpr = Array.from({ length: pts - 1 }, (_, i) => pts - 1 - i).join(' + ');
-    const opts = Array.from(new Set([String(ans), String(pts - 1), String(ans + 2), String(ans - 1)]));
+    const opts = uniqOpts(ans, [pts - 1, ans + 2, ans - 1, ans + 3]);
     return {
       t: 'c', subject: 'math', isOlympiad: true, tag: '📐 奥数·数线段',
       q: `【奥数·数图形】一条直线上依次标有 ${pts} 个点（A、B、C…），请问这条直线上最多可以数出多少条不同的线段？`,

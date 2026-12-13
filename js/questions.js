@@ -317,11 +317,11 @@
         }
       }
 
-      // 精确补齐或裁剪至 cfg.count（6-8 题）
-      while (qs.length < cfg.count) {
+      // 精确补齐或裁剪至 cfg.count（防止小单元题库耗尽死循环）
+      let guard = 0;
+      while (qs.length < cfg.count && guard++ < 20) {
         const sub = pick(subs);
         addFrom(sub, Course.unitIndex(sub), 1);
-        if (qs.length >= cfg.count) break;
       }
       return { cfg, questions: shuffle(qs).slice(0, cfg.count) };
     }

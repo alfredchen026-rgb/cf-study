@@ -152,8 +152,9 @@
     const custom = (localStorage.getItem(SYNC_URL_KEY) || '').trim().replace(/\/+$/, '');
     if (custom) return custom;
     if (location.protocol === 'http:' || location.protocol === 'https:') {
-      if (/github\.io$/i.test(location.hostname)) return '';
-      return location.origin;
+      const h = location.hostname || '';
+      if (/^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return location.origin;
+      return '';
     }
     return '';
   }
