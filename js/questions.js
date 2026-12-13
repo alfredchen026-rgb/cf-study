@@ -239,7 +239,7 @@
       },
       space: {
         conf:   { name: '航天超前侦察', count: 8, pass: 85, reward: 0.15, desc: '含下一单元超纲基础题 + 课本页码秘诀（8题，≥85%通关）' },
-        secret: { name: '航天奥数试炼', count: 8, pass: 85, reward: 0.20, desc: '小学经典奥数思维题 + 教官黑板动画讲解（8题，≥85%通关）' }
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日 1 道精选小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
       }
     },
 
@@ -310,13 +310,11 @@
         });
         subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
       } else if (mapId === 'space' && mode === 'secret') {
-        // 航天基地 · 绝密行动：6 道小学奥数启蒙题（带动态黑板动画脚本） + 2 道高难数科题
+        // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
         if (BANK.olympiad) {
-          const oly = BANK.olympiad(6).map(r => finalize(r, 'math', 'olympiad'));
+          const oly = BANK.olympiad(1).map(r => finalize(r, 'math', 'olympiad'));
           qs = qs.concat(oly);
         }
-        addFrom('math', Course.unitIndex('math'), 1);
-        addFrom('science', Course.unitIndex('science'), 1);
       }
 
       // 精确补齐或裁剪至 cfg.count（6-8 题）
