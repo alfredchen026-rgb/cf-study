@@ -654,12 +654,31 @@
     },
     defaultExtra(date) {
       date = date || todayStr();
+      const tpl = state.settings && Array.isArray(state.settings.extraTemplate) ? state.settings.extraTemplate : null;
+      if (tpl) {
+        return tpl.map((x, idx) => ({
+          id: 'tpl_' + idx + '_' + date,
+          subject: x.subject || 'other',
+          text: x.text || '',
+          action: x.action || '',
+          done: false,
+          feedback: ''
+        }));
+      }
       return [
         { id: 'fix_cn_' + date, subject: 'chinese', text: '每天课本最后的生词表，1个单元，抄3遍，带拼音', action: '', done: false, feedback: '' },
         { id: 'fix_en_' + date, subject: 'english', text: '每天课本最后的生词表，1个单元，抄3遍，带拼音', action: '', done: false, feedback: '' },
         { id: 'fix_ma_' + date, subject: 'math',    text: '自主计算练习1页，应用题练习1页', action: '', done: false, feedback: '' },
         { id: 'fix_sc_' + date, subject: 'science', text: '单元内随机出题 5 道（点去练习直接作答）', action: 'science5', done: false, feedback: '' }
       ];
+    },
+    saveExtraTemplate(extraList) {
+      if (!state.settings) state.settings = {};
+      state.settings.extraTemplate = (extraList || []).map(x => ({
+        subject: x.subject || 'other',
+        text: x.text || '',
+        action: x.action || ''
+      }));
     },
     plan(date) {
       const today = todayStr();
@@ -674,13 +693,16 @@
           p.extraInited = true;
         }
       }
-      // 跨天自动顺延：如果之前日期（如周五）还有未完成的学校作业，自动移到今天顶部继续挂着，直到完成或家长手动点完成/删除
+      // 跨天自动顺延：仅顺延最近 3 天内（如周五→周六/日/一）未完成的学校作业，避免翻出很久以前的历史测试记录
       if (date === today) {
         const cur = state.schoolPlan[today];
         if (!Array.isArray(cur.school)) cur.school = [];
         const existingIds = new Set(cur.school.map(x => x.id));
         const carried = [];
-        const pastDates = Object.keys(state.schoolPlan).filter(d => d < today).sort();
+        const cut = new Date(today + 'T00:00:00');
+        cut.setDate(cut.getDate() - 3);
+        const minDate = todayStr(cut);
+        const pastDates = Object.keys(state.schoolPlan).filter(d => d < today && d >= minDate).sort();
         pastDates.forEach(d => {
           const old = state.schoolPlan[d];
           if (!old || !Array.isArray(old.school) || !old.school.length) return;

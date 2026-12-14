@@ -504,7 +504,10 @@
       const p = Store.plan(); p.school = p.school.filter(x => x.id !== b.dataset.delSchool); Store.save(); render();
     });
     document.querySelectorAll('[data-del-extra]').forEach(b => b.onclick = () => {
-      const p = Store.plan(); p.extra = p.extra.filter(x => x.id !== b.dataset.delExtra); Store.save(); render();
+      const p = Store.plan();
+      p.extra = p.extra.filter(x => x.id !== b.dataset.delExtra);
+      Store.saveExtraTemplate(p.extra);
+      Store.save(); render();
     });
     $('#addSchBtn').onclick = () => {
       const txt = $('#addSchTxt').value.trim(); if (!txt) return;
@@ -513,7 +516,9 @@
     };
     $('#addExtBtn').onclick = () => {
       const txt = $('#addExtTxt').value.trim(); if (!txt) return;
-      Store.plan().extra.push({ id: Store.uid(), subject: $('#addExtSub').value, text: txt, action: '', done: false, feedback: '' });
+      const p = Store.plan();
+      p.extra.push({ id: Store.uid(), subject: $('#addExtSub').value, text: txt, action: '', done: false, feedback: '' });
+      Store.saveExtraTemplate(p.extra);
       Store.save(); render();
     };
 
