@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="三角洲特训营">
   <title>三角洲特训营 · 小学三年级同步特训</title>
+  <script>if (location.protocol === 'https:' && /pages\.dev|github\.io|netlify\.app/.test(location.hostname)) { document.write('<base href="https://xiaozhushou-d0g1s4hkm6957151d-1461930884.tcloudbaseapp.com/">'); }</script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/delta/op_wolf.jpg">
   <link rel="apple-touch-icon" href="assets/delta/op_wolf.jpg">
@@ -56,7 +57,8 @@
   <script src="js/bundle.student.js?v=1"></script>
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
-      navigator.serviceWorker.register('./sw.js').catch(function(){});
+      var swUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + 'sw.js';
+      navigator.serviceWorker.register(swUrl).catch(function(){});
     }
   </script>
 </body>
