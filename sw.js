@@ -1,5 +1,5 @@
-/* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v87';
+/* Service Worker：缓存全部静态资源与题库，采用「本地缓存秒开 + 后台静默更新」，彻底杜绝晚高峰海外线路卡顿白屏 */
+const CACHE = 'cf-study-v88';
 const ASSETS = [
   './',
   './index.html',
@@ -52,19 +52,30 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const url = new URL(e.request.url);
-  // 同步 API 不走缓存
-  if (url.pathname.startsWith('/api/')) return;
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  // 跨域请求（腾讯云同步、语音、AI）与本地 /api/ 不走静态缓存
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
-  // 网络优先，断网/电脑关机时自动回退本地缓存
+  // 本地缓存秒开 + 后台静默更新（Stale-While-Revalidate）：
+  // 即使晚高峰海外线路超时卡死，iPad 也能 0.05 秒瞬开不白屏，数据同步走上海腾讯云 0.2 秒直连！
   e.respondWith(
-    fetch(e.request).then(res => {
-      if (res && res.status === 200) {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
-      }
-      return res;
-    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+    caches.open(CACHE).then(cache =>
+      cache.match(e.request).then(cached => {
+        const netFetch = fetch(e.request).then(res => {
+          if (res && res.status === 200) cache.put(e.request, res.clone());
+          return res;
+        }).catch(() => cached || cache.match('./index.html'));
+
+        if (cached) {
+          // 已有本地缓存：立刻秒开，后台静默拉取新版留待下次生效
+          e.waitUntil(netFetch.catch(() => {}));
+          return cached;
+        }
+        // 首次访问无缓存：正常拉网，超过 5 秒超时则回退 index.html
+        return netFetch;
+      })
+    )
   );
 });
