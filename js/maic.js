@@ -234,7 +234,7 @@ JSON 严格格式：
 }`;
     const raw = await Promise.race([
       AIHelper.askText(prompt),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 15000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
     ]);
     const parsed = extractJson(raw);
     if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('剧本解析失败');
@@ -262,7 +262,7 @@ JSON 严格格式：
 JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger", "visual": "steps|compare|table|formula", "data": {...}, "caption": "...", "say": "...", "quiz": ... } ] }`;
     const raw = await Promise.race([
       AIHelper.askText(prompt),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 15000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
     ]);
     const parsed = extractJson(raw);
     if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('微课解析失败');
