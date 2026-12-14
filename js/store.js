@@ -129,6 +129,7 @@
   let syncListeners = [];
   let syncStatus = 'offline'; // 'synced' | 'syncing' | 'offline'
   let pushTimer = null;
+  let initialCloudDone = !(localStorage.getItem(FAMILY_KEY) || '').trim();
 
   function getFamilyCode() {
     const c = (localStorage.getItem(FAMILY_KEY) || '').trim();
@@ -281,13 +282,16 @@
             localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
           }
           localStorage.setItem(storageKey(), JSON.stringify(state));
+          initialCloudDone = true;
           notifySync('cloud', true);
           return true;
         } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+          initialCloudDone = true;
           if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(storageKey(), JSON.stringify(state)); }
           await pushToServer();
           return true;
         } else {
+          initialCloudDone = true;
           notifySync('cloud', false);
           return true;
         }
@@ -722,7 +726,8 @@
         if (carried.length) {
           cur.school = carried.concat(cur.school);
           cur.schoolAwarded = false;
-          try { Store.save(); } catch (e) {}
+          // 必须等首次云同步完成后才能保存推送，避免旧缓存页面一打开就把云端最新存档覆盖掉！
+          if (initialCloudDone) { try { Store.save(); } catch (e) {} }
         }
       }
       return state.schoolPlan[date];
