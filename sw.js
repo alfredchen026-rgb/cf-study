@@ -1,10 +1,10 @@
 /* Service Worker：缓存全部静态资源与题库，确保电脑关机时安卓手机/平板也能离线打开学习 */
-const CACHE = 'cf-study-v81';
+const CACHE = 'cf-study-v82';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './css/style.css?v=24',
+  './css/style.css?v=25',
   './js/store.js?v=30',
   './js/curriculum.js?v=17',
   './js/bank/chinese.js?v=17',
@@ -16,8 +16,9 @@ const ASSETS = [
   './js/questions.js?v=20',
   './js/points.js?v=24',
   './js/speech.js?v=32',
-  './js/ai.js?v=29',
-  './js/app.js?v=51',
+  './js/ai.js?v=30',
+  './js/maic.js?v=1',
+  './js/app.js?v=52',
   './assets/delta/op_wolf.jpg',
   './assets/delta/op_hackclaw.jpg',
   './assets/delta/op_stinger.jpg',

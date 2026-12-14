@@ -317,6 +317,7 @@ ${rawText ? '\n补充文字：\n' + rawText : ''}`;
     getConfig,
     hasKey() { return !!getConfig().apiKey; },
     compressImage,
+    askText(prompt) { return callVision(prompt, []); },
     parseTextLocal,
     parseDingTalkHomework,
     checkHomeworkPhoto

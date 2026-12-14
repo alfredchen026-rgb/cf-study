@@ -674,5 +674,57 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
   .rep-word-txt { font-size: 32px; }
   .rep-word-txt.sent { font-size: 20px; }
 }
+/* ================= 三角洲小队多角色互动白板课堂（OpenMAIC 移植，100% 兼容 iOS 10.3.4） ================= */
+.maic-src-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(52,211,153,0.18); color: #6ee7b7; margin-left: 6px; vertical-align: middle; }
+.maic-squad-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.maic-agent {
+  flex: 1; display: flex; align-items: center; padding: 6px 8px; margin-right: 7px;
+  border-radius: 11px; background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.12);
+  opacity: 0.62; transition: all 0.2s ease;
+}
+.maic-agent:last-child { margin-right: 0; }
+.maic-agent.active { opacity: 1; background: rgba(255,255,255,0.12); box-shadow: 0 0 12px rgba(52,211,153,0.28); }
+.maic-agent img { width: 34px; height: 34px; border-radius: 8px; object-fit: cover; margin-right: 7px; flex-shrink: 0; border: 1px solid rgba(255,255,255,0.25); }
+.maic-ag-name { font-size: 12.5px; font-weight: 800; color: #f8fafc; line-height: 1.2; }
+.maic-ag-tag { font-size: 10.5px; font-weight: 700; margin-top: 1px; }
+.maic-dialogue {
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(255,255,255,0.08); font-size: 14px; line-height: 1.6; color: #fef9c3;
+}
+.maic-steps { width: 100%; display: block; }
+.maic-step-row { display: flex; align-items: flex-start; padding: 8px 10px; margin-bottom: 7px; border-radius: 9px; background: rgba(255,255,255,0.06); border: 1px solid rgba(167,243,208,0.22); }
+.maic-step-row:last-child { margin-bottom: 0; }
+.maic-step-num { width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background: #34d399; color: #052e16; font-size: 12px; font-weight: 900; margin-right: 9px; flex-shrink: 0; }
+.maic-step-txt { font-size: 14.5px; color: #fef08a; font-weight: 700; line-height: 1.5; }
+.maic-cmp { width: 100%; display: flex; align-items: stretch; }
+.maic-cmp-box { flex: 1; padding: 10px 11px; border-radius: 10px; margin-right: 8px; }
+.maic-cmp-box:last-child { margin-right: 0; }
+.maic-cmp-box.bad { background: rgba(239,68,68,0.16); border: 1px solid rgba(248,113,113,0.55); }
+.maic-cmp-box.good { background: rgba(16,185,129,0.18); border: 1px solid rgba(52,211,153,0.65); }
+.maic-cmp-hd { font-size: 12.5px; font-weight: 900; margin-bottom: 6px; color: #fff; }
+.maic-cmp-bd { font-size: 13.5px; line-height: 1.55; color: #fef9c3; }
+.maic-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.maic-tbl th { background: rgba(52,211,153,0.22); color: #a7f3d0; padding: 7px 9px; text-align: left; border: 1px solid rgba(255,255,255,0.18); }
+.maic-tbl td { padding: 7px 9px; color: #fef9c3; border: 1px solid rgba(255,255,255,0.14); line-height: 1.45; }
+.maic-quiz-box { margin-top: 10px; padding: 10px 12px; border-radius: 11px; background: rgba(245,158,11,0.14); border: 1.5px solid rgba(251,191,36,0.55); }
+.maic-quiz-q { font-size: 13.5px; font-weight: 800; color: #fde68a; margin-bottom: 8px; }
+.maic-quiz-opts { display: flex; flex-wrap: wrap; }
+.maic-qbtn {
+  flex: 1; min-width: 120px; margin-right: 8px; margin-bottom: 6px; padding: 9px 10px;
+  border-radius: 9px; border: 1.5px solid rgba(255,255,255,0.28); background: rgba(15,23,42,0.72);
+  color: #fff; font-size: 13.5px; font-weight: 700; cursor: pointer; font-family: inherit; text-align: left;
+}
+.maic-qbtn:last-child { margin-right: 0; }
+.maic-qbtn.ok { background: #059669; border-color: #6ee7b7; }
+.maic-qbtn.bad { background: #991b1b; border-color: #fca5a5; }
+.maic-quiz-fb { font-size: 12.5px; color: #cbd5e1; margin-top: 4px; }
+@media (max-width: 560px) {
+  .maic-agent { padding: 5px 5px; margin-right: 4px; }
+  .maic-agent img { width: 28px; height: 28px; margin-right: 5px; }
+  .maic-ag-name { font-size: 11px; }
+  .maic-ag-tag { font-size: 9.5px; }
+  .maic-cmp { display: block; }
+  .maic-cmp-box { margin-right: 0; margin-bottom: 8px; }
+}
 /* 隐藏免费托管平台注入的悬浮广告角标（老 iPad 上点不掉会遮挡底部导航） */
 #nl-badge-frame, #nl-hud-frame, iframe[id^="nl-"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }

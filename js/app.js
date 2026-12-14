@@ -264,12 +264,14 @@
       }
     },
     closeChalk() {
+      if (window.MAIC) return MAIC.close();
       if (UI._chalkTimer) { clearTimeout(UI._chalkTimer); UI._chalkTimer = null; }
       Speech.stopAudio();
       const ov = $('#chalkOverlay');
       if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
     },
     playChalkboard(q, hintOnly) {
+      if (window.MAIC) return MAIC.openQuestion(q, { hintOnly: !!hintOnly });
       if (!q) return;
       const ansText = QB.answerText(q);
       const anim = q.anim || {
@@ -777,7 +779,7 @@
           <ul class="unit-list">${subj.units.map((x, i) => `<li class="${i === uIdx ? 'current' : ''} ${i < curIdx ? 'done' : ''}" data-u="${i}" style="cursor:pointer"><span>${esc(x.title)}</span>${i === curIdx ? '<span class="pill">当前进度</span>' : i < curIdx ? '<span class="pill green">已学</span>' : ''}</li>`).join('')}</ul>
         </div>
         <div class="card b-${learnState.sub}">
-          <div class="row space"><h2 style="margin:0">${esc(u.title)}</h2><button class="btn small ghost" id="readKp">🔊 读给我听</button></div>
+          <div class="row space"><h2 style="margin:0">${esc(u.title)}</h2><div class="row"><button class="btn small purple" id="maicLessonBtn">🎬 2分钟小队微课</button><button class="btn small ghost" id="readKp">🔊 读给我听</button></div></div>
           <h3 style="margin-top:16px">本单元内容</h3>
           <div class="row">${u.lessons.map(l => `<span class="pill">${esc(l)}</span>`).join('')}</div>
           <h3 style="margin-top:18px">💡 知识要点</h3>
@@ -807,6 +809,7 @@
     v.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { learnState = { sub: b.dataset.sub, unit: null }; go('learn'); });
     v.querySelectorAll('[data-u]').forEach(li => li.onclick = () => { learnState.unit = Number(li.dataset.u); go('learn'); });
     $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
+    if ($('#maicLessonBtn')) $('#maicLessonBtn').onclick = () => window.MAIC && MAIC.openLesson(learnState.sub, subName(learnState.sub), u);
     if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
     $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
     $('#xylBtn').onclick = () => {
@@ -1208,7 +1211,7 @@
           <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力：' + esc(r.q.listen) + '）' : ''}</div>
           <div>你的答案：<b style="color:${r.ok ? 'var(--green)' : 'var(--red)'}">${esc(r.ans === undefined || r.ans === '' ? '（未作答）' : r.ans)}</b>　正确答案：<b style="color:var(--green)">${esc(QB.answerText(r.q))}</b></div>
           <div class="explain">💡 讲解：${esc(r.q.e)}</div>
-          <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 看黑板动画讲解</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
+          <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 召唤小队互动课堂</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
         </div>`).join('')}</div></div>`;
     v.querySelectorAll('[data-chalk]').forEach(b => b.onclick = () => UI.playChalkboard(results[b.dataset.chalk].q));
     v.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const r = results[b.dataset.say]; Speech.speak(`正确答案是：${QB.answerText(r.q)}。${r.q.e}`.replace(/[×]/g, '乘').replace(/÷/g, '除以').replace(/−/g, '减').replace(/\n/g, '。'), 'zh-CN'); });
@@ -1445,9 +1448,10 @@
     v.innerHTML = `<h1>💣 错题排雷本</h1>
       <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +¥${fmt(Points.val('mistakeFix'))}（每日上限 ¥${fmt(Points.val('mistakeFixCap'))}）。</div>
       ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键排雷（最多 20 题）</button></div>
-      ${list.map(m => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<span class="muted">${m.date}</span></div>
+      ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><span class="muted">${m.date}</span></div></div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
       : '<div class="card" style="text-align:center;font-size:20px">🎉 战场已清空，没有任何错题地雷！</div>'}`;
+    v.querySelectorAll('[data-maic-m]').forEach(b => b.onclick = () => UI.playChalkboard(list[Number(b.dataset.maicM)], false));
     v.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => {
       const s = b.dataset.redo;
       const qs = list.filter(m => s === 'all' || m.subject === s).slice(0, 20).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
