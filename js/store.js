@@ -172,7 +172,31 @@
     return JSON.stringify(obj).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   }
 
-  async function pushToServer() {
+  /** 历史字段只增不减并集合并：确保勋章、解锁枪械、签到日历、每日战报永不因多端同步丢失 */
+  function mergeHistorySafe(primary, secondary) {
+    if (!secondary || typeof secondary !== 'object') return primary;
+    try {
+      primary.badges = Object.assign({}, secondary.badges || {}, primary.badges || {});
+      const uSet = new Set([].concat(
+        (secondary.profile && Array.isArray(secondary.profile.unlockedWeapons)) ? secondary.profile.unlockedWeapons : [],
+        (primary.profile && Array.isArray(primary.profile.unlockedWeapons)) ? primary.profile.unlockedWeapons : []
+      ));
+      if (uSet.size) primary.profile.unlockedWeapons = Array.from(uSet);
+      const cSet = new Set([].concat(
+        Array.isArray(secondary.checkins) ? secondary.checkins : [],
+        Array.isArray(primary.checkins) ? primary.checkins : []
+      ));
+      primary.checkins = Array.from(cSet).sort();
+      primary.daily = Object.assign({}, secondary.daily || {}, primary.daily || {});
+      primary.exams = Object.assign({}, secondary.exams || {}, primary.exams || {});
+      if (secondary.points && primary.points) {
+        primary.points.total = Math.max(Number(primary.points.total) || 0, Number(secondary.points.total) || 0);
+      }
+    } catch (e) {}
+    return primary;
+  }
+
+  async function pushToServer(force) {
     const fcode = cloudDocCode();
     if (fcode) {
       try {
@@ -180,9 +204,20 @@
         const res = await fetch(CLOUDBASE_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: fcode, state })
+          body: JSON.stringify({ code: fcode, state, force: !!force })
         });
         if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
+        if (res.status === 409) {
+          const data = await res.json().catch(() => ({}));
+          if (data && data.state && data.state.version) {
+            state = mergeHistorySafe(deepMerge(defaultState(), data.state), state);
+            localStorage.setItem(storageKey(), JSON.stringify(state));
+            initialCloudDone = true;
+            lastCloudError = '';
+            notifySync('cloud', true);
+            return true;
+          }
+        }
         lastCloudError = 'HTTP ' + res.status;
       } catch (e) { lastCloudError = String(e.message || e); }
       notifySync('offline', false);
@@ -277,7 +312,7 @@
         const localTs = state.updatedAt || 0;
         const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
         if (remote && remoteTs > localTs) {
-          state = deepMerge(defaultState(), remote);
+          state = mergeHistorySafe(deepMerge(defaultState(), remote), state);
           if (getChildId() === 'c1' && Array.isArray(state.children) && state.children.length) {
             localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
           }
@@ -736,9 +771,44 @@
     importJSON(text) {
       const obj = JSON.parse(text);
       state = deepMerge(defaultState(), obj);
-      Store.save();
+      state.updatedAt = Date.now();
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      pushToServer(true);
     },
-    reset() { state = defaultState(); Store.save(); },
+    reset() {
+      state = defaultState();
+      state.updatedAt = Date.now();
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      pushToServer(true);
+    },
+    async listCloudSnapshots() {
+      const fcode = cloudDocCode();
+      if (!fcode) return { ok: false, msg: '尚未绑定 6 位家庭配对码', list: [] };
+      try {
+        const res = await fetch(CLOUDBASE_URL + '?action=snapshots&code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.ok) return { ok: false, msg: d.msg || ('HTTP ' + res.status), list: [] };
+        return { ok: true, list: d.list || [] };
+      } catch (e) { return { ok: false, msg: '网络错误：' + e.message, list: [] }; }
+    },
+    async restoreCloudSnapshot(date) {
+      const fcode = cloudDocCode();
+      if (!fcode) return { ok: false, msg: '尚未绑定家庭配对码' };
+      try {
+        const res = await fetch(CLOUDBASE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'restore_snapshot', code: fcode, date })
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok || !d.state) return { ok: false, msg: d.msg || '恢复失败' };
+        state = deepMerge(defaultState(), d.state);
+        localStorage.setItem(storageKey(), JSON.stringify(state));
+        initialCloudDone = true;
+        notifySync('cloud', true);
+        return { ok: true, msg: `已恢复到 ${date} 的云端快照！` };
+      } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
+    },
     uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
 
     /** 家长密码哈希（带固定盐值，不存明文） */

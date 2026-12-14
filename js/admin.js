@@ -312,12 +312,14 @@
           </details>
 
           <details class="p-fold">
-            <summary><span style="font-size:14px;font-weight:700">数据备份与重置</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
+            <summary><span style="font-size:14px;font-weight:700">数据备份、云端快照与重置</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
+              <button type="button" class="p-btn sm primary" id="cloudSnapBtn">☁️ 云端 30 天快照恢复</button>
               <button type="button" class="p-btn sm soft" id="exportBtn">导出备份</button>
               <label class="p-btn sm soft" style="cursor:pointer">导入备份<input type="file" id="importFile" accept=".json" class="hidden"></label>
               <button type="button" class="p-btn sm soft-red" id="resetBtn">清空数据</button>
             </div>
+            <div style="font-size:12px;color:#64748b;margin-top:8px">🛡️ 云端已开启防倒退熔断与每日自动快照（保留 30 天），旧设备缓存绝不会再覆盖历史数据。</div>
           </details>
         </section>
 
@@ -604,6 +606,34 @@
     $('#rwAdd').onclick = () => { const n = $('#rwName').value.trim(), c = Number($('#rwCost').value); if (!n || !c) return UI.toast('请填写名称和金额'); s.rewards.push({ id: Store.uid(), name: n, cost: c }); Store.save(); render(); };
     $('#reciteBtn').onclick = () => { Points.award('recite', Points.val('recite'), '背诵打卡（家长确认）'); render(); };
     $('#pAward').onclick = () => { const p = Number($('#pPts').value); if (!p) return UI.toast('请输入金额'); Points.award('parent', p, '家长：' + ($('#pNote').value.trim() || (p > 0 ? '奖励' : '扣除'))); render(); };
+    if ($('#cloudSnapBtn')) $('#cloudSnapBtn').onclick = async () => {
+      UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3><div class="muted">正在从腾讯云拉取历史快照列表…</div>`);
+      const r = await Store.listCloudSnapshots();
+      if (!r.ok) {
+        return UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3><div style="color:#dc2626">${esc(r.msg)}</div><div style="text-align:right;margin-top:14px"><button class="p-btn sm soft" onclick="UI.close()">关闭</button></div>`);
+      }
+      if (!r.list.length) {
+        return UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3><div class="muted">云端快照已开启，今天起每次同步都会自动生成每日备份（保留 30 天）。</div><div style="text-align:right;margin-top:14px"><button class="p-btn sm soft" onclick="UI.close()">知道了</button></div>`);
+      }
+      UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3>
+        <div class="muted" style="font-size:12.5px;margin-bottom:12px">点击任意日期即可把家庭存档恢复到当天的完整状态：</div>
+        <div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
+          ${r.list.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
+            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">战功 ¥${fmt(x.total)} · 余额 ¥${fmt(x.balance)} · 签到 ${x.checkins}天 · 勋章 ${x.badges}枚</div></div>
+            <button type="button" class="p-btn sm primary" data-restore-snap="${esc(x.date)}">恢复</button>
+          </div>`).join('')}
+        </div>
+        <div style="text-align:right;margin-top:14px"><button class="p-btn sm soft" onclick="UI.close()">关闭</button></div>`);
+      document.querySelectorAll('[data-restore-snap]').forEach(b => b.onclick = () => {
+        const dt = b.dataset.restoreSnap;
+        UI.confirm(`确定要将当前档案恢复到 ${dt} 的云端快照吗？`, async () => {
+          UI.toast('正在恢复云端快照…');
+          const rr = await Store.restoreCloudSnapshot(dt);
+          UI.toast(rr.msg);
+          if (rr.ok) render();
+        });
+      });
+    };
     $('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `三角洲特训营备份-${Store.today()}.json`; a.click(); };
     $('#importFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { Store.importJSON(rd.result); UI.toast('导入成功'); render(); } catch (err) { UI.toast('文件格式不正确'); } }; rd.readAsText(f); };
     $('#resetBtn').onclick = () => UI.confirm('确定清空所有学习记录和赏金积分吗？此操作不可恢复！', () => { Store.reset(); unlocked = false; render(); });
