@@ -97,7 +97,8 @@
     const cfg = getConfig();
     const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
 
-    if (!cfg.apiKey) {
+    // 魔搭接口在浏览器端会触发 CORS 跨域拦截，因此未填 Key 或使用默认魔搭时统一走腾讯云免 Key 代理
+    if (!cfg.apiKey || cfg.provider === 'modelscope' || /modelscope\.cn/i.test(cfg.baseUrl)) {
       const CB_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
       const fitted = [];
       for (let i = 0; i < list.length; i++) fitted.push(await fitDataUrl(list[i], 70000));

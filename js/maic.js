@@ -137,6 +137,7 @@
   function fallbackLessonScript(subName, unit) {
     const pts = (unit.keypoints || unit.points || []).slice(0, 4);
     const lessons = (unit.lessons || []).slice(0, 4);
+    const firstPt = pts[0] || '先抓住本单元的核心主题与重点';
     return {
       title: `🎬 小队预习微课 · ${unit.title}`,
       source: 'local',
@@ -145,7 +146,7 @@
           speaker: 'weilong',
           visual: 'steps',
           data: { items: pts.length ? pts.map((p, i) => `考点 ${i + 1}：${p}`) : ['通读本单元标题与核心目标', '圈出重点概念、字词或公式'] },
-          caption: `威龙教官：欢迎来到《${subName}》${unit.title}！今天咱们用 2 分钟把核心考点拿下。`,
+          caption: `欢迎来到《${subName}》${unit.title}！今天咱们用 2 分钟把核心考点拿下。`,
           say: `欢迎来到${subName}，${unit.title}！今天威龙教官带你用两分钟把核心考点全部拿下。`
         },
         {
@@ -157,8 +158,15 @@
               ? lessons.map(w => [String(w), '读熟核心概念与例题'])
               : pts.slice(0, 3).map((p, i) => ['必会要点 ' + (i + 1), p])
           },
-          caption: '红狼：教官，本单元的重点目录我整理成表格了！只要记住这些，后面的预习 5 题肯定稳过！',
-          say: '教官，我已经把本单元最容易考的重点整理到白板表格里了！'
+          caption: '教官，本单元的重点目录我整理成表格了！先考考特种兵记住核心要点了吗？',
+          say: '教官，我已经把本单元最容易考的重点整理到白板表格里了！先来回答一个小问题吧！',
+          quiz: {
+            q: '🎯 随堂小检测：学习本单元时，下面哪一项是我们的重点目标？',
+            opts: [firstPt.slice(0, 26), '不用看课本，直接凭感觉猜答案'],
+            ans: 0,
+            rightSay: '完全正确！红狼给你点赞，抓准重点就能稳稳通关！',
+            wrongSay: '哈哈，可不能凭感觉瞎猜哦，看看上面第一项再选一次！'
+          }
         },
         {
           speaker: 'stinger',
@@ -167,7 +175,7 @@
             lines: ['📘 本课目标：' + unit.title, '🎯 下一步：马上挑战 5 道预习闯关题（+¥0.05）'],
             rule: '🩺 蜂医口诀：先看白板抓主干，再做 5 题稳通关！'
           },
-          caption: '蜂医：预习侦察完成！现在关掉黑板去完成 5 道预习题，直接拿赏金并解锁同步作战！',
+          caption: '预习侦察完成！现在关掉黑板去完成 5 道预习题，直接拿赏金并解锁同步作战！',
           say: '预习侦察完成！现在去挑战5道预习题，轻松拿赏金！'
         }
       ]
@@ -412,7 +420,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     const steps = (script && Array.isArray(script.steps)) ? script.steps : [];
     if (!steps.length) return;
     const ov = ensureOverlay();
-    let idx = 0, autoPlay = true;
+    let idx = 0;
     const quizPassed = {};
 
     const drawStep = () => {
@@ -423,6 +431,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       const hasQuiz = st.quiz && Array.isArray(st.quiz.opts) && st.quiz.opts.length >= 2;
       const needQuiz = hasQuiz && !quizPassed[idx];
       const srcBadge = script.source === 'ai' ? '✨ AI 实时课堂' : (script.source === 'builtin' ? '🎬 矢量精讲' : '📚 小队精讲');
+      const cleanCap = String(st.caption || st.say || '').replace(/^(威龙教官|红狼|蜂医)[：:]\s*/, '');
 
       ov.innerHTML = `<div class="chalk-box">
         <div class="chalk-head">
@@ -441,7 +450,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
         </div>
         <div class="chalk-stage">${renderVisual(st)}</div>
         <div class="maic-dialogue" style="border-left:4px solid ${sp.color}">
-          <b style="color:${sp.color}">${sp.name}：</b>${esc(st.caption || st.say || '')}
+          <b style="color:${sp.color}">${sp.name}：</b>${esc(cleanCap)}
         </div>
         ${hasQuiz ? `<div class="maic-quiz-box">
           <div class="maic-quiz-q">${esc(st.quiz.q)}</div>
@@ -454,17 +463,16 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
             <button type="button" class="btn small green" id="chalkReplay">🔊 重听</button>
             <button type="button" class="btn small orange" id="chalkNext" ${needQuiz ? 'disabled' : ''}>${idx < steps.length - 1 ? '下一幕 ⏭' : '🔁 重播'}</button>
           </div>
-          <span style="font-size:12px;color:#94a3b8">${needQuiz ? '🎯 等待特种兵作答…' : (autoPlay && idx < steps.length - 1 ? '▶ 自动播放中…' : '已到最后一幕')}</span>
+          <span style="font-size:12px;color:#94a3b8">${needQuiz ? '🎯 请先答题解锁下一幕' : (idx < steps.length - 1 ? '听完点「下一幕 ⏭」继续' : '已到最后一幕')}</span>
         </div>
       </div>`;
 
       document.getElementById('chalkClose').onclick = () => MAIC.close();
-      document.getElementById('chalkPrev').onclick = () => { autoPlay = false; if (idx > 0) { idx--; drawStep(); } };
+      document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; drawStep(); } };
       document.getElementById('chalkReplay').onclick = () => { if (st.say && window.Speech) Speech.speak(st.say, 'zh-CN'); };
       document.getElementById('chalkNext').onclick = () => {
-        autoPlay = false;
         if (idx < steps.length - 1) { idx++; drawStep(); }
-        else { idx = 0; autoPlay = true; drawStep(); }
+        else { idx = 0; drawStep(); }
       };
 
       if (hasQuiz) {
@@ -488,12 +496,6 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       }
 
       if (st.say && window.Speech) Speech.speak(st.say, 'zh-CN');
-      if (autoPlay && !needQuiz && idx < steps.length - 1) {
-        const waitMs = Math.max(5000, Math.min(9800, (st.say ? st.say.length : 22) * 235));
-        timer = setTimeout(() => {
-          if (!ov.classList.contains('hidden') && idx < steps.length - 1) { idx++; drawStep(); }
-        }, waitMs);
-      }
     };
     drawStep();
   }
