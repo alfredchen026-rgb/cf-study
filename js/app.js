@@ -778,7 +778,7 @@
           <div class="muted" style="margin-bottom:10px">${esc(subj.note)}</div>
           <ul class="unit-list">${subj.units.map((x, i) => `<li class="${i === uIdx ? 'current' : ''} ${i < curIdx ? 'done' : ''}" data-u="${i}" style="cursor:pointer"><span>${esc(x.title)}</span>${i === curIdx ? '<span class="pill">当前进度</span>' : i < curIdx ? '<span class="pill green">已学</span>' : ''}</li>`).join('')}</ul>
         </div>
-        <div class="card b-${learnState.sub}">
+        <div class="card b-${learnState.sub}" id="learnDetailCard">
           <div class="row space"><h2 style="margin:0">${esc(u.title)}</h2><div class="row"><button class="btn small purple" id="maicLessonBtn">🎬 2分钟小队微课</button><button class="btn small ghost" id="readKp">🔊 读给我听</button></div></div>
           <h3 style="margin-top:16px">本单元内容</h3>
           <div class="row">${u.lessons.map(l => `<span class="pill">${esc(l)}</span>`).join('')}</div>
@@ -807,14 +807,21 @@
         </div>
       </div>`;
     v.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { learnState = { sub: b.dataset.sub, unit: null }; go('learn'); });
-    v.querySelectorAll('[data-u]').forEach(li => li.onclick = () => { learnState.unit = Number(li.dataset.u); go('learn'); });
+    v.querySelectorAll('[data-u]').forEach(li => li.onclick = () => {
+      learnState.unit = Number(li.dataset.u);
+      go('learn');
+      setTimeout(() => { const dc = $('#learnDetailCard'); if (dc && dc.scrollIntoView) dc.scrollIntoView(true); }, 60);
+    });
     $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
     if ($('#maicLessonBtn')) $('#maicLessonBtn').onclick = () => window.MAIC && MAIC.openLesson(learnState.sub, subName(learnState.sub), u);
     if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
     $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
     $('#xylBtn').onclick = () => {
       const p = $('#xylPanel');
-      if (p) p.classList.toggle('hidden');
+      if (p) {
+        p.classList.toggle('hidden');
+        if (!p.classList.contains('hidden') && p.scrollIntoView) setTimeout(() => p.scrollIntoView(false), 60);
+      }
     };
     if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
     if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
