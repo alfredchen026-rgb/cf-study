@@ -820,7 +820,12 @@
       const p = $('#xylPanel');
       if (p) {
         p.classList.toggle('hidden');
-        if (!p.classList.contains('hidden') && p.scrollIntoView) setTimeout(() => p.scrollIntoView(false), 60);
+        if (!p.classList.contains('hidden')) {
+          setTimeout(() => {
+            const top = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+            window.scrollTo(0, top);
+          }, 50);
+        }
       }
     };
     if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
