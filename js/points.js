@@ -87,11 +87,21 @@
       if (!s.points.season) {
         s.points.season = {};
         s.points.season[sid] = round2(s.points.total || 0);
-        Store.save();
       }
       if (s.points.season[sid] === undefined) {
-        s.points.season[sid] = 0; // 新学期自动清零，从列兵开始
-        Store.save();
+        // 兼容旧版未带年级前缀的学期键（如 up-2026-09-01 -> g3-up-2026-09-01）
+        const legacyKey = sid.replace(/^g\d+-/, '');
+        if (legacyKey !== sid && s.points.season[legacyKey] > 0) {
+          s.points.season[sid] = round2(s.points.season[legacyKey]);
+        } else {
+          s.points.season[sid] = 0;
+        }
+      }
+      // 兑换零花钱永不扣减本学期战功：若累计已兑换 + 当前余额高于记录值，自动兜底补齐
+      const redeemedSum = Array.isArray(s.redeemed) ? s.redeemed.reduce((a, r) => a + (Number(r && r.cost) || 0), 0) : 0;
+      const minEarned = round2(redeemedSum + Math.max(0, Number(s.points.balance) || 0));
+      if (minEarned > s.points.season[sid] && s.points.total >= minEarned) {
+        s.points.season[sid] = minEarned;
       }
       return round2(s.points.season[sid]);
     },

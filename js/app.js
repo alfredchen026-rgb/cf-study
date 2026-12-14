@@ -38,9 +38,19 @@
     if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '自定义三角洲干员造型' };
     return AVATARS.find(a => a.id === p.avatar) || AVATARS[0];
   }
+  function isWeaponUnlocked(g) {
+    const p = Store.state.profile || {};
+    const saved = Array.isArray(p.unlockedWeapons) ? p.unlockedWeapons : [];
+    if (saved.includes(g.id)) return true;
+    if (Points.seasonPoints() >= g.min) {
+      if (!Array.isArray(p.unlockedWeapons)) p.unlockedWeapons = [];
+      if (!p.unlockedWeapons.includes(g.id)) p.unlockedWeapons.push(g.id);
+      return true;
+    }
+    return false;
+  }
   function curWeapon() {
-    const pts = Points.seasonPoints();
-    const unlocked = ARMORY.filter(g => pts >= g.min);
+    const unlocked = ARMORY.filter(g => isWeaponUnlocked(g));
     const wid = Store.state.profile.weapon;
     return unlocked.find(g => g.id === wid) || unlocked[unlocked.length - 1] || ARMORY[0];
   }
@@ -101,7 +111,7 @@
       UI.modal(`<h3>🔫 三角洲军械库 · 切换主战武器</h3>
         <div class="muted" style="margin-bottom:12px">当前本学期战功：<b>${fmt(pts)} 分</b>。点击已解锁的武器即可立刻装备！</div>
         <div class="armory-grid">${ARMORY.map(g => {
-          const unlocked = pts >= g.min;
+          const unlocked = isWeaponUnlocked(g);
           return `<div class="gun-card ${unlocked ? (eq === g.id ? 'equipped' : 'clickable') : 'locked'}" data-pickgun="${g.id}" data-unlocked="${unlocked ? 1 : 0}">
             <img src="${g.img}" alt="${esc(g.name)}">
             <div class="gun-card-body">
@@ -1471,7 +1481,7 @@
       <div class="armory-grid" id="armoryGrid">${(() => {
         const eq = curWeapon().id;
         return ARMORY.map(g => {
-          const unlocked = lv.seasonPts >= g.min;
+          const unlocked = isWeaponUnlocked(g);
           return `<div class="gun-card ${unlocked ? (eq === g.id ? 'equipped' : 'clickable') : 'locked'}" data-gun="${g.id}" data-unlocked="${unlocked ? 1 : 0}">
             <img src="${g.img}" alt="${esc(g.name)}">
             <div class="gun-card-body">
