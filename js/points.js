@@ -59,7 +59,7 @@
     { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', test: s => s.stats.perfectExams >= 5 },
     { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', test: s => s.stats.repeatCount >= 50 },
     { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', test: s => s.stats.fixed >= 20 },
-    { id: 'oral25',        ico: '⚡', name: '极速连射(25口算)', test: s => s.oral.best >= 25 },
+    { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', test: s => s.oral.best >= 15 },
     { id: 'pts100',        ico: '💰', name: '百元赏金猎人', test: s => s.points.total >= 100 },
     { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', test: s => s.stats.allDone >= 1 }
   ];
