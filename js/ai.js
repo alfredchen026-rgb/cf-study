@@ -101,7 +101,8 @@
     if (!cfg.apiKey || cfg.provider === 'modelscope' || /modelscope\.cn/i.test(cfg.baseUrl)) {
       const CB_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
       const fitted = [];
-      for (let i = 0; i < list.length; i++) fitted.push(await fitDataUrl(list[i], 70000));
+      const perBudget = list.length <= 1 ? 62000 : 52000;
+      for (let i = 0; i < list.length; i++) fitted.push(await fitDataUrl(list[i], perBudget));
       let bodyObj;
       if (fitted.length <= 1 && JSON.stringify({ action: 'vision', prompt, images: fitted }).length < 85000) {
         bodyObj = { action: 'vision', prompt, images: fitted };
@@ -117,16 +118,22 @@
         }
         bodyObj = { action: 'vision', jobId, count: fitted.length, prompt };
       }
-      let res;
-      try {
-        res = await fetch(CB_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyObj)
-        });
-      } catch (e) {
-        throw new Error('云端免 Key AI 暂不可达（' + (e.message || '网络异常') + '），请检查网络后重试。');
+      let res, lastNetErr = '';
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          res = await fetch(CB_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyObj)
+          });
+          if (res.ok || res.status < 500) break;
+          lastNetErr = 'HTTP ' + res.status;
+        } catch (e) {
+          lastNetErr = e.message || '网络异常';
+          res = null;
+        }
       }
+      if (!res) throw new Error('云端免 Key AI 暂不可达（' + lastNetErr + '），请稍候重试。');
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok && data.content) return data.content;
       throw new Error(data.msg || ('云端 AI 接口返回错误（HTTP ' + res.status + '）'));
@@ -251,7 +258,7 @@
       return parseTextLocal(rawText);
     }
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
-    const prompt = `你是一位严谨的小学${gl}班主任助手。请仔细阅读${list.length ? `这 ${list.length} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有学校作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
+    const buildPrompt = (imgCount, extraTxt) => `你是一位严谨的小学${gl}班主任助手。请仔细阅读${imgCount ? `这 ${imgCount} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有学校作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
 {
   "school": [
     { "subject": "chinese|math|english|science|other", "text": "单条具体作业要求（去掉开头1.2.序号，保留页码和题号）" }
@@ -265,15 +272,38 @@
    - {"subject":"chinese","text":"背诵第21课第2自然段并上传视频"}
 2. 钉钉里老师发完文字后常附带绿色“家校本”卡片重复其中某一条，请自动去重，不遗漏也不重复。
 3. 跳过“语回/数回/英回”标题、成绩统计、已完成人数、截止时间、通知寒暄等非作业内容。
-${rawText ? '\n补充文字：\n' + rawText : ''}`;
+${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
 
-    const reply = await callVision(prompt, list);
-    const m = reply.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('AI 返回格式无法解析，请重试');
-    const obj = JSON.parse(m[0]);
+    const rawSchool = [];
+    const parseOneReply = reply => {
+      const m = String(reply || '').match(/\{[\s\S]*\}/);
+      if (!m) return [];
+      try {
+        const obj = JSON.parse(m[0]);
+        return Array.isArray(obj.school) ? obj.school : [];
+      } catch (e) { return []; }
+    };
+
+    // 多张截图并发逐张识图（每张 4~6 秒，彻底避免 4 张图塞在一次请求里超过云函数 30 秒超时报 Load failed！）
+    if (list.length > 1) {
+      const tasks = list.map((img, idx) =>
+        callVision(buildPrompt(1, idx === 0 ? rawText : ''), [img])
+          .then(parseOneReply)
+          .catch(() => [])
+      );
+      const settled = await Promise.all(tasks);
+      settled.forEach(arr => arr.forEach(x => rawSchool.push(x)));
+      if (!rawSchool.length) throw new Error('多张照片识别均超时，请稍候重试或每次上传 1~2 张');
+    } else {
+      const reply = await callVision(buildPrompt(list.length, rawText), list);
+      const items = parseOneReply(reply);
+      if (!items.length && !rawText) throw new Error('AI 返回格式无法解析，请重试');
+      items.forEach(x => rawSchool.push(x));
+    }
+
     const school = [];
     const seenKeys = [];
-    (Array.isArray(obj.school) ? obj.school : []).forEach(x => {
+    rawSchool.forEach(x => {
       const sub = ['chinese', 'math', 'english', 'science', 'other'].includes(x.subject) ? x.subject : 'other';
       const parts = splitAtomicTasks(x.text);
       parts.forEach(part => {
