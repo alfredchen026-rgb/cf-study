@@ -1,8 +1,6 @@
-/* Service Worker：缓存全部静态资源与题库，采用「本地缓存秒开 + 后台静默更新」，彻底杜绝晚高峰海外线路卡顿白屏 */
-const CACHE = 'cf-study-v89';
+/* Service Worker：缓存全部静态资源与合并包，兼容 Cloudflare Pages (308 规范路径) 与 Safari，彻底避免 redirections 报错 */
+const CACHE = 'cf-study-v90';
 const ASSETS = [
-  './',
-  './index.html',
   './manifest.json',
   './css/style.css?v=27',
   './js/bundle.student.js?v=1',
@@ -40,27 +38,26 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // 页面主文档导航不走 SW 拦截，彻底杜绝 Cloudflare Pages /admin.html -> /admin 308 导致的 Safari "Response served by service worker has redirections" 报错！
+  if (e.request.mode === 'navigate') return;
   const url = new URL(e.request.url);
-  // 跨域请求（腾讯云同步、语音、AI）与本地 /api/ 不走静态缓存
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.endsWith('.html') || url.pathname === '/' || url.pathname === '/admin') return;
 
-  // 本地缓存秒开 + 后台静默更新（Stale-While-Revalidate）：
-  // 即使晚高峰海外线路超时卡死，iPad 也能 0.05 秒瞬开不白屏，数据同步走上海腾讯云 0.2 秒直连！
+  // 静态资源（合并 JS/CSS/图片/音效）采用本地缓存秒开 + 后台静默更新，严禁缓存带 redirected 标记的响应
   e.respondWith(
     caches.open(CACHE).then(cache =>
       cache.match(e.request).then(cached => {
         const netFetch = fetch(e.request).then(res => {
-          if (res && res.status === 200) cache.put(e.request, res.clone());
+          if (res && res.status === 200 && !res.redirected) cache.put(e.request, res.clone());
           return res;
-        }).catch(() => cached || cache.match('./index.html'));
+        }).catch(() => cached);
 
         if (cached) {
-          // 已有本地缓存：立刻秒开，后台静默拉取新版留待下次生效
           e.waitUntil(netFetch.catch(() => {}));
           return cached;
         }
-        // 首次访问无缓存：正常拉网，超过 5 秒超时则回退 index.html
         return netFetch;
       })
     )
