@@ -1,0 +1,5982 @@
+/* === js\store.js === */
+/*
+ * 本地存储 + 多端双向自动同步引擎（电脑 PC + 安卓手机/平板）
+ * - 离线优先：所有改动立刻写入本机 localStorage，电脑关机/断网也能照常学习
+ * - 自动同步：连上家庭 Wi-Fi 同步服务器（/api/state）时，按 updatedAt 自动双向合并
+ */
+(function () {
+  const KEY = 'tbxx_state_v2';
+  const SYNC_URL_KEY = 'tbxx_sync_url';
+  const CLOUD_KEY = 'tbxx_cloud_sync';
+  const FAMILY_KEY = 'tbxx_family_code';
+  const CHILD_KEY = 'tbxx_child_id';
+  const CHILDREN_KEY = 'tbxx_children_list';
+  const CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+
+  // 支持通过 URL Hash (#family=123456 或 #sync=...) 一键扫码绑定
+  (function initHashSync() {
+    try {
+      if (location.hash && location.hash.startsWith('#family=')) {
+        const code = decodeURIComponent(location.hash.slice(8)).trim();
+        if (/^[A-Za-z0-9]{6,16}$/.test(code)) {
+          localStorage.setItem(FAMILY_KEY, code);
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      } else if (location.hash && location.hash.startsWith('#sync=')) {
+        const b64 = decodeURIComponent(location.hash.slice(6));
+        const cfg = JSON.parse(atob(b64));
+        if (cfg && cfg.token && cfg.gistId) {
+          localStorage.setItem(CLOUD_KEY, JSON.stringify({ provider: cfg.provider || 'github', token: cfg.token, gistId: cfg.gistId }));
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      }
+    } catch (e) {}
+  })();
+
+  function todayStr(d) {
+    d = d || new Date();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function defaultState() {
+    return {
+      version: 2,
+      updatedAt: 0,
+      profile: { name: '小特种兵', grade: 3, avatar: 'swat' },
+      settings: {
+        parentPinHash: '',
+        pinFailCount: 0,
+        pinLockUntil: 0,
+        upStart: '2026-09-01',
+        downStart: '2027-03-01',
+        semester: 'auto',
+        perSubject: 5,
+        examSize: 20,
+        examMinutes: 30,
+        subjectsOn: { chinese: true, math: true, english: true, science: true },
+        unitOverride: {},
+        ruleValues: {},
+        aiConfig: { provider: 'modelscope', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen4-35B-A3B', apiKey: '' }
+      },
+      points: { balance: 0, total: 0, log: [] },
+      checkins: [],
+      daily: {},
+      schoolPlan: {},
+      exams: {},
+      lastExamBySubject: {},
+      mistakes: [],
+      repeatStats: {},
+      oral: { best: 0 },
+      badges: {},
+      rewards: [
+        { id: 'r1', name: '💵 兑换 ¥1 零花钱', cost: 1 },
+        { id: 'r2', name: '💵 兑换 ¥5 零花钱', cost: 5 },
+        { id: 'r3', name: '💵 兑换 ¥10 零花钱', cost: 10 }
+      ],
+      redeemed: []
+    };
+  }
+
+  function deepMerge(base, extra) {
+    if (!extra || typeof extra !== 'object') return base;
+    Object.keys(extra).forEach(k => {
+      if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]) && typeof extra[k] === 'object' && !Array.isArray(extra[k])) {
+        base[k] = deepMerge(base[k], extra[k]);
+      } else {
+        base[k] = extra[k];
+      }
+    });
+    return base;
+  }
+
+  function getChildId() {
+    const c = (localStorage.getItem(CHILD_KEY) || 'c1').trim();
+    return /^[a-z0-9_]{1,12}$/i.test(c) ? c : 'c1';
+  }
+  function storageKey(cid) {
+    cid = cid || getChildId();
+    return cid === 'c1' ? KEY : (KEY + '_' + cid);
+  }
+  function getChildrenList() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(CHILDREN_KEY) || 'null');
+      if (Array.isArray(arr) && arr.length) return arr;
+    } catch (e) {}
+    if (state && Array.isArray(state.children) && state.children.length) return state.children;
+    return [{ id: 'c1', name: (state && state.profile && state.profile.name) || '大宝', grade: (state && state.profile && state.profile.grade) || 3 }];
+  }
+  function saveChildrenList(arr) {
+    localStorage.setItem(CHILDREN_KEY, JSON.stringify(arr));
+    if (getChildId() === 'c1' && state) state.children = arr;
+  }
+
+  let state;
+  try {
+    const raw = localStorage.getItem(storageKey());
+    state = deepMerge(defaultState(), raw ? JSON.parse(raw) : {});
+    if (Array.isArray(state.rewards)) {
+      state.rewards = state.rewards.filter(r => !(r && ((r.id === 'r4' && /自由娱乐/.test(r.name)) || (r.id === 'r5' && /课外书/.test(r.name)))));
+    }
+    if (Array.isArray(state.children) && state.children.length) {
+      localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+    }
+  } catch (e) {
+    console.error(e);
+    state = defaultState();
+  }
+
+  let syncListeners = [];
+  let syncStatus = 'offline'; // 'synced' | 'syncing' | 'offline'
+  let pushTimer = null;
+  let initialCloudDone = !(localStorage.getItem(FAMILY_KEY) || '').trim();
+
+  function getFamilyCode() {
+    const c = (localStorage.getItem(FAMILY_KEY) || '').trim();
+    return /^[A-Za-z0-9]{6,16}$/.test(c) ? c : '';
+  }
+  function cloudDocCode(cid) {
+    const f = getFamilyCode();
+    if (!f) return '';
+    cid = cid || getChildId();
+    return cid === 'c1' ? f : (f + '_' + cid);
+  }
+
+  function getCloud() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null');
+      return (c && c.token && c.gistId) ? { provider: c.provider || 'github', token: c.token, gistId: c.gistId } : null;
+    } catch (e) { return null; }
+  }
+
+  function apiBase() {
+    const custom = (localStorage.getItem(SYNC_URL_KEY) || '').trim().replace(/\/+$/, '');
+    if (custom) return custom;
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      const h = location.hostname || '';
+      if (/^(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return location.origin;
+      return '';
+    }
+    return '';
+  }
+
+  function notifySync(st, updatedFromRemote) {
+    syncStatus = st;
+    syncListeners.forEach(fn => { try { fn(st, updatedFromRemote); } catch (e) {} });
+  }
+
+  let lastCloudError = '';
+
+  /** 将 JSON 中所有非 ASCII 字符（含 4 字节 Emoji）转为纯 ASCII \uXXXX，彻底避免 Gitee 旧版 MySQL utf8 报错 */
+  function toSafeJson(obj) {
+    return JSON.stringify(obj).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  }
+
+  /** 历史字段只增不减并集合并：确保勋章、解锁枪械、签到日历、每日战报永不因多端同步丢失 */
+  function mergeHistorySafe(primary, secondary) {
+    if (!secondary || typeof secondary !== 'object') return primary;
+    try {
+      primary.badges = Object.assign({}, secondary.badges || {}, primary.badges || {});
+      const uSet = new Set([].concat(
+        (secondary.profile && Array.isArray(secondary.profile.unlockedWeapons)) ? secondary.profile.unlockedWeapons : [],
+        (primary.profile && Array.isArray(primary.profile.unlockedWeapons)) ? primary.profile.unlockedWeapons : []
+      ));
+      if (uSet.size) primary.profile.unlockedWeapons = Array.from(uSet);
+      const cSet = new Set([].concat(
+        Array.isArray(secondary.checkins) ? secondary.checkins : [],
+        Array.isArray(primary.checkins) ? primary.checkins : []
+      ));
+      primary.checkins = Array.from(cSet).sort();
+      primary.daily = Object.assign({}, secondary.daily || {}, primary.daily || {});
+      primary.exams = Object.assign({}, secondary.exams || {}, primary.exams || {});
+      if (secondary.points && primary.points) {
+        primary.points.total = Math.max(Number(primary.points.total) || 0, Number(secondary.points.total) || 0);
+      }
+    } catch (e) {}
+    return primary;
+  }
+
+  async function pushToServer(force) {
+    const fcode = cloudDocCode();
+    if (fcode) {
+      try {
+        notifySync('syncing', false);
+        const res = await fetch(CLOUDBASE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: fcode, state, force: !!force })
+        });
+        if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
+        if (res.status === 409) {
+          const data = await res.json().catch(() => ({}));
+          if (data && data.state && data.state.version) {
+            state = mergeHistorySafe(deepMerge(defaultState(), data.state), state);
+            localStorage.setItem(storageKey(), JSON.stringify(state));
+            initialCloudDone = true;
+            lastCloudError = '';
+            notifySync('cloud', true);
+            return true;
+          }
+        }
+        lastCloudError = 'HTTP ' + res.status;
+      } catch (e) { lastCloudError = String(e.message || e); }
+      notifySync('offline', false);
+      return false;
+    }
+    const cloud = getCloud();
+    if (cloud) {
+      try {
+        notifySync('syncing', false);
+        let res;
+        if (cloud.provider === 'gitee') {
+          res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              access_token: cloud.token,
+              description: 'cf_study_state',
+              files: { 'cf_study_state.json': { content: toSafeJson(state) } }
+            })
+          });
+        } else {
+          res = await fetch('https://api.github.com/gists/' + cloud.gistId, {
+            method: 'PATCH',
+            headers: {
+              'Authorization': 'token ' + cloud.token,
+              'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ files: { 'cf_study_state.json': { content: toSafeJson(state) } } })
+          });
+        }
+        if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
+        lastCloudError = 'HTTP ' + res.status + ' ' + (await res.text().catch(() => '')).slice(0, 80);
+      } catch (e) { lastCloudError = String(e.message || e); }
+      notifySync('offline', false);
+      return false;
+    }
+    const base = apiBase();
+    if (!base) { notifySync('offline', false); return false; }
+    try {
+      notifySync('syncing', false);
+      const res = await fetch(base + '/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state)
+      });
+      if (res.ok) { notifySync('synced', false); return true; }
+    } catch (e) {}
+    notifySync('offline', false);
+    return false;
+  }
+
+  let discovering = false;
+  window.onPcDiscovered = function (url) {
+    discovering = false;
+    if (url) {
+      Store.setSyncUrl(url);
+      syncWithServer().then(ok => {
+        if (ok && window.UI) UI.toast('📡 已自动找到电脑并同步：' + url);
+      });
+    } else if (window._manualDiscoverCb) {
+      window._manualDiscoverCb(null);
+      window._manualDiscoverCb = null;
+      return;
+    }
+    if (window._manualDiscoverCb) {
+      window._manualDiscoverCb(url || null);
+      window._manualDiscoverCb = null;
+    }
+  };
+
+  async function syncWithServer(allowAutoDiscover) {
+    // 1. 优先使用腾讯云 CloudBase 6 位家庭配对码（支持一码多娃独立存档！）
+    const rawFcode = getFamilyCode();
+    const fcode = cloudDocCode();
+    if (fcode) {
+      try {
+        notifySync('syncing', false);
+        // 顺带同步家庭孩子列表（存在主码上）
+        if (getChildId() !== 'c1' && rawFcode) {
+          fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(rawFcode) + '&_=' + Date.now(), { cache: 'no-store' })
+            .then(r => r.json()).then(d => {
+              if (d && d.ok && d.state && Array.isArray(d.state.children) && d.state.children.length) {
+                localStorage.setItem(CHILDREN_KEY, JSON.stringify(d.state.children));
+              }
+            }).catch(() => {});
+        }
+        const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const remote = (data && data.ok && data.state) ? data.state : null;
+        const localTs = state.updatedAt || 0;
+        const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
+        if (remote && remoteTs > localTs) {
+          state = mergeHistorySafe(deepMerge(defaultState(), remote), state);
+          if (getChildId() === 'c1' && Array.isArray(state.children) && state.children.length) {
+            localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+          }
+          localStorage.setItem(storageKey(), JSON.stringify(state));
+          initialCloudDone = true;
+          notifySync('cloud', true);
+          return true;
+        } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+          initialCloudDone = true;
+          if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(storageKey(), JSON.stringify(state)); }
+          await pushToServer();
+          return true;
+        } else {
+          initialCloudDone = true;
+          notifySync('cloud', false);
+          return true;
+        }
+      } catch (e) {
+        notifySync('offline', false);
+        return false;
+      }
+    }
+
+    // 2. 兼容私有云 Gist 同步（Gitee / GitHub）
+    const cloud = getCloud();
+    if (cloud) {
+      try {
+        notifySync('syncing', false);
+        let res;
+        if (cloud.provider === 'gitee') {
+          res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId + '?access_token=' + encodeURIComponent(cloud.token) + '&_=' + Date.now(), { cache: 'no-store' });
+        } else {
+          res = await fetch('https://api.github.com/gists/' + cloud.gistId + '?_=' + Date.now(), {
+            headers: { 'Authorization': 'token ' + cloud.token, 'Accept': 'application/vnd.github+json' },
+            cache: 'no-store'
+          });
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const gist = await res.json();
+        const fileObj = gist.files && gist.files['cf_study_state.json'];
+        const remote = (fileObj && fileObj.content) ? JSON.parse(fileObj.content) : null;
+        const localTs = state.updatedAt || 0;
+        const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
+        if (remote && remoteTs > localTs) {
+          state = deepMerge(defaultState(), remote);
+          localStorage.setItem(KEY, JSON.stringify(state));
+          notifySync('cloud', true);
+          return true;
+        } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+          if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+          await pushToServer();
+          return true;
+        } else {
+          notifySync('cloud', false);
+          return true;
+        }
+      } catch (e) {
+        notifySync('offline', false);
+        return false;
+      }
+    }
+
+    const base = apiBase();
+    if (!base) {
+      notifySync('offline', false);
+      if (allowAutoDiscover !== false && window.AndroidBridge && !discovering) {
+        discovering = true;
+        try { window.AndroidBridge.discoverPc(); } catch (e) { discovering = false; }
+      }
+      return false;
+    }
+    try {
+      notifySync('syncing', false);
+      const res = await fetch(base + '/api/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const remote = await res.json();
+      const localTs = state.updatedAt || 0;
+      const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
+
+      if (remote && remoteTs > localTs) {
+        state = deepMerge(defaultState(), remote);
+        localStorage.setItem(KEY, JSON.stringify(state));
+        notifySync('synced', true);
+        return true;
+      } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
+        if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(KEY, JSON.stringify(state)); }
+        await pushToServer();
+        return true;
+      } else {
+        notifySync('synced', false);
+        return true;
+      }
+    } catch (e) {
+      notifySync('offline', false);
+      // 局域网 IP 变更（比如从公司回到家）时，安卓端自动扫描当前 Wi-Fi 找电脑
+      if (allowAutoDiscover !== false && window.AndroidBridge && !discovering) {
+        discovering = true;
+        try { window.AndroidBridge.discoverPc(); } catch (err) { discovering = false; }
+      }
+      return false;
+    }
+  }
+
+  const Store = {
+    get state() { return state; },
+    get syncStatus() { return syncStatus; },
+    today: todayStr,
+    apiBase,
+    setSyncUrl(url) {
+      url = String(url || '').trim().replace(/\/+$/, '');
+      if (url) localStorage.setItem(SYNC_URL_KEY, url);
+      else localStorage.removeItem(SYNC_URL_KEY);
+    },
+    getSyncUrl() { return localStorage.getItem(SYNC_URL_KEY) || ''; },
+    getCloud,
+    setCloud(token, gistId, provider) {
+      if (token && gistId) localStorage.setItem(CLOUD_KEY, JSON.stringify({ provider: provider || 'gitee', token: token.trim(), gistId: gistId.trim() }));
+      else localStorage.removeItem(CLOUD_KEY);
+    },
+    exportCloudCode() {
+      const c = getCloud();
+      return c ? 'CFCLOUD:' + btoa(JSON.stringify(c)) : '';
+    },
+    importCloudCode(code) {
+      code = String(code || '').trim();
+      if (code.startsWith('CFCLOUD:')) code = code.slice(8);
+      const c = JSON.parse(atob(code));
+      if (!c || !c.token || !c.gistId) throw new Error('无效同步口令');
+      Store.setCloud(c.token, c.gistId, c.provider || 'github');
+      return c;
+    },
+    async createPrivateGist(token, provider) {
+      token = String(token || '').trim();
+      provider = provider || 'gitee';
+      if (!token) throw new Error('请输入私人令牌 Token');
+      let res;
+      if (provider === 'gitee') {
+        res = await fetch('https://gitee.com/api/v5/gists', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            access_token: token,
+            description: 'cf_study_state',
+            public: false,
+            files: { 'cf_study_state.json': { content: toSafeJson(state) } }
+          })
+        });
+      } else {
+        res = await fetch('https://api.github.com/gists', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'token ' + token,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            description: '火线学习营私有同步存档（请勿公开）',
+            public: false,
+            files: { 'cf_study_state.json': { content: JSON.stringify(state) } }
+          })
+        });
+      }
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        throw new Error('创建失败（HTTP ' + res.status + '）：' + (errBody.slice(0, 120) || '请确认令牌勾选了 gists 权限'));
+      }
+      const data = await res.json();
+      Store.setCloud(token, data.id, provider);
+      return data.id;
+    },
+    get lastCloudError() { return lastCloudError; },
+    getFamilyCode,
+    setFamilyCode(code) {
+      code = String(code || '').trim();
+      if (/^[A-Za-z0-9]{6,16}$/.test(code)) localStorage.setItem(FAMILY_KEY, code);
+      else localStorage.removeItem(FAMILY_KEY);
+    },
+    genFamilyCode() {
+      const code = String(100000 + Math.floor(Math.random() * 900000));
+      localStorage.setItem(FAMILY_KEY, code);
+      return code;
+    },
+    getChildId,
+    hasPickedChild() { return !!localStorage.getItem(CHILD_KEY); },
+    getChildren: getChildrenList,
+    async switchChild(cid) {
+      const prevCid = getChildId();
+      const prevSettings = JSON.parse(JSON.stringify(state.settings || {}));
+      const prevRewards = JSON.parse(JSON.stringify(state.rewards || []));
+      if (prevCid === cid) return;
+      localStorage.setItem(storageKey(prevCid), JSON.stringify(state));
+      localStorage.setItem(CHILD_KEY, cid);
+      const list = getChildrenList();
+      const meta = list.find(x => x.id === cid) || { id: cid, name: '二宝', grade: 3 };
+      const raw = localStorage.getItem(storageKey(cid));
+      if (raw) {
+        try { state = deepMerge(defaultState(), JSON.parse(raw)); } catch (e) { state = defaultState(); }
+      } else {
+        state = defaultState();
+        state.settings = deepMerge(state.settings, prevSettings);
+        state.rewards = prevRewards;
+        state.profile.name = meta.name;
+        state.profile.grade = meta.grade;
+        state.profile.avatar = 'wolf';
+      }
+      const fcode = cloudDocCode(cid);
+      if (fcode) {
+        try {
+          const r = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+          const d = await r.json();
+          if (d && d.ok && d.state && d.state.version) {
+            state = deepMerge(defaultState(), d.state);
+            if (cid === 'c1' && Array.isArray(state.children) && state.children.length) {
+              localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+            }
+          }
+        } catch (e) {}
+      }
+      localStorage.setItem(storageKey(cid), JSON.stringify(state));
+      notifySync(fcode ? 'cloud' : 'offline', true);
+    },
+    async addChild(name, grade) {
+      name = String(name || '').trim() || '二宝';
+      grade = Math.min(6, Math.max(1, Number(grade) || 3));
+      const list = getChildrenList().slice();
+      if (list.length === 1 && list[0].id === 'c1') {
+        list[0].name = state.profile.name || '大宝';
+        list[0].grade = state.profile.grade || 3;
+      }
+      let idx = list.length + 1;
+      while (list.some(x => x.id === 'c' + idx)) idx++;
+      const cid = 'c' + idx;
+      list.push({ id: cid, name, grade });
+      localStorage.setItem(CHILDREN_KEY, JSON.stringify(list));
+      // 把最新的 children 列表写回 c1 主档案并同步云端
+      const curCid = getChildId();
+      if (curCid === 'c1') {
+        state.children = list;
+        state.updatedAt = Date.now();
+        localStorage.setItem(storageKey('c1'), JSON.stringify(state));
+        if (cloudDocCode('c1')) {
+          await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudDocCode('c1'), state }) }).catch(() => {});
+        }
+      } else {
+        const c1Raw = localStorage.getItem(storageKey('c1'));
+        let c1State = c1Raw ? deepMerge(defaultState(), JSON.parse(c1Raw)) : defaultState();
+        c1State.children = list;
+        c1State.updatedAt = Date.now();
+        localStorage.setItem(storageKey('c1'), JSON.stringify(c1State));
+        if (cloudDocCode('c1')) {
+          await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudDocCode('c1'), state: c1State }) }).catch(() => {});
+        }
+      }
+      // 初始化新孩子档案并切换过去
+      const newChild = defaultState();
+      newChild.settings = deepMerge(newChild.settings, JSON.parse(JSON.stringify(state.settings || {})));
+      newChild.rewards = JSON.parse(JSON.stringify(state.rewards || newChild.rewards));
+      newChild.profile = { name, grade, avatar: 'wolf' };
+      newChild.updatedAt = Date.now();
+      localStorage.setItem(storageKey(cid), JSON.stringify(newChild));
+      await Store.switchChild(cid);
+      if (cloudDocCode(cid)) await pushToServer();
+      return cid;
+    },
+    async broadcastHomework(school, extra) {
+      const list = getChildrenList();
+      const date = todayStr();
+      const cloneItems = (arr, isExtra) => (arr || []).map(x => ({
+        id: Store.uid(),
+        subject: x.subject || 'other',
+        text: x.text,
+        action: isExtra ? (x.action || '') : '',
+        done: false,
+        feedback: ''
+      }));
+      const curCid = getChildId();
+      for (const ch of list) {
+        if (ch.id === curCid) {
+          if (!state.schoolPlan) state.schoolPlan = {};
+          state.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          state.updatedAt = Date.now();
+          localStorage.setItem(storageKey(ch.id), JSON.stringify(state));
+          if (cloudDocCode(ch.id)) {
+            await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: cloudDocCode(ch.id), state }) }).catch(() => {});
+          }
+        } else {
+          const fc = cloudDocCode(ch.id);
+          let st = null;
+          if (fc) {
+            try {
+              const r = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fc) + '&_=' + Date.now(), { cache: 'no-store' });
+              const d = await r.json();
+              if (d && d.ok && d.state && d.state.version) st = deepMerge(defaultState(), d.state);
+            } catch (e) {}
+          }
+          if (!st) {
+            const raw = localStorage.getItem(storageKey(ch.id));
+            st = raw ? deepMerge(defaultState(), JSON.parse(raw)) : defaultState();
+          }
+          if (!st.schoolPlan) st.schoolPlan = {};
+          st.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          st.updatedAt = Date.now();
+          localStorage.setItem(storageKey(ch.id), JSON.stringify(st));
+          if (fc) {
+            await fetch(CLOUDBASE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: fc, state: st }) }).catch(() => {});
+          }
+        }
+      }
+    },
+    async pullFromCloudForce() {
+      const rawFcode = getFamilyCode();
+      const fcode = cloudDocCode();
+      if (fcode) {
+        try {
+          // 先拉取主码上的家庭成员列表
+          if (rawFcode) {
+            try {
+              const r0 = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(rawFcode) + '&_=' + Date.now(), { cache: 'no-store' });
+              const d0 = await r0.json();
+              if (d0 && d0.ok && d0.state && Array.isArray(d0.state.children) && d0.state.children.length) {
+                localStorage.setItem(CHILDREN_KEY, JSON.stringify(d0.state.children));
+              }
+            } catch (e) {}
+          }
+          const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) return { ok: false, msg: '拉取失败 HTTP ' + res.status };
+          const data = await res.json();
+          const remote = (data && data.ok && data.state) ? data.state : null;
+          if (!remote || !remote.version) return { ok: false, msg: '该家庭码云端暂无存档，请先在家长端保存一次' };
+          state = deepMerge(defaultState(), remote);
+          if (getChildId() === 'c1' && Array.isArray(state.children) && state.children.length) {
+            localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
+          }
+          localStorage.setItem(storageKey(), JSON.stringify(state));
+          notifySync('cloud', true);
+          return { ok: true, msg: '已从腾讯云拉取最新数据！' };
+        } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
+      }
+      const cloud = getCloud();
+      if (!cloud) return { ok: false, msg: '尚未配置云同步' };
+      try {
+        let res;
+        if (cloud.provider === 'gitee') {
+          res = await fetch('https://gitee.com/api/v5/gists/' + cloud.gistId + '?access_token=' + encodeURIComponent(cloud.token) + '&_=' + Date.now(), { cache: 'no-store' });
+        } else {
+          res = await fetch('https://api.github.com/gists/' + cloud.gistId + '?_=' + Date.now(), { headers: { 'Authorization': 'token ' + cloud.token }, cache: 'no-store' });
+        }
+        if (!res.ok) return { ok: false, msg: '拉取失败 HTTP ' + res.status };
+        const gist = await res.json();
+        const fileObj = gist.files && gist.files['cf_study_state.json'];
+        const remote = (fileObj && fileObj.content) ? JSON.parse(fileObj.content) : null;
+        if (!remote || !remote.version) return { ok: false, msg: '云端存档目前还是空的，请先在电脑端点击「⬆️ 上传本机到云端」' };
+        state = deepMerge(defaultState(), remote);
+        localStorage.setItem(KEY, JSON.stringify(state));
+        notifySync('cloud', true);
+        return { ok: true, msg: '已从云端拉取最新配置与战绩！' };
+      } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
+    },
+    async pushToCloudForce() {
+      state.updatedAt = Date.now();
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      const ok = await pushToServer();
+      return ok ? { ok: true, msg: '本机数据与 AI Key 已强制上传到云端！' } : { ok: false, msg: '上传失败：' + (lastCloudError || '请检查网络和令牌') };
+    },
+    onSync(fn) { syncListeners.push(fn); },
+    sync: syncWithServer,
+    save() {
+      state.updatedAt = Date.now();
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      if (pushTimer) clearTimeout(pushTimer);
+      // 零延迟快速自动同步到云端/电脑，用户无需再手动点“上传”
+      pushTimer = setTimeout(() => { pushToServer(); }, 80);
+    },
+    day(date) {
+      date = date || todayStr();
+      if (!state.daily[date]) state.daily[date] = { homework: {}, flags: {} };
+      return state.daily[date];
+    },
+    defaultExtra(date) {
+      date = date || todayStr();
+      const tpl = state.settings && Array.isArray(state.settings.extraTemplate) ? state.settings.extraTemplate : null;
+      if (tpl) {
+        return tpl.map((x, idx) => ({
+          id: 'tpl_' + idx + '_' + date,
+          subject: x.subject || 'other',
+          text: x.text || '',
+          action: x.action || '',
+          done: false,
+          feedback: ''
+        }));
+      }
+      return [
+        { id: 'fix_cn_' + date, subject: 'chinese', text: '每天课本最后的生词表，1个单元，抄3遍，带拼音', action: '', done: false, feedback: '' },
+        { id: 'fix_en_' + date, subject: 'english', text: '每天课本最后的生词表，1个单元，抄3遍，带拼音', action: '', done: false, feedback: '' },
+        { id: 'fix_ma_' + date, subject: 'math',    text: '自主计算练习1页，应用题练习1页', action: '', done: false, feedback: '' },
+        { id: 'fix_sc_' + date, subject: 'science', text: '单元内随机出题 5 道（点去练习直接作答）', action: 'science5', done: false, feedback: '' }
+      ];
+    },
+    saveExtraTemplate(extraList) {
+      if (!state.settings) state.settings = {};
+      state.settings.extraTemplate = (extraList || []).map(x => ({
+        subject: x.subject || 'other',
+        text: x.text || '',
+        action: x.action || ''
+      }));
+    },
+    plan(date) {
+      const today = todayStr();
+      date = date || today;
+      if (!state.schoolPlan) state.schoolPlan = {};
+      if (!state.schoolPlan[date]) {
+        state.schoolPlan[date] = { school: [], extra: Store.defaultExtra(date), schoolAwarded: false, extraAwarded: {}, extraInited: true };
+      } else {
+        const p = state.schoolPlan[date];
+        if (!p.extraInited && (!p.extra || !p.extra.length)) {
+          p.extra = Store.defaultExtra(date);
+          p.extraInited = true;
+        }
+      }
+      // 跨天自动顺延：仅顺延最近 3 天内（如周五→周六/日/一）未完成的学校作业，避免翻出很久以前的历史测试记录
+      if (date === today) {
+        const cur = state.schoolPlan[today];
+        if (!Array.isArray(cur.school)) cur.school = [];
+        const existingIds = new Set(cur.school.map(x => x.id));
+        const carried = [];
+        const cut = new Date(today + 'T00:00:00');
+        cut.setDate(cut.getDate() - 3);
+        const minDate = todayStr(cut);
+        const pastDates = Object.keys(state.schoolPlan).filter(d => d < today && d >= minDate).sort();
+        pastDates.forEach(d => {
+          const old = state.schoolPlan[d];
+          if (!old || !Array.isArray(old.school) || !old.school.length) return;
+          const remain = [];
+          old.school.forEach(item => {
+            if (!item.done) {
+              if (!existingIds.has(item.id)) {
+                existingIds.add(item.id);
+                carried.push(Object.assign({}, item, { fromDate: item.fromDate || d }));
+              }
+            } else {
+              remain.push(item);
+            }
+          });
+          if (remain.length !== old.school.length) old.school = remain;
+        });
+        if (carried.length) {
+          cur.school = carried.concat(cur.school);
+          cur.schoolAwarded = false;
+          // 必须等首次云同步完成后才能保存推送，避免旧缓存页面一打开就把云端最新存档覆盖掉！
+          if (initialCloudDone) { try { Store.save(); } catch (e) {} }
+        }
+      }
+      return state.schoolPlan[date];
+    },
+    exportJSON() { return JSON.stringify(state, null, 2); },
+    importJSON(text) {
+      const obj = JSON.parse(text);
+      state = deepMerge(defaultState(), obj);
+      state.updatedAt = Date.now();
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      pushToServer(true);
+    },
+    reset() {
+      state = defaultState();
+      state.updatedAt = Date.now();
+      localStorage.setItem(storageKey(), JSON.stringify(state));
+      pushToServer(true);
+    },
+    async listCloudSnapshots() {
+      const fcode = cloudDocCode();
+      if (!fcode) return { ok: false, msg: '尚未绑定 6 位家庭配对码', list: [] };
+      try {
+        const res = await fetch(CLOUDBASE_URL + '?action=snapshots&code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+        const d = await res.json();
+        if (!res.ok || !d.ok) return { ok: false, msg: d.msg || ('HTTP ' + res.status), list: [] };
+        return { ok: true, list: d.list || [] };
+      } catch (e) { return { ok: false, msg: '网络错误：' + e.message, list: [] }; }
+    },
+    async restoreCloudSnapshot(date) {
+      const fcode = cloudDocCode();
+      if (!fcode) return { ok: false, msg: '尚未绑定家庭配对码' };
+      try {
+        const res = await fetch(CLOUDBASE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'restore_snapshot', code: fcode, date })
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok || !d.state) return { ok: false, msg: d.msg || '恢复失败' };
+        state = deepMerge(defaultState(), d.state);
+        localStorage.setItem(storageKey(), JSON.stringify(state));
+        initialCloudDone = true;
+        notifySync('cloud', true);
+        return { ok: true, msg: `已恢复到 ${date} 的云端快照！` };
+      } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
+    },
+    uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
+
+    /** 家长密码哈希（带固定盐值，不存明文） */
+    hashPin(pin) {
+      const str = 'CF_STUDY_SALT_2026::' + String(pin);
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (let i = 0; i < str.length; i++) {
+        const ch = str.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36) + '_' + ((h1 ^ h2) >>> 0).toString(36);
+    },
+    hasPin() { return !!state.settings.parentPinHash; },
+    setPin(pin) {
+      pin = String(pin || '').trim();
+      if (pin.length < 4) return { ok: false, msg: '密码至少需要 4 位' };
+      state.settings.parentPinHash = Store.hashPin(pin);
+      delete state.settings.parentPin;
+      state.settings.pinFailCount = 0;
+      state.settings.pinLockUntil = 0;
+      Store.save();
+      return { ok: true };
+    },
+    verifyPin(pin) {
+      const st = state.settings, now = Date.now();
+      if (st.pinLockUntil && now < st.pinLockUntil) {
+        const sec = Math.ceil((st.pinLockUntil - now) / 1000);
+        return { ok: false, locked: true, msg: `连续输错次数过多，已锁定，请 ${sec} 秒后再试` };
+      }
+      if (!st.parentPinHash) return { ok: false, unset: true, msg: '请家长先打开【家长管理后台】设置专属密码' };
+      if (Store.hashPin(String(pin || '').trim()) === st.parentPinHash) {
+        st.pinFailCount = 0; st.pinLockUntil = 0; Store.save();
+        return { ok: true };
+      }
+      st.pinFailCount = (st.pinFailCount || 0) + 1;
+      if (st.pinFailCount >= 3) {
+        st.pinLockUntil = now + 5 * 60 * 1000;
+        st.pinFailCount = 0;
+        Store.save();
+        return { ok: false, locked: true, msg: '连续输错 3 次，已锁定 5 分钟！' };
+      }
+      Store.save();
+      return { ok: false, msg: `密码错误（还剩 ${3 - st.pinFailCount} 次机会）` };
+    }
+  };
+  window.Store = Store;
+
+  // 页面启动、切回前台、网络恢复、以及每 30 秒后台自动静默双向同步（开箱即用，无需手动点上传/拉取）
+  setTimeout(() => Store.sync(), 150);
+  window.addEventListener('online', () => Store.sync());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.sync(); });
+  setInterval(() => { if (!document.hidden) Store.sync(false); }, 30000);
+})();
+
+;
+/* === js\curriculum.js === */
+/*
+ * 教材同步目录（三年级）
+ * ------------------------------------------------------------
+ * 语文：统编版（教育部组织编写，人民教育出版社出版）
+ * 数学：人教版（2024 审定新版，2025 年秋季起三年级使用）
+ * 英语：人教版 PEP（三年级起点，2024 审定新版）
+ * 科学：人教鄂教版（人民教育出版社 + 湖北教育出版社）
+ *
+ * verified: true  = 多个来源交叉核对过的目录
+ * verified: false = 网上资料不一致/新版细节未完全公开，请家长对照孩子手里的课本在本文件中修改
+ * weeks          = 该单元计划用几周学完（用于"按教材进度"自动推算今天学哪个单元）
+ */
+window.CURRICULUM = {
+  grade: 3,
+  semesters: {
+    up: {
+      label: '三年级上册',
+      subjects: {
+        chinese: {
+          name: '语文', edition: '统编版', verified: false,
+          note: '目录依据 2019 年起使用的统编版三上整理；2025 年后修订版个别篇目可能调整，请对照课本。',
+          units: [
+            { id: 'c3a1', title: '第一单元 · 学校生活', weeks: 2, lessons: ['1 大青树下的小学', '2 花的学校', '3* 不懂就要问', '习作：猜猜他是谁', '语文园地一'],
+              keypoints: ['边读边想象画面，感受学校生活的美好', '学会本单元生字：坪、戴、鲜、艳、服、装、汉、族、静、粗', '体会"不懂就要问"的道理：遇到问题要敢于提问'] },
+            { id: 'c3a2', title: '第二单元 · 金秋时节', weeks: 2, lessons: ['4 古诗三首（山行 / 赠刘景文 / 夜书所见）', '5 铺满金色巴掌的水泥道', '6 秋天的雨', '7* 听听，秋的声音', '习作：写日记', '语文园地二'],
+              keypoints: ['背诵古诗《山行》《赠刘景文》《夜书所见》', '积累描写秋天的优美词句，如"五彩缤纷""凉爽""丰收"', '运用比喻、拟人感受秋天的美'] },
+            { id: 'c3a3', title: '第三单元 · 童话世界', weeks: 2, lessons: ['8 卖火柴的小女孩', '9 那一定会很好', '10 在牛肚子里旅行', '11* 一块奶酪', '习作：我来编童话', '语文园地三'],
+              keypoints: ['感受童话丰富的想象', '了解童话中人物的特点', '尝试自己编童话故事'] },
+            { id: 'c3a4', title: '第四单元 · 预测', weeks: 2, lessons: ['12 总也倒不了的老屋', '13* 胡萝卜先生的长胡子', '14* 小狗学叫', '习作：续写故事', '语文园地四'],
+              keypoints: ['阅读策略：一边读一边预测', '根据题目、插图、内容里的线索进行预测', '预测之后要继续读，验证或修正自己的预测'] },
+            { id: 'c3a5', title: '第五单元 · 留心观察（习作单元）', weeks: 2, lessons: ['15 搭船的鸟', '16 金色的草地', '习作例文：我家的小狗 / 我爱故乡的杨梅', '习作：我们眼中的缤纷世界'],
+              keypoints: ['体会作者是怎样留心观察的', '观察时调动多种感官：看、听、闻、摸、尝', '把观察到的写清楚'] },
+            { id: 'c3a6', title: '第六单元 · 祖国河山', weeks: 3, lessons: ['17 古诗三首（望天门山 / 饮湖上初晴后雨 / 望洞庭）', '18 富饶的西沙群岛', '19 海滨小城', '20 美丽的小兴安岭', '习作：这儿真美', '语文园地六'],
+              keypoints: ['背诵古诗《望天门山》《饮湖上初晴后雨》《望洞庭》', '借助关键语句理解一段话的意思（总分结构）', '感受祖国山河的美丽'] },
+            { id: 'c3a7', title: '第七单元 · 我与自然', weeks: 2, lessons: ['21 大自然的声音', '22 父亲、树林和鸟', '23* 带刺的朋友', '习作：我有一个想法', '语文园地七'],
+              keypoints: ['感受课文生动的语言，积累喜欢的语句', '大自然有许多美妙的声音：风、水、动物', '学习留心观察大自然'] },
+            { id: 'c3a8', title: '第八单元 · 美好品质', weeks: 3, lessons: ['24 司马光', '25 掌声', '26 灰雀', '27* 手术台就是阵地', '习作：那次玩得真高兴', '语文园地八'],
+              keypoints: ['学习第一篇文言文《司马光》，能借助注释理解意思', '体会人物的美好品质：机智、关爱、诚实、奉献', '学习复述故事'] }
+          ]
+        },
+        math: {
+          name: '数学', edition: '人教版（2024 新版）', verified: false,
+          note: '新版三上单元结构依据网络公开目录整理，课时细节以课本为准。',
+          units: [
+            { id: 'm3a1', title: '第一单元 · 观察物体', weeks: 1, lessons: ['从不同方向观察物体', '根据看到的形状摆小正方体'],
+              keypoints: ['从前面、上面、左面（侧面）观察同一个物体，看到的形状可能不同', '能根据看到的图形判断是从哪个方向看到的'] },
+            { id: 'm3a2', title: '第二单元 · 混合运算', weeks: 3, lessons: ['同级运算（只有加减或只有乘除）', '两级运算（先乘除后加减）', '含有小括号的运算', '解决问题'],
+              keypoints: ['只有加减法或只有乘除法：从左往右依次计算', '既有乘除又有加减：先算乘除，再算加减', '有小括号：先算小括号里面的', '用递等式（脱式）一步一步写出计算过程'] },
+            { id: 'm3a3', title: '第三单元 · 毫米、分米和千米', weeks: 2, lessons: ['毫米的认识', '分米的认识', '千米的认识', '估测与解决问题'],
+              keypoints: ['1 厘米 = 10 毫米，1 分米 = 10 厘米，1 米 = 10 分米', '1 米 = 100 厘米，1 千米 = 1000 米', '测量较短物体用毫米/厘米，路程用千米'] },
+            { id: 'm3a4', title: '综合实践 · 曹冲称象的故事', weeks: 1, lessons: ['曹冲称象的方法', '认识质量单位：克、千克、吨'],
+              keypoints: ['等量代换：大象的重量 = 石头的总重量', '1 千克 = 1000 克，1 吨 = 1000 千克'] },
+            { id: 'm3a5', title: '第四单元 · 多位数乘一位数', weeks: 4, lessons: ['口算乘法', '笔算乘法（不进位、进位、连续进位）', '因数中间或末尾有 0 的乘法', '估算与解决问题'],
+              keypoints: ['笔算乘法：相同数位对齐，从个位乘起', '哪一位上乘得的积满几十，就向前一位进几', '0 乘任何数都得 0', '估算时把多位数看作接近的整十、整百数'] },
+            { id: 'm3a6', title: '第五单元 · 线和角', weeks: 2, lessons: ['线段、射线、直线', '角的认识', '直角、锐角、钝角'],
+              keypoints: ['线段有 2 个端点，可以量长度；射线有 1 个端点；直线没有端点', '角由一个顶点和两条边组成', '比直角小的角是锐角，比直角大的角是钝角（小于平角）'] },
+            { id: 'm3a7', title: '第六单元 · 分数的初步认识', weeks: 3, lessons: ['认识几分之一', '认识几分之几', '分数的大小比较', '简单的分数加减法', '分数的简单应用'],
+              keypoints: ['把一个物体平均分成几份，每份是它的几分之一', '分母相同：分子大的分数大', '分子相同（都是1）：分母小的分数大', '同分母分数相加减：分母不变，分子相加减'] },
+            { id: 'm3a8', title: '第七单元 · 复习与关联', weeks: 2, lessons: ['数与运算', '图形与几何', '综合复习'],
+              keypoints: ['整理本学期学过的知识', '综合运用知识解决问题'] }
+          ]
+        },
+        english: {
+          name: '英语', edition: '人教版 PEP（2024 新版）', verified: true,
+          note: '单元名称已核对；单词与句型按单元主题整理，个别词以课本 Words in each unit 为准。',
+          units: [
+            { id: 'e3a1', title: 'Unit 1 Making friends', weeks: 3, lessons: ['Part A 打招呼与自我介绍', 'Part B 怎样做好朋友', 'Part C 项目与拓展阅读', 'Letters Aa–Dd'],
+              keypoints: ['问候：Hello! / Hi! / Good morning!', '介绍自己：I\'m Sarah. / My name is ...', '交朋友：Let\'s be friends! / Nice to meet you.', '字母 Aa Bb Cc Dd'] },
+            { id: 'e3a2', title: 'Unit 2 Different families', weeks: 3, lessons: ['Part A 介绍家庭成员', 'Part B 不同的家庭', 'Letters Ee–Hh'],
+              keypoints: ['家庭成员：father, mother, brother, sister, grandpa, grandma', '介绍：This is my father. / Who\'s that?', '字母 Ee Ff Gg Hh'] },
+            { id: 'e3a3', title: 'Unit 3 Amazing animals', weeks: 3, lessons: ['Part A 认识动物', 'Part B 描述动物', 'Letters Ii–Ll'],
+              keypoints: ['动物：cat, dog, bird, fish, panda, rabbit, duck, elephant', '询问：What\'s this? It\'s a panda.', '描述：It\'s big / small / cute.'] },
+            { id: 'e3a4', title: 'Unit 4 Plants around us', weeks: 3, lessons: ['Part A 身边的植物', 'Part B 水果与植物', 'Letters Mm–Pp'],
+              keypoints: ['植物：tree, flower, grass, leaf, seed', '水果：apple, banana, orange, pear', 'I see a tree. / I like flowers.'] },
+            { id: 'e3a5', title: 'Unit 5 The colourful world', weeks: 3, lessons: ['Part A 认识颜色', 'Part B 多彩的世界', 'Letters Qq–Tt'],
+              keypoints: ['颜色：red, yellow, blue, green, black, white, orange, purple, brown, pink', 'What colour is it? It\'s red.', 'I like blue.'] },
+            { id: 'e3a6', title: 'Unit 6 Useful numbers', weeks: 2, lessons: ['Part A 数字 1–10', 'Part B 生活中的数字', 'Letters Uu–Zz'],
+              keypoints: ['数字：one, two, three ... ten', 'How many? / How old are you? I\'m nine.', '字母 Uu Vv Ww Xx Yy Zz'] },
+            { id: 'e3a7', title: 'Revision 复习单元', weeks: 1, lessons: ['综合复习'], keypoints: ['复习全册单词与句型'] }
+          ]
+        },
+        science: {
+          name: '科学', edition: '教科版（浙江统一）', verified: true,
+          note: '浙江省湖州市小学科学使用教育科学出版社（教科版）教材。',
+          units: [
+            { id: 's3a1', title: '第一单元 · 水', weeks: 6, lessons: ['1 水到哪里去了', '2 水沸腾了', '3 水结冰了', '4 冰融化了', '5 水能溶解多少物质', '6 加快溶解', '7 混合与分离', '8 它们发生了什么变化'],
+              keypoints: ['水变成水蒸气叫蒸发，水蒸气无色无味透明', '标准大气压下，水在 100℃ 沸腾，在 0℃ 结冰，水结冰后体积变大', '搅拌、加热（用热水）、研碎都能加快物质的溶解', '食盐和沙混合：先溶解、再过滤分出沙、最后蒸发分出食盐'] },
+            { id: 's3a2', title: '第二单元 · 空气', weeks: 6, lessons: ['1 感受空气', '2 空气能占据空间吗', '3 压缩空气', '4 空气有质量吗', '5 一袋空气的质量是多少', '6 我们来做“热气球”', '7 风的成因', '8 空气和我们的生活'],
+              keypoints: ['空气无色无味、会流动、能占据空间、容易被压缩、有质量', '空气受热体积膨胀变轻会上升（热气球原理）', '冷热空气流动形成了风'] },
+            { id: 's3a3', title: '第三单元 · 天气', weeks: 6, lessons: ['1 我们关心天气', '2 认识气温计', '3 测量气温', '4 测量降水量', '5 观测风', '6 观察云', '7 整理我们的天气日历', '8 天气预报是怎样制作出来的'],
+              keypoints: ['气温计要放在室外阴凉通风处测量，读数时视线与液柱顶端平齐', '降水量用雨量器测量，单位是毫米（mm）', '风向是指风吹来的方向，风向标箭头指向风吹来的方向', '云主要分为积云、层云、卷云'] }
+          ]
+        }
+      }
+    },
+    down: {
+      label: '三年级下册',
+      subjects: {
+        chinese: {
+          name: '语文', edition: '统编版', verified: false,
+          note: '目录依据现行统编版三下整理；修订版可能调整，请对照课本。',
+          units: [
+            { id: 'c3b1', title: '第一单元 · 可爱的生灵', weeks: 2, lessons: ['1 古诗三首（绝句 / 惠崇春江晚景 / 三衢道中）', '2 燕子', '3 荷花', '4* 昆虫备忘录', '习作：我的植物朋友'],
+              keypoints: ['背诵古诗《绝句》《惠崇春江晚景》《三衢道中》', '感受课文优美生动的语言', '学会观察植物，写植物朋友'] },
+            { id: 'c3b2', title: '第二单元 · 寓言故事', weeks: 2, lessons: ['5 守株待兔', '6 陶罐和铁罐', '7 鹿角和鹿腿', '8* 池子与河流', '习作：看图画，写一写'],
+              keypoints: ['读寓言，明白其中的道理', '《守株待兔》告诉我们不能心存侥幸、不劳而获', '每个人都有长处和短处，要正确看待'] },
+            { id: 'c3b3', title: '第三单元 · 传统文化', weeks: 2, lessons: ['9 古诗三首（元日 / 清明 / 九月九日忆山东兄弟）', '10 纸的发明', '11 赵州桥', '12* 一幅名扬中外的画', '综合性学习：中华传统节日'],
+              keypoints: ['了解传统节日：春节、清明节、重阳节等', '了解蔡伦改进造纸术', '赵州桥设计合理、坚固美观'] },
+            { id: 'c3b4', title: '第四单元 · 观察与发现', weeks: 2, lessons: ['13 花钟', '14 蜜蜂', '15* 小虾', '习作：我做了一项小实验'],
+              keypoints: ['借助关键句理解一段话的意思', '学习作者连续细致的观察方法', '不同的花开放的时间不同'] },
+            { id: 'c3b5', title: '第五单元 · 想象（习作单元）', weeks: 2, lessons: ['16 宇宙的另一边', '17 我变成了一棵树', '习作：奇妙的想象'],
+              keypoints: ['走进想象的世界，感受想象的神奇', '尝试大胆想象，写出奇妙的故事'] },
+            { id: 'c3b6', title: '第六单元 · 多彩童年', weeks: 2, lessons: ['18 童年的水墨画', '19 剃头大师', '20* 肥皂泡', '21* 我不能失信', '习作：身边那些有特点的人'],
+              keypoints: ['感受童年生活的乐趣', '学习通过事例写出人物的特点', '诚实守信是美好的品质'] },
+            { id: 'c3b7', title: '第七单元 · 奇妙的世界', weeks: 2, lessons: ['22 我们奇妙的世界', '23 海底世界', '24* 火烧云', '习作：国宝大熊猫'],
+              keypoints: ['了解课文是怎样围绕一个意思把一段话写清楚的', '海底世界景色奇异、物产丰富', '火烧云颜色和形状变化多、变化快'] },
+            { id: 'c3b8', title: '第八单元 · 有趣的故事', weeks: 2, lessons: ['25 慢性子裁缝和急性子顾客', '26* 方帽子店', '27 漏', '28* 枣核', '习作：这样想象真有趣'],
+              keypoints: ['了解故事的主要内容，学习复述故事', '感受民间故事的趣味'] }
+          ]
+        },
+        math: {
+          name: '数学', edition: '人教版', verified: false,
+          note: '以下为旧版三下目录（新版三下单元可能有调整，开学拿到新课本后请在此修改）。',
+          units: [
+            { id: 'm3b1', title: '第一单元 · 位置与方向（一）', weeks: 2, lessons: ['认识东南西北', '认识东北、西北、东南、西南', '简单的路线图'],
+              keypoints: ['早晨太阳从东方升起，面向太阳：前东后西、左北右南', '地图通常按"上北下南、左西右东"绘制'] },
+            { id: 'm3b2', title: '第二单元 · 除数是一位数的除法', weeks: 3, lessons: ['口算除法', '笔算除法', '商中间或末尾有 0 的除法', '解决问题'],
+              keypoints: ['从被除数的高位除起，除到哪一位，商就写在那一位上面', '每次除得的余数要比除数小', '验算：商 × 除数 + 余数 = 被除数'] },
+            { id: 'm3b3', title: '第三单元 · 复式统计表', weeks: 1, lessons: ['认识复式统计表', '根据统计表回答问题'],
+              keypoints: ['复式统计表能把几组数据合在一张表里，便于比较'] },
+            { id: 'm3b4', title: '第四单元 · 两位数乘两位数', weeks: 3, lessons: ['口算乘法', '笔算乘法', '解决问题'],
+              keypoints: ['用第二个因数个位上的数去乘第一个因数，再用十位上的数去乘，最后把两次乘得的数加起来', '用十位上的数乘得的数，末位要和十位对齐'] },
+            { id: 'm3b5', title: '第五单元 · 面积', weeks: 3, lessons: ['面积和面积单位', '长方形、正方形面积的计算', '面积单位间的进率'],
+              keypoints: ['长方形面积 = 长 × 宽，正方形面积 = 边长 × 边长', '1 平方分米 = 100 平方厘米，1 平方米 = 100 平方分米', '周长和面积意义不同，单位也不同'] },
+            { id: 'm3b6', title: '第六单元 · 年、月、日', weeks: 2, lessons: ['年、月、日', '24 时计时法', '计算经过的时间'],
+              keypoints: ['大月：1、3、5、7、8、10、12 月，每月 31 天；小月：4、6、9、11 月，每月 30 天', '平年 2 月 28 天，闰年 2 月 29 天；平年 365 天，闰年 366 天', '24 时计时法：下午 3 时 = 15 时'] },
+            { id: 'm3b7', title: '第七单元 · 小数的初步认识', weeks: 2, lessons: ['认识小数', '简单的小数加减法'],
+              keypoints: ['1 元 = 10 角，3 角 = 0.3 元', '比较小数大小：先比整数部分，再比小数部分', '小数加减：小数点对齐'] },
+            { id: 'm3b8', title: '第八单元 · 数学广角——搭配', weeks: 1, lessons: ['简单的排列', '简单的组合'],
+              keypoints: ['有序思考，做到不重复、不遗漏', '3 件上衣和 2 条裤子有 3 × 2 = 6 种搭配'] }
+          ]
+        },
+        english: {
+          name: '英语', edition: '人教版 PEP（2024 新版）', verified: true,
+          note: '单元名称已核对；单词与句型按单元主题整理，以课本为准。',
+          units: [
+            { id: 'e3b1', title: 'Unit 1 Meeting new people', weeks: 3, lessons: ['Part A 认识新朋友', 'Part B 介绍他人'],
+              keypoints: ['Where are you from? I\'m from China.', 'This is Amy. She\'s from the UK.', 'he / she 的用法'] },
+            { id: 'e3b2', title: 'Unit 2 Expressing yourself', weeks: 3, lessons: ['Part A 表达感受', 'Part B 身体部位'],
+              keypoints: ['感受：happy, sad, angry, tired, hungry', '身体部位：head, face, eye, ear, nose, mouth, hand, arm, leg, foot', 'I\'m happy. / Touch your nose.'] },
+            { id: 'e3b3', title: 'Unit 3 Learning better', weeks: 3, lessons: ['Part A 学习用品', 'Part B 好的学习习惯'],
+              keypoints: ['学习用品：pen, pencil, ruler, eraser, book, bag, crayon', 'I have a ruler. / Do you have a pen?', 'Listen carefully. / Read every day.'] },
+            { id: 'e3b4', title: 'Unit 4 Healthy food', weeks: 3, lessons: ['Part A 食物', 'Part B 健康饮食'],
+              keypoints: ['食物：rice, noodles, bread, egg, milk, fish, chicken, vegetables, juice, water', 'I\'d like some rice. / Can I have some milk?', 'Eat healthy food.'] },
+            { id: 'e3b5', title: 'Unit 5 Old toys', weeks: 3, lessons: ['Part A 玩具', 'Part B 描述玩具'],
+              keypoints: ['玩具：ball, doll, car, kite, boat, plane, puzzle', 'Where is my car? It\'s in / on / under the box.', 'It\'s old / new.'] },
+            { id: 'e3b6', title: 'Unit 6 Numbers in life', weeks: 2, lessons: ['Part A 数字 11–20', 'Part B 生活中的数字'],
+              keypoints: ['eleven, twelve ... twenty', 'How many ... do you have? I have twelve.'] },
+            { id: 'e3b7', title: 'Revision · Going to a school fair', weeks: 1, lessons: ['综合复习'], keypoints: ['复习全册单词与句型'] }
+          ]
+        },
+        science: {
+          name: '科学', edition: '教科版（浙江统一）', verified: true,
+          note: '浙江省湖州市小学科学使用教育科学出版社（教科版）教材。',
+          units: [
+            { id: 's3b1', title: '第一单元 · 物体的运动', weeks: 6, lessons: ['1 运动和位置', '2 各种各样的运动', '3 直线运动和曲线运动', '4 物体在斜面上运动', '5 比较相同距离内运动的快慢', '6 比较相同时间内运动的快慢', '7 我们的“过山车”', '8 测试“过山车”'],
+              keypoints: ['描述位置需要参照物、方向和距离', '物体在斜面上的运动有静止、滑动、滚动，斜面越陡运动越快', '相同距离比时间（用时短的快），相同时间比距离（走得远的快）'] },
+            { id: 's3b2', title: '第二单元 · 动物的一生', weeks: 6, lessons: ['1 迎接蚕宝宝的到来', '2 认识其他动物的卵', '3 蚕长大了', '4 蚕变了新模样', '5 茧中钻出了蚕蛾', '6 蚕的一生', '7 动物的繁殖', '8 动物的一生'],
+              keypoints: ['蚕的一生经历卵、幼虫、蛹、成虫四个阶段（完全变态）', '蚕蛾属于昆虫，身体分头、胸、腹三部分，有三对足', '动物繁殖方式主要分为卵生和胎生，胎生动物一般用哺乳喂养幼崽'] },
+            { id: 's3b3', title: '第三单元 · 太阳、地球和月球', weeks: 6, lessons: ['1 仰望天空', '2 阳光下物体的影子', '3 影子的秘密', '4 月相变化的规律', '5 月球——地球的卫星', '6 地球的形状', '7 地球——水的星球', '8 太阳、月球和地球'],
+              keypoints: ['太阳是恒星，地球是行星，月球是地球的天然卫星', '影子形成需要光源、遮挡物和屏；一天中影子长→短→长，正午最短', '农历上半月月相由缺变圆（亮面在右），下半月由圆变缺（亮面在左）', '地球表面海洋约占 71%，陆地约占 29%'] }
+          ]
+        }
+      }
+    }
+  },
+  // 官方免费电子课本入口（国家中小学智慧教育平台，需要浏览器打开）
+  officialLinks: {
+    platform: 'https://basic.smartedu.cn/tchMaterial',
+    pep: 'https://www.pep.com.cn/'
+  },
+  subjectOrder: ['chinese', 'math', 'english', 'science'],
+  subjectIcon: { chinese: '📖', math: '🔢', english: '🔤', science: '🔬' }
+};
+
+;
+/* === js\bank\chinese.js === */
+/*
+ * 语文题库（与统编版三年级课文同步）
+ * 题型：c=单选  j=判断  i=填空
+ * 字段：q 题干，o 选项（第一个可以不是答案，出题时会打乱），a 答案，e 讲解
+ * 家长/老师可以按相同格式继续添加题目。
+ */
+window.BANK = window.BANK || {};
+BANK.chinese = {
+  /* ===================== 三年级上册 ===================== */
+  c3a1: [
+    { t: 'c', q: '"鲜艳"的"艳"正确读音是？', o: ['yàn', 'yán', 'yǎn', 'yān'], a: 'yàn', e: '"艳"读第四声 yàn，"鲜艳"形容颜色明亮好看。' },
+    { t: 'c', q: '"坪坝"的"坪"正确读音是？', o: ['píng', 'pín', 'bìng', 'pīng'], a: 'píng', e: '"坪"是后鼻音 píng，指平坦的场地，"坪坝"就是平地。' },
+    { t: 'c', q: '选字填空：同学们（ ）着鲜艳的红领巾。', o: ['戴', '带', '代', '待'], a: '戴', e: '"戴"用于把东西放在头、脸、颈、胸等处，如戴红领巾、戴帽子；"带"是随身拿着，如带书包。' },
+    { t: 'c', q: '《花的学校》的作者是哪国诗人泰戈尔？', o: ['印度', '中国', '丹麦', '英国'], a: '印度', e: '泰戈尔是印度著名诗人，《花的学校》选自他的诗集《新月集》。' },
+    { t: 'c', q: '《不懂就要问》讲的是谁小时候的故事？', o: ['孙中山', '司马光', '列宁', '毛泽东'], a: '孙中山', e: '课文讲的是孙中山小时候在私塾读书，敢于向先生提问的故事。' },
+    { t: 'j', q: '孙中山说："学问学问，不懂就要问。"', a: true, e: '对。这是课文中孙中山的话，告诉我们学习遇到不懂的地方要敢于提问。' },
+    { t: 'c', q: '下面哪个词语描写的是"安静"的样子？', o: ['静悄悄', '闹哄哄', '叽叽喳喳', '热热闹闹'], a: '静悄悄', e: '"静悄悄"形容非常安静，其他几个词都是形容热闹的。' },
+    { t: 'i', q: '补全词语：五颜六色、五光十（  ）', a: ['色'], e: '"五光十色"和"五颜六色"一样，形容色彩鲜艳、花样繁多。' }
+  ],
+  c3a2: [
+    { t: 'c', q: '"远上寒山石径斜"出自哪首古诗？', o: ['《山行》', '《夜书所见》', '《赠刘景文》', '《望天门山》'], a: '《山行》', e: '《山行》是唐代杜牧写的："远上寒山石径斜，白云生处有人家。停车坐爱枫林晚，霜叶红于二月花。"' },
+    { t: 'c', q: '"停车坐爱枫林晚"中的"坐"是什么意思？', o: ['因为', '坐下', '座位', '乘坐'], a: '因为', e: '这里的"坐"是古义，意思是"因为"。整句意思：停下车来，是因为喜爱这傍晚的枫林。' },
+    { t: 'i', q: '补全诗句：停车坐爱枫林晚，____红于二月花。', a: ['霜叶'], e: '原句是"霜叶红于二月花"，意思是被秋霜打过的枫叶比二月的春花还要红。' },
+    { t: 'c', q: '《赠刘景文》的作者是？', o: ['苏轼', '杜牧', '叶绍翁', '李白'], a: '苏轼', e: '《赠刘景文》是宋代苏轼送给好友刘景文的诗。' },
+    { t: 'i', q: '补全诗句：一年好景君须记，最是____橘绿时。', a: ['橙黄'], e: '"最是橙黄橘绿时"——一年中最好的景色，就是橙子金黄、橘子青绿的初冬时节。' },
+    { t: 'c', q: '《夜书所见》中"知有儿童挑促织"的"促织"指的是？', o: ['蟋蟀', '萤火虫', '蝴蝶', '蜻蜓'], a: '蟋蟀', e: '"促织"就是蟋蟀，古人看到孩子们在夜里挑灯捉蟋蟀。' },
+    { t: 'c', q: '《秋天的雨》中"秋天的雨，是一把钥匙"用了什么修辞手法？', o: ['比喻', '拟人', '排比', '夸张'], a: '比喻', e: '把"秋天的雨"比作"钥匙"，是比喻。它带着清凉和温柔，打开了秋天的大门。' },
+    { t: 'c', q: '《铺满金色巴掌的水泥道》中的"金色巴掌"指的是什么？', o: ['法国梧桐的落叶', '银杏的果子', '小朋友的手', '枫树的花'], a: '法国梧桐的落叶', e: '法国梧桐的叶子像手掌，秋天变黄落在水泥道上，像一个个金色的巴掌。' },
+    { t: 'c', q: '秋天的雨有一盒什么样的颜料？', o: ['五彩缤纷', '黑白分明', '单调乏味', '灰蒙蒙'], a: '五彩缤纷', e: '课文写道："秋天的雨，有一盒五彩缤纷的颜料。"' }
+  ],
+  c3a3: [
+    { t: 'c', q: '《卖火柴的小女孩》的作者安徒生是哪国人？', o: ['丹麦', '印度', '法国', '美国'], a: '丹麦', e: '安徒生是丹麦著名的童话作家，被称为"世界童话之王"。' },
+    { t: 'c', q: '小女孩第一次擦燃火柴时，看到了什么？', o: ['大火炉', '烤鹅', '圣诞树', '奶奶'], a: '大火炉', e: '小女孩五次擦燃火柴，依次看到：大火炉、烤鹅、圣诞树、奶奶，最后擦燃整把火柴和奶奶飞走了。' },
+    { t: 'j', q: '小女孩一共擦燃了五次火柴。', a: true, e: '对。五次幻象反映了她对温暖、食物、快乐和亲情的渴望。' },
+    { t: 'c', q: '《在牛肚子里旅行》中，被牛吞进肚子里的是？', o: ['红头', '青头', '小猫', '小狗'], a: '红头', e: '红头和青头是两只蟋蟀。红头被牛卷进嘴里，在青头的帮助下逃了出来。' },
+    { t: 'c', q: '《在牛肚子里旅行》告诉我们什么道理？', o: ['朋友之间要互相帮助', '要多吃草', '不能出门', '要早睡早起'], a: '朋友之间要互相帮助', e: '青头不顾危险救出红头，体现了真挚的友情。' },
+    { t: 'c', q: '《那一定会很好》中，种子先变成了什么？', o: ['大树', '椅子', '手推车', '木地板'], a: '大树', e: '顺序是：种子 → 大树 → 手推车 → 椅子 → 木地板。' },
+    { t: 'c', q: '《一块奶酪》中，蚂蚁队长最后把奶酪渣给了谁？', o: ['最小的蚂蚁', '自己吃了', '扔掉了', '蚂蚁王后'], a: '最小的蚂蚁', e: '蚂蚁队长严于律己，没有偷吃，把奶酪渣让给了年龄最小的"小不点儿"。' }
+  ],
+  c3a4: [
+    { t: 'c', q: '下面哪一项不是"预测"的依据？', o: ['随便乱猜', '题目', '插图', '故事里的线索'], a: '随便乱猜', e: '预测要有依据：可以根据题目、插图、故事内容、生活经验来猜。随便乱猜不是预测。' },
+    { t: 'c', q: '《总也倒不了的老屋》中，老屋最先帮助了谁？', o: ['小猫', '老母鸡', '小蜘蛛', '小狗'], a: '小猫', e: '老屋依次帮助了小猫、老母鸡和小蜘蛛，它是一座善良的老屋。' },
+    { t: 'j', q: '读故事时预测错了也没关系，可以根据后面的内容修正自己的预测。', a: true, e: '对。预测之后要继续读，验证或修正，这样读书会越来越有意思。' },
+    { t: 'c', q: '《胡萝卜先生的长胡子》中，胡萝卜先生的胡子是因为什么变长的？', o: ['沾了果酱', '用了生发水', '一直没剪', '被风吹的'], a: '沾了果酱', e: '胡萝卜先生刮胡子时漏了一根，又沾上了果酱的营养，于是越长越长。' },
+    { t: 'c', q: '《小狗学叫》这个故事有几种不同的结局？', o: ['三种', '一种', '两种', '没有结局'], a: '三种', e: '课文给出了三种不同的结局，引导我们大胆预测。' }
+  ],
+  c3a5: [
+    { t: 'c', q: '《搭船的鸟》中搭船的鸟是什么鸟？', o: ['翠鸟', '燕子', '麻雀', '喜鹊'], a: '翠鸟', e: '作者看到的是一只翠鸟，羽毛翠绿，长嘴红色，捕鱼本领很大。' },
+    { t: 'c', q: '《金色的草地》中，草地的颜色会变化，是因为什么？', o: ['蒲公英花朵的张开和合拢', '阳光太强', '有人浇水', '草被割了'], a: '蒲公英花朵的张开和合拢', e: '早上和傍晚蒲公英花瓣合拢，草地是绿色的；中午花朵张开，草地就变成金色的。' },
+    { t: 'c', q: '留心观察时，下面哪种做法最好？', o: ['调动眼、耳、鼻、手等多种感官', '只用眼睛看一眼', '听别人说就行', '不需要观察'], a: '调动眼、耳、鼻、手等多种感官', e: '观察时要看一看、听一听、闻一闻、摸一摸，连续地、细致地观察。' },
+    { t: 'j', q: '《金色的草地》中，蒲公英傍晚时花瓣是张开的。', a: false, e: '错。蒲公英像我们一样，晚上要"睡觉"，傍晚花瓣会合拢。' }
+  ],
+  c3a6: [
+    { t: 'i', q: '补全诗句：两岸青山相对出，____一片日边来。（《望天门山》）', a: ['孤帆'], e: '《望天门山》李白："天门中断楚江开，碧水东流至此回。两岸青山相对出，孤帆一片日边来。"' },
+    { t: 'c', q: '"欲把西湖比西子，淡妆浓抹总相宜"出自哪首诗？', o: ['《饮湖上初晴后雨》', '《望洞庭》', '《望天门山》', '《山行》'], a: '《饮湖上初晴后雨》', e: '这是苏轼的名句，把西湖比作美女西施，不论晴天雨天都很美。' },
+    { t: 'c', q: '《望洞庭》"白银盘里一青螺"中的"青螺"指的是？', o: ['君山', '一只田螺', '小船', '月亮'], a: '君山', e: '刘禹锡把洞庭湖比作白银盘，把湖中的君山比作青螺。' },
+    { t: 'c', q: '西沙群岛位于我国哪里？', o: ['南海', '东海', '黄海', '渤海'], a: '南海', e: '课文第一句：西沙群岛是南海上的一群岛屿，是我国的海防前哨。' },
+    { t: 'c', q: '《富饶的西沙群岛》全文围绕哪句话来写？', o: ['风景优美，物产丰富', '海水很深', '鱼很多', '岛很小'], a: '风景优美，物产丰富', e: '"那里风景优美，物产丰富，是个可爱的地方。"这是全文的中心句。' },
+    { t: 'c', q: '小兴安岭被比作"美丽的大花园"和什么？', o: ['巨大的宝库', '小小的池塘', '高高的山峰', '热闹的城市'], a: '巨大的宝库', e: '课文结尾："小兴安岭一年四季景色诱人，是一座美丽的大花园，也是一座巨大的宝库。"' }
+  ],
+  c3a7: [
+    { t: 'c', q: '《大自然的声音》中，作者说谁是"音乐家"？', o: ['风和水', '小鸟', '汽车', '老师'], a: '风和水', e: '课文写"风，是大自然的音乐家""水，也是大自然的音乐家"，动物是大自然的歌手。' },
+    { t: 'c', q: '《带刺的朋友》中的"朋友"是什么动物？', o: ['刺猬', '仙人掌', '豪猪', '小猫'], a: '刺猬', e: '课文写了一只刺猬偷枣的有趣过程。' },
+    { t: 'j', q: '《父亲、树林和鸟》中，父亲很了解树林和鸟。', a: true, e: '对。父亲能闻到鸟的气味，知道鸟什么时候最快活，他爱鸟、懂鸟。' },
+    { t: 'c', q: '"叮叮咚咚""哗啦哗啦"这类词属于？', o: ['拟声词', '颜色词', '数量词', '动作词'], a: '拟声词', e: '模拟声音的词叫拟声词，能让文章更生动。' }
+  ],
+  c3a8: [
+    { t: 'c', q: '《司马光》"群儿戏于庭"中的"戏"意思是？', o: ['玩耍', '看戏', '演戏', '游戏机'], a: '玩耍', e: '"群儿戏于庭"意思是：一群小孩在庭院里玩耍。' },
+    { t: 'c', q: '司马光是用什么办法救出落水小孩的？', o: ['用石头砸破缸', '跳进缸里', '去叫大人', '用绳子拉'], a: '用石头砸破缸', e: '"光持石击瓮破之，水迸，儿得活。"司马光遇事沉着冷静、机智勇敢。' },
+    { t: 'i', q: '补全文言文：众皆弃去，光____击瓮破之。', a: ['持石'], e: '"持石"就是拿起石头。"众皆弃去"指其他小孩都跑开了。' },
+    { t: 'c', q: '《掌声》中，英子因为什么不愿意让别人看见她走路？', o: ['腿脚有残疾', '太害羞', '鞋子坏了', '生病了'], a: '腿脚有残疾', e: '英子小时候生过病，腿脚落下了残疾。同学们的掌声给了她勇气和信心。' },
+    { t: 'c', q: '《灰雀》中，小男孩最后怎么做了？', o: ['把灰雀放了回来', '把灰雀卖了', '说自己没看见', '把灰雀养在家里'], a: '把灰雀放了回来', e: '列宁没有批评小男孩，小男孩被感动，把灰雀放回了树林，他是个诚实的孩子。' },
+    { t: 'c', q: '《手术台就是阵地》写的是哪位医生的故事？', o: ['白求恩', '华佗', '孙中山', '列宁'], a: '白求恩', e: '白求恩是加拿大医生，在抗日战争中不顾危险坚持在手术台前抢救伤员。' }
+  ],
+
+  /* ===================== 三年级下册 ===================== */
+  c3b1: [
+    { t: 'i', q: '补全诗句：竹外桃花三两枝，春江水暖____先知。', a: ['鸭'], e: '苏轼《惠崇春江晚景》。鸭子在水中游，最先感受到江水变暖。' },
+    { t: 'c', q: '"迟日江山丽，春风花草香"出自哪首诗？', o: ['杜甫《绝句》', '曾几《三衢道中》', '苏轼《惠崇春江晚景》', '杜牧《山行》'], a: '杜甫《绝句》', e: '杜甫的《绝句》描写了春天明媚的景色。' },
+    { t: 'c', q: '《燕子》中燕子的尾巴像什么？', o: ['剪刀', '扇子', '树叶', '帽子'], a: '剪刀', e: '"一身乌黑的羽毛，一对俊俏轻快的翅膀，加上剪刀似的尾巴，凑成了活泼机灵的小燕子。"' },
+    { t: 'c', q: '《荷花》的作者是？', o: ['叶圣陶', '郑振铎', '冰心', '萧红'], a: '叶圣陶', e: '《荷花》是叶圣陶写的，作者看荷花看得入了迷，好像自己也变成了一朵荷花。' }
+  ],
+  c3b2: [
+    { t: 'c', q: '《守株待兔》告诉我们什么道理？', o: ['不能心存侥幸、不劳而获', '要多种树', '兔子跑得快', '要多休息'], a: '不能心存侥幸、不劳而获', e: '农夫放下农具守着树桩等兔子，结果再也没有得到兔子，庄稼也荒了。' },
+    { t: 'c', q: '"因释其耒而守株"中"释"的意思是？', o: ['放下', '解释', '释放', '拿起'], a: '放下', e: '"释"是放下，"耒"是古代的农具。意思是：于是放下手中的农具守在树桩旁边。' },
+    { t: 'c', q: '《陶罐和铁罐》中，骄傲自大、看不起别人的是？', o: ['铁罐', '陶罐', '国王', '人们'], a: '铁罐', e: '铁罐自以为坚硬，常常奚落陶罐。许多年后，陶罐被挖出依然光洁，铁罐却氧化消失了。' },
+    { t: 'c', q: '《鹿角和鹿腿》中，最后帮助鹿逃脱狮口的是？', o: ['鹿腿', '鹿角', '尾巴', '耳朵'], a: '鹿腿', e: '鹿原本嫌弃腿难看、夸赞角漂亮，结果腿救了它的命，角却差点送了命。物各有所长。' }
+  ],
+  c3b3: [
+    { t: 'i', q: '补全诗句：独在异乡为异客，每逢____倍思亲。', a: ['佳节'], e: '王维《九月九日忆山东兄弟》，写的是重阳节思念亲人。' },
+    { t: 'c', q: '"爆竹声中一岁除"描写的是哪个节日？', o: ['春节', '清明节', '端午节', '中秋节'], a: '春节', e: '王安石《元日》，元日就是农历正月初一，春节。' },
+    { t: 'c', q: '改进造纸术的人是？', o: ['蔡伦', '李春', '张择端', '鲁班'], a: '蔡伦', e: '东汉的蔡伦总结经验，改进了造纸术，让纸成为普遍使用的书写材料。' },
+    { t: 'c', q: '赵州桥是谁设计参加建造的？', o: ['李春', '蔡伦', '鲁班', '詹天佑'], a: '李春', e: '赵州桥由隋朝石匠李春设计和参加建造，已有一千四百多年历史。' },
+    { t: 'c', q: '《一幅名扬中外的画》指的是？', o: ['《清明上河图》', '《富春山居图》', '《蒙娜丽莎》', '《奔马图》'], a: '《清明上河图》', e: '北宋画家张择端画的《清明上河图》，描绘了北宋都城汴梁热闹的景象。' }
+  ],
+  c3b4: [
+    { t: 'c', q: '《花钟》中，凌晨四点开放的是什么花？', o: ['牵牛花', '午时花', '昙花', '月光花'], a: '牵牛花', e: '凌晨四点牵牛花吹起紫色小喇叭，不同的花开放时间不同。' },
+    { t: 'c', q: '《蜜蜂》中做实验的是哪位科学家？', o: ['法布尔', '牛顿', '爱迪生', '达尔文'], a: '法布尔', e: '法国昆虫学家法布尔做实验，证明蜜蜂有辨认方向的能力。' },
+    { t: 'j', q: '不同的花开放的时间不同，是因为它们的生活习性不同。', a: true, e: '对。花开的时间与温度、湿度、光照有关。' }
+  ],
+  c3b5: [
+    { t: 'c', q: '《我变成了一棵树》中，"我"变成的树上长满了什么形状的房子？', o: ['鸟窝形状', '方形', '三角形', '圆形'], a: '鸟窝形状', e: '树上长满了各种形状的鸟窝，小动物们都住了进来，想象非常奇妙。' },
+    { t: 'j', q: '写想象作文时，想象越大胆奇特越好，但要把故事写清楚。', a: true, e: '对。大胆想象，同时把事情写完整、写清楚。' }
+  ],
+  c3b6: [
+    { t: 'c', q: '《我不能失信》写的是谁小时候的故事？', o: ['宋庆龄', '孙中山', '司马光', '列宁'], a: '宋庆龄', e: '宋庆龄小时候答应教小珍叠花篮，放弃了去伯伯家，做到了诚实守信。' },
+    { t: 'c', q: '《肥皂泡》的作者是？', o: ['冰心', '叶圣陶', '萧红', '老舍'], a: '冰心', e: '冰心回忆了童年吹肥皂泡的乐趣。' }
+  ],
+  c3b7: [
+    { t: 'c', q: '"海底真是个景色奇异、物产丰富的世界。"这句话在文中的作用是？', o: ['总结全文', '提出问题', '描写人物', '没有作用'], a: '总结全文', e: '这是《海底世界》的中心句，概括了全文内容。' },
+    { t: 'c', q: '《火烧云》的作者是？', o: ['萧红', '冰心', '朱自清', '老舍'], a: '萧红', e: '萧红写的火烧云颜色变化多、形状变化快。' },
+    { t: 'j', q: '火烧云的颜色和形状变化都很快。', a: true, e: '对。"一会儿……一会儿……"写出了火烧云变化快。' }
+  ],
+  c3b8: [
+    { t: 'c', q: '《漏》中，老虎和贼最害怕的"漏"其实是？', o: ['房子漏雨', '一种猛兽', '一个人', '一种武器'], a: '房子漏雨', e: '老公公老婆婆说的"漏"是指房子漏雨，老虎和贼误以为是可怕的东西，闹出了笑话。' },
+    { t: 'c', q: '《枣核》中，枣核的主要特点是？', o: ['个子很小但很机智', '力气很大', '长得很高', '很懒惰'], a: '个子很小但很机智', e: '枣核只有枣核那么大，却聪明勇敢，智斗县官。' }
+  ]
+};
+
+/* 每个学期都可用的语文经典基础题（看拼音写词语、古诗默写、字词辨析、标点、修辞、判断），用于补足考卷题量并彻底防重复 */
+BANK.chineseCommon = [
+  { t: 'c', q: '下面哪个句子用了拟人的修辞手法？', o: ['小草从地下探出头来。', '月亮像一个大圆盘。', '他跑得比风还快。', '天空是蓝色的。'], a: '小草从地下探出头来。', e: '把小草当作人来写（"探出头"是人的动作），这是拟人。' },
+  { t: 'c', q: '下面哪个句子用了比喻的修辞手法？', o: ['弯弯的月亮像小船。', '鸟儿在唱歌。', '花儿笑了。', '我喜欢秋天。'], a: '弯弯的月亮像小船。', e: '把月亮比作小船，有本体（月亮）、喻词（像）、喻体（小船），是比喻。' },
+  { t: 'c', q: '"高兴"的近义词是？', o: ['快乐', '难过', '生气', '害怕'], a: '快乐', e: '近义词是意思相近的词。"高兴"和"快乐"意思相近。' },
+  { t: 'c', q: '"美丽"的反义词是？', o: ['丑陋', '漂亮', '好看', '优美'], a: '丑陋', e: '反义词是意思相反的词。"美丽"的反义词是"丑陋"。' },
+  { t: 'c', q: '"你今天去公园了吗___" 横线处应填什么标点？', o: ['？', '。', '！', '，'], a: '？', e: '这是一个问句，句末用问号。' },
+  { t: 'c', q: '下面词语书写完全正确的是？', o: ['五彩缤纷', '五采缤纷', '五彩宾纷', '五采宾纷'], a: '五彩缤纷', e: '"五彩缤纷"形容颜色繁多、非常好看。注意"彩"和"缤"的写法。' },
+  { t: 'c', q: '"一（ ）大树"括号里填哪个量词最合适？', o: ['棵', '颗', '个', '只'], a: '棵', e: '树、草用"棵"；"颗"用于圆形或粒状的东西，如一颗星星、一颗种子。' },
+  { t: 'j', q: '【判断】"的、地、得"中，"开心地笑"的"地"用得对。', a: true, e: '对。"地"用在动词前面修饰动作，如：开心地笑、认真地写。' },
+  { t: 'j', q: '【判断】"他跑得像风一样快"中的"得"用得对。', a: true, e: '对。"得"用在动词后面，补充说明动作的程度，如：跑得快、写得好。' },
+  { t: 'j', q: '【判断】"我断定他可能生病了。"这句话没有语病。', a: false, e: '错！"断定"（非常肯定）和"可能"（不确定）前后矛盾，属于病句，应删去其中一个。' },
+  { t: 'j', q: '【判断】"春天来了，公园里的花儿都开了，真美啊！"句末可以用感叹号。', a: true, e: '对。表达强烈赞美、惊喜等感情的句子，句末用感叹号。' },
+  { t: 'i', q: '【看拼音写词语】早晨，同学们背着书包走进美丽的 xiào yuán（    ）。', a: ['校园'], e: 'xiào yuán = 校园。注意“校”是木字旁，“园”里面是“元”。' },
+  { t: 'i', q: '【看拼音写词语】秋天的果园里，苹果和梨都 fēng shōu（    ）了。', a: ['丰收'], e: 'fēng shōu = 丰收，指农作物或果实收成很好。' },
+  { t: 'i', q: '【成语填空】补充描写秋天的成语：秋高气（  ）。', a: ['爽'], e: '“秋高气爽”形容秋天晴空万里，天气凉爽。' },
+  { t: 'i', q: '【成语填空】补充成语：一叶知（  ）。', a: ['秋'], e: '“一叶知秋”指从一片树叶的凋落，知道秋天的到来。' },
+  { t: 'i', q: '【成语填空】补充带数字的成语：百发百（  ）。', a: ['中'], e: '“百发百中”形容射箭或打枪非常准确，也比喻做事有充分把握。' },
+  { t: 'i', q: '【成语填空】补充带数字的成语：四面八（  ）。', a: ['方'], e: '“四面八方”指各个方面或各个地方。' },
+  { t: 'i', q: '【选字填空】在“再、在”中选一个填空：小明正（  ）教室里认真写作业。', a: ['在'], e: '“在”表示位置或正在进行；“再”表示又一次，如“再见”“再试一次”。' },
+  { t: 'i', q: '【选字填空】在“以、已”中选一个填空：我（  ）经把今天的作业做完了。', a: ['已'], e: '“已经”的“已”半封口；“以后”“可以”用“以”。' },
+  { t: 'c', q: '下面加点字属于多音字，在“假期”中“假”的正确读音是？', o: ['jià', 'jiǎ', 'jiā', 'jì'], a: 'jià', e: '“假”表示放假、假期时读第四声 jià；表示真假时读第三声 jiǎ。' },
+  { t: 'c', q: '在“背诵”中，“背”的正确读音是？', o: ['bèi', 'bēi', 'běi', 'bēn'], a: 'bèi', e: '背诵、后背读 bèi；背书包、背负读 bēi。' },
+  { t: 'c', q: '下面哪个句子不是比喻句？', o: ['他长得很像他的爸爸。', '天上的云朵像棉花糖。', '平静的湖面像一面大镜子。', '弯弯的月儿像小船。'], a: '他长得很像他的爸爸。', e: '比喻必须是不同类事物之间打比方，他和爸爸都是人，只是长相相似，不是比喻句。' },
+  { t: 'c', q: '把"太阳出来了"改成拟人句，下面最合适的是？', o: ['太阳公公笑眯眯地露出了脸。', '太阳出来了。', '太阳是红色的。', '太阳很大。'], a: '太阳公公笑眯眯地露出了脸。', e: '把太阳当人来写——"笑眯眯""露出脸"，句子更生动。' },
+  { t: 'c', q: '“读书破万卷”的下一句是？', o: ['下笔如有神', '粒粒皆辛苦', '更上一层楼', '处处闻啼鸟'], a: '下笔如有神', e: '杜甫名句：“读书破万卷，下笔如有神”，说明多读书有助于提高写作水平。' }
+];
+
+;
+/* === js\bank\math.js === */
+/*
+ * 数学题库：大部分题目由程序随机生成，每次都不一样，并自动生成分步讲解。
+ * 每个单元是一个函数，调用一次返回一道题：
+ *   { t:'i'(填空)|'c'(单选)|'j'(判断), q, a, o?, e }
+ */
+window.BANK = window.BANK || {};
+(function () {
+  const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+
+  /* ---------- 通用讲解工具 ---------- */
+  function mulSteps(a, d) {
+    const digits = String(a).split('').reverse().map(Number);
+    const names = ['个位', '十位', '百位', '千位'];
+    let carry = 0; const lines = [];
+    digits.forEach((x, i) => {
+      const v = x * d + carry;
+      const last = i === digits.length - 1;
+      lines.push(`${names[i]}：${x} × ${d}${carry ? ' + 进上来的 ' + carry : ''} = ${v}，` + (last ? `直接写 ${v}` : `写 ${v % 10}${Math.floor(v / 10) ? '，向' + names[i + 1] + '进 ' + Math.floor(v / 10) : ''}`));
+      carry = Math.floor(v / 10);
+    });
+    return lines.join('\n');
+  }
+  function divSteps(a, d) {
+    const s = String(a); let r = 0; const lines = []; let started = false;
+    const names = { 1: ['个位'], 2: ['十位', '个位'], 3: ['百位', '十位', '个位'], 4: ['千位', '百位', '十位', '个位'] }[s.length];
+    for (let i = 0; i < s.length; i++) {
+      const cur = r * 10 + Number(s[i]);
+      const q = Math.floor(cur / d);
+      if (!started && q === 0 && i < s.length - 1) { r = cur; lines.push(`${names[i]}上的 ${s[i]} 比 ${d} 小，不够商 1，要和下一位合起来除`); continue; }
+      started = true;
+      lines.push(`用 ${cur} 除以 ${d}，商 ${q} 写在${names[i]}上，${q} × ${d} = ${q * d}，余 ${cur - q * d}`);
+      r = cur - q * d;
+    }
+    return lines.join('\n');
+  }
+  const judge = (q, ok, e) => ({ t: 'j', q, a: ok, e });
+
+  /* ---------- 三上 ---------- */
+  const m3a1 = () => pick([
+    { t: 'c', q: '从不同方向观察同一个物体，看到的形状（  ）。', o: ['可能不同', '一定相同', '一定不同', '都是正方形'], a: '可能不同', e: '比如一个长方体纸盒，从前面看和从侧面看形状大小可能不一样，所以是"可能不同"。' },
+    { t: 'c', q: '一个正方体，从前面、上面、左面看，看到的都是（  ）。', o: ['正方形', '长方形', '三角形', '圆形'], a: '正方形', e: '正方体的 6 个面都是完全相同的正方形，所以从哪个方向看都是正方形。' },
+    { t: 'c', q: '一个圆柱（像易拉罐）竖着放，从上面看到的形状是（  ）。', o: ['圆形', '长方形', '正方形', '三角形'], a: '圆形', e: '从上往下看易拉罐，看到的是它的顶面——圆形。从前面看则是长方形。' },
+    { t: 'c', q: '一个长方体纸盒，从前面看是长方形，从侧面看（  ）。', o: ['可能是长方形也可能是正方形', '一定是圆形', '一定是三角形', '什么也看不到'], a: '可能是长方形也可能是正方形', e: '长方体的侧面可能是长方形，有些长方体（两个面是正方形）侧面是正方形。' },
+    judge('小明在桌子前面，小红在桌子左边，他们看到的同一个茶壶的样子可能不同。', true, '对。站的方向不同，看到的物体的面就不同。')
+  ]);
+
+  function m3a2() {
+    const type = R(1, 8);
+    let q, a, e;
+    if (type === 1) { const x = R(20, 90), y = R(10, 50), z = R(5, Math.min(40, x + y)); q = `${x} + ${y} − ${z} = ?`; a = x + y - z; e = `只有加减法，从左往右算：\n${x} + ${y} = ${x + y}\n${x + y} − ${z} = ${a}`; }
+    else if (type === 2) { const z = R(2, 9), m = R(2, 9), y = R(2, 9), x = z * m; q = `${x} ÷ ${z} × ${y} = ?`; a = m * y; e = `只有乘除法，从左往右算：\n${x} ÷ ${z} = ${m}\n${m} × ${y} = ${a}`; }
+    else if (type === 3) { const x = R(10, 60), y = R(2, 9), z = R(2, 9); q = `${x} + ${y} × ${z} = ?`; a = x + y * z; e = `先算乘法，再算加法：\n${y} × ${z} = ${y * z}\n${x} + ${y * z} = ${a}`; }
+    else if (type === 4) { const y = R(2, 9), z = R(2, 9), x = R(y * z, 90); q = `${x} − ${y} × ${z} = ?`; a = x - y * z; e = `先算乘法，再算减法：\n${y} × ${z} = ${y * z}\n${x} − ${y * z} = ${a}`; }
+    else if (type === 5) { const y = R(2, 9), m = R(2, 9), x = y * m, z = R(5, 50); q = `${x} ÷ ${y} + ${z} = ?`; a = m + z; e = `先算除法，再算加法：\n${x} ÷ ${y} = ${m}\n${m} + ${z} = ${a}`; }
+    else if (type === 6) { const x = R(2, 30), y = R(2, 20), z = R(2, 5); q = `(${x} + ${y}) × ${z} = ?`; a = (x + y) * z; e = `有小括号，先算小括号里面的：\n${x} + ${y} = ${x + y}\n${x + y} × ${z} = ${a}`; }
+    else if (type === 7) { const z = R(2, 9), m = R(2, 9), s = z * m, y = R(1, 30), x = s + y; q = `(${x} − ${y}) ÷ ${z} = ?`; a = m; e = `有小括号，先算小括号里面的：\n${x} − ${y} = ${s}\n${s} ÷ ${z} = ${a}`; }
+    else {
+      const per = R(3, 9), boxes = R(3, 8), eaten = R(1, per * boxes - 1);
+      q = `妈妈买了 ${boxes} 盒饼干，每盒 ${per} 块，吃了 ${eaten} 块，还剩多少块？`; a = boxes * per - eaten;
+      e = `先求一共有多少块：${boxes} × ${per} = ${boxes * per}（块）\n再求还剩多少块：${boxes * per} − ${eaten} = ${a}（块）\n列综合算式：${boxes} × ${per} − ${eaten} = ${a}`;
+    }
+    return { t: 'i', q, a: String(a), e };
+  }
+
+  function m3a3() {
+    const type = R(1, 7);
+    if (type === 1) { const n = R(2, 9); return { t: 'i', q: `${n} 厘米 = (  ) 毫米`, a: String(n * 10), e: `1 厘米 = 10 毫米，${n} 厘米就是 ${n} 个 10 毫米，${n} × 10 = ${n * 10}（毫米）。` }; }
+    if (type === 2) { const n = R(2, 9); return { t: 'i', q: `${n} 分米 = (  ) 厘米`, a: String(n * 10), e: `1 分米 = 10 厘米，${n} × 10 = ${n * 10}（厘米）。` }; }
+    if (type === 3) { const n = R(2, 9); return { t: 'i', q: `${n} 千米 = (  ) 米`, a: String(n * 1000), e: `1 千米 = 1000 米，${n} × 1000 = ${n * 1000}（米）。` }; }
+    if (type === 4) { const n = R(2, 9); return { t: 'i', q: `${n * 1000} 米 = (  ) 千米`, a: String(n), e: `1000 米 = 1 千米，${n * 1000} 米里有 ${n} 个 1000 米，就是 ${n} 千米。` }; }
+    if (type === 5) { const c = R(1, 9), m = R(1, 9); return { t: 'i', q: `${c} 厘米 ${m} 毫米 = (  ) 毫米`, a: String(c * 10 + m), e: `${c} 厘米 = ${c * 10} 毫米，再加上 ${m} 毫米：${c * 10} + ${m} = ${c * 10 + m}（毫米）。` }; }
+    if (type === 6) { const n = R(2, 9); return { t: 'i', q: `${n} 米 = (  ) 分米`, a: String(n * 10), e: `1 米 = 10 分米，${n} × 10 = ${n * 10}（分米）。` }; }
+    const items = [
+      ['一支铅笔长约 18 (  )', '厘米'], ['一枚 1 元硬币厚约 2 (  )', '毫米'], ['课桌高约 7 (  )', '分米'],
+      ['北京到天津的距离约 120 (  )', '千米'], ['一根跳绳长约 2 (  )', '米'], ['数学书厚约 7 (  )', '毫米'], ['小明身高约 13 (  )', '分米']
+    ];
+    const it = pick(items);
+    return { t: 'c', q: '填上合适的单位：' + it[0], o: ['毫米', '厘米', '分米', '米', '千米'].filter(x => x !== it[1]).sort(() => Math.random() - .5).slice(0, 3).concat(it[1]), a: it[1], e: `结合生活经验估一估：${it[0].replace('(  )', it[1])}。\n记住：1 厘米大约是指甲盖宽，1 毫米大约是 1 元硬币的厚度，1 分米大约是手掌宽，1 千米大约是走路 15 分钟的路程。` };
+  }
+
+  function m3a4() {
+    const type = R(1, 4);
+    if (type === 1) { const n = R(2, 9); return { t: 'i', q: `${n} 千克 = (  ) 克`, a: String(n * 1000), e: `1 千克 = 1000 克，${n} × 1000 = ${n * 1000}（克）。` }; }
+    if (type === 2) { const n = R(2, 9); return { t: 'i', q: `${n} 吨 = (  ) 千克`, a: String(n * 1000), e: `1 吨 = 1000 千克，${n} × 1000 = ${n * 1000}（千克）。` }; }
+    if (type === 3) {
+      const it = pick([['一个鸡蛋约重 50 (  )', '克'], ['一头大象约重 5 (  )', '吨'], ['一袋大米重 10 (  )', '千克'], ['小明体重约 30 (  )', '千克'], ['一个苹果约重 200 (  )', '克']]);
+      return { t: 'c', q: '填上合适的单位：' + it[0], o: ['克', '千克', '吨'], a: it[1], e: `较轻的物品用"克"，一般物品和人的体重用"千克"，很重的东西（大象、卡车）用"吨"。所以：${it[0].replace('(  )', it[1])}。` };
+    }
+    const s = R(10, 30), w = pick([100, 200, 250]);
+    return { t: 'i', q: `曹冲称象：船上装了 ${s} 块石头，每块重 ${w} 千克，船下沉到和装大象时一样的位置。大象重多少千克？`, a: String(s * w), e: `石头让船下沉的位置和大象一样，说明大象的重量 = 石头的总重量（等量代换）。\n${s} × ${w} = ${s * w}（千克）。` };
+  }
+
+  function m3a5() {
+    const type = R(1, 6);
+    if (type === 1) { const a = R(2, 9) * pick([10, 100]), d = R(2, 9); return { t: 'i', q: `口算：${a} × ${d} = ?`, a: String(a * d), e: `先算 ${a / (a >= 100 ? 100 : 10)} × ${d} = ${a / (a >= 100 ? 100 : 10) * d}，再在后面添上 ${a >= 100 ? '2' : '1'} 个 0，得 ${a * d}。` }; }
+    if (type === 2 || type === 3) { const a = type === 2 ? R(12, 99) : R(102, 999), d = R(2, 9); return { t: 'i', q: `笔算：${a} × ${d} = ?`, a: String(a * d), e: `相同数位对齐，从个位乘起：\n${mulSteps(a, d)}\n所以 ${a} × ${d} = ${a * d}。` }; }
+    if (type === 4) { const a = R(1, 9) * 100 + R(0, 9), d = R(2, 9); const a0 = Math.floor(a / 100) * 100 + (a % 10); return { t: 'i', q: `笔算（中间有 0）：${a0} × ${d} = ?`, a: String(a0 * d), e: `注意：0 乘任何数都得 0，但要加上进上来的数。\n${mulSteps(a0, d)}\n所以 ${a0} × ${d} = ${a0 * d}。` }; }
+    if (type === 5) {
+      const a = R(3, 9) * 100 + R(-20, 20), d = R(2, 9), near = Math.round(a / 100) * 100;
+      return { t: 'c', q: `估算：${a} × ${d} 大约是多少？`, o: [String(near * d), String(near * d + 100 * d), String(Math.max(100, near * d - 100 * d)), String(near * d / 10)], a: String(near * d), e: `把 ${a} 看作接近的整百数 ${near}，${near} × ${d} = ${near * d}，所以 ${a} × ${d} ≈ ${near * d}。` };
+    }
+    const p = R(12, 45), n = R(3, 9);
+    return { t: 'i', q: `一本故事书 ${p} 元，老师买了 ${n} 本，一共要付多少元？`, a: String(p * n), e: `求 ${n} 个 ${p} 是多少，用乘法：${p} × ${n} = ${p * n}（元）。\n${mulSteps(p, n)}` };
+  }
+
+  function m3a6() {
+    if (Math.random() < 0.35) {
+      const n = R(3, 6);
+      return { t: 'i', q: `一条线段上一共有 ${n} 个点（包括两个端点），一共有几条线段？`, a: String(n * (n - 1) / 2), e: `有序地数：从第 1 个点出发能连 ${n - 1} 条，第 2 个点再连 ${n - 2} 条……\n${Array.from({ length: n - 1 }, (_, i) => n - 1 - i).join(' + ')} = ${n * (n - 1) / 2}（条）。` };
+    }
+    return pick([
+      { t: 'c', q: '有两个端点、可以量出长度的是（  ）。', o: ['线段', '射线', '直线', '角'], a: '线段', e: '线段有 2 个端点，长度有限，可以测量；射线只有 1 个端点，直线没有端点，都无限长。' },
+      { t: 'c', q: '只有一个端点，向一端无限延伸的是（  ）。', o: ['射线', '线段', '直线', '曲线'], a: '射线', e: '射线有 1 个端点，像手电筒射出的光。' },
+      { t: 'c', q: '比直角小的角叫（  ）。', o: ['锐角', '钝角', '平角', '周角'], a: '锐角', e: '比直角小的是锐角；比直角大、比平角小的是钝角。' },
+      { t: 'c', q: '比直角大的角（小于平角）叫（  ）。', o: ['钝角', '锐角', '直角', '小角'], a: '钝角', e: '钝角比直角大。可以用三角尺上的直角去比一比。' },
+      { t: 'c', q: '一个角有（  ）个顶点和（  ）条边。', o: ['1，2', '2，1', '2，2', '1，3'], a: '1，2', e: '角由 1 个顶点和 2 条边组成。' },
+      { t: 'c', q: '一块三角尺上有（  ）个直角。', o: ['1', '2', '3', '0'], a: '1', e: '每块三角尺都有 1 个直角和 2 个锐角。' },
+      { t: 'c', q: '经过一点可以画（  ）条直线。', o: ['无数', '1', '2', '3'], a: '无数', e: '经过一点可以画无数条直线；经过两点只能画一条直线。' },
+      judge('角的大小与边的长短有关，边越长，角越大。', false, '错。角的大小只和两条边张开的大小有关，与边的长短无关。'),
+      judge('直线比射线长。', false, '错。直线和射线都是无限长的，不能比较长短。'),
+      judge('黑板面上的角是直角。', true, '对。长方形的 4 个角都是直角。')
+    ]);
+  }
+
+  function m3a7() {
+    const type = R(1, 6);
+    if (type === 1) {
+      const b = R(3, 12), x = R(1, b - 1); let y = R(1, b - 1); while (y === x) y = R(1, b - 1);
+      return { t: 'c', q: `比较大小：${x}/${b} ○ ${y}/${b}`, o: ['>', '<', '='], a: x > y ? '>' : '<', e: `分母相同（都是 ${b}），表示把一个物体平均分成 ${b} 份。分子大的取的份数多，分数就大。\n${x} ${x > y ? '>' : '<'} ${y}，所以 ${x}/${b} ${x > y ? '>' : '<'} ${y}/${b}。` };
+    }
+    if (type === 2) {
+      const x = R(2, 10); let y = R(2, 10); while (y === x) y = R(2, 10);
+      return { t: 'c', q: `比较大小：1/${x} ○ 1/${y}`, o: ['>', '<', '='], a: x < y ? '>' : '<', e: `分子都是 1，分母越大，表示平均分的份数越多，每一份就越小。\n${x} ${x < y ? '<' : '>'} ${y}，所以 1/${x} ${x < y ? '>' : '<'} 1/${y}。（比如一个蛋糕分给 2 人和分给 8 人，2 人分得的每份更大。）` };
+    }
+    if (type === 3) {
+      const b = R(4, 12), x = R(1, b - 2), y = R(1, b - x);
+      const s = x + y; const ans = s === b ? ['1', `${b}/${b}`] : [`${s}/${b}`];
+      return { t: 'i', q: `计算：${x}/${b} + ${y}/${b} = ?（用 a/b 的形式填写）`, a: ans, e: `同分母分数相加：分母不变，分子相加。\n${x} + ${y} = ${s}，所以结果是 ${s}/${b}${s === b ? '，也就是 1' : ''}。` };
+    }
+    if (type === 4) {
+      const b = R(4, 12), x = R(2, b - 1), y = R(1, x - 1);
+      return { t: 'i', q: `计算：${x}/${b} − ${y}/${b} = ?（用 a/b 的形式填写）`, a: [`${x - y}/${b}`], e: `同分母分数相减：分母不变，分子相减。\n${x} − ${y} = ${x - y}，所以结果是 ${x - y}/${b}。` };
+    }
+    if (type === 5) {
+      const b = pick([4, 5, 6, 8, 10]), x = R(1, b - 1);
+      return { t: 'i', q: `把一个蛋糕平均分成 ${b} 份，小明吃了 ${x} 份，他吃了这个蛋糕的几分之几？（用 a/b 的形式填写）`, a: [`${x}/${b}`], e: `平均分成 ${b} 份，分母就是 ${b}；吃了 ${x} 份，分子就是 ${x}。所以是 ${x}/${b}。` };
+    }
+    const b = pick([3, 4, 5, 6, 8]), x = R(1, b - 1);
+    return { t: 'i', q: `一块地，种玉米用了它的 ${x}/${b}，剩下的种花生。种花生的占这块地的几分之几？`, a: [`${b - x}/${b}`], e: `把整块地看作"1"，也就是 ${b}/${b}。\n${b}/${b} − ${x}/${b} = ${b - x}/${b}。` };
+  }
+  const m3a8 = () => pick([m3a2, m3a3, m3a5, m3a6, m3a7])();
+
+  /* ---------- 三下 ---------- */
+  function m3b1() {
+    const dirs = ['北', '东', '南', '西'];
+    if (Math.random() < 0.6) {
+      const f = R(0, 3), rel = pick([['右边', 1], ['后面', 2], ['左边', 3]]);
+      const ans = dirs[(f + rel[1]) % 4];
+      return { t: 'c', q: `小明面向${dirs[f]}站立，他的${rel[0]}是（  ）方。`, o: dirs.slice(), a: ans, e: `按顺时针方向，东南西北的顺序是：北 → 东 → 南 → 西。\n面向${dirs[f]}时，右边是${dirs[(f + 1) % 4]}，后面是${dirs[(f + 2) % 4]}，左边是${dirs[(f + 3) % 4]}。` };
+    }
+    return pick([
+      { t: 'c', q: '早晨，太阳从（  ）方升起。', o: ['东', '西', '南', '北'], a: '东', e: '太阳东升西落。早晨面对太阳，前面是东，后面是西，左面是北，右面是南。' },
+      { t: 'c', q: '地图通常是按（  ）绘制的。', o: ['上北下南，左西右东', '上南下北，左东右西', '上东下西', '随便画'], a: '上北下南，左西右东', e: '地图上的方向：上北下南，左西右东。' },
+      { t: 'c', q: '与东北方向相对的是（  ）方向。', o: ['西南', '西北', '东南', '正南'], a: '西南', e: '东北与西南相对，西北与东南相对。' },
+      { t: 'c', q: '傍晚，面对太阳，你的后面是（  ）。', o: ['东', '西', '南', '北'], a: '东', e: '傍晚太阳在西边，面对太阳即面向西，后面就是东。' }
+    ]);
+  }
+
+  function m3b2() {
+    const type = R(1, 5);
+    if (type === 1) { const d = R(2, 9), q = R(1, 9) * pick([10, 100]); return { t: 'i', q: `口算：${q * d} ÷ ${d} = ?`, a: String(q), e: `想：${d} 乘几等于 ${q * d}？或者先算 ${q * d / (q >= 100 ? 100 : 10)} ÷ ${d} = ${q / (q >= 100 ? 100 : 10)}，再添上 0，得 ${q}。` }; }
+    if (type === 2 || type === 3) { const d = R(2, 9), q = type === 2 ? R(11, 49) : R(102, 199), a = q * d; return { t: 'i', q: `笔算：${a} ÷ ${d} = ?`, a: String(q), e: `从被除数的高位除起：\n${divSteps(a, d)}\n商是 ${q}。验算：${q} × ${d} = ${a}。` }; }
+    if (type === 4) { const d = R(3, 9), q = R(11, 99), r = R(1, d - 1), a = q * d + r; return { t: 'i', q: `${a} ÷ ${d} = ?……?  请只填【余数】`, a: String(r), e: `${divSteps(a, d)}\n${a} ÷ ${d} = ${q}……${r}。余数 ${r} 比除数 ${d} 小，正确。\n验算：${q} × ${d} + ${r} = ${a}。` }; }
+    const n = R(3, 8), per = R(12, 30), tot = n * per;
+    return { t: 'i', q: `${tot} 本书平均放在 ${n} 层书架上，每层放多少本？`, a: String(per), e: `把 ${tot} 平均分成 ${n} 份，用除法：${tot} ÷ ${n} = ${per}（本）。\n${divSteps(tot, n)}` };
+  }
+
+  function m3b3() {
+    const b1 = R(10, 30), g1 = R(10, 30), b2 = R(10, 30), g2 = R(10, 30);
+    const table = `      男生  女生\n三(1)班  ${b1}   ${g1}\n三(2)班  ${b2}   ${g2}`;
+    const k = R(1, 3);
+    if (k === 1) return { t: 'i', q: `看复式统计表回答：\n${table}\n三(1)班一共有多少人？`, a: String(b1 + g1), e: `三(1)班人数 = 男生 + 女生 = ${b1} + ${g1} = ${b1 + g1}（人）。` };
+    if (k === 2) return { t: 'i', q: `看复式统计表回答：\n${table}\n两个班的男生一共有多少人？`, a: String(b1 + b2), e: `把男生一列的数加起来：${b1} + ${b2} = ${b1 + b2}（人）。` };
+    return { t: 'i', q: `看复式统计表回答：\n${table}\n两个班一共有多少人？`, a: String(b1 + g1 + b2 + g2), e: `${b1} + ${g1} + ${b2} + ${g2} = ${b1 + g1 + b2 + g2}（人）。复式统计表把两组数据放在一起，方便比较和计算。` };
+  }
+
+  function m3b4() {
+    const type = R(1, 3);
+    if (type === 1) { const a = R(1, 9) * 10, b = R(1, 9) * 10; return { t: 'i', q: `口算：${a} × ${b} = ?`, a: String(a * b), e: `先算 ${a / 10} × ${b / 10} = ${a * b / 100}，两个因数末尾一共有 2 个 0，在积的末尾添上 2 个 0，得 ${a * b}。` }; }
+    const a = R(12, 99), b = R(12, 99), o = b % 10, t = Math.floor(b / 10);
+    const body = `用个位上的 ${o} 去乘 ${a}：${a} × ${o} = ${a * o}\n用十位上的 ${t}（表示 ${t * 10}）去乘 ${a}：${a} × ${t * 10} = ${a * t * 10}（末位和十位对齐）\n把两次乘得的数加起来：${a * o} + ${a * t * 10} = ${a * b}`;
+    if (type === 2) return { t: 'i', q: `笔算：${a} × ${b} = ?`, a: String(a * b), e: body };
+    return { t: 'i', q: `学校买了 ${b} 箱牛奶，每箱 ${a} 盒，一共有多少盒？`, a: String(a * b), e: `求 ${b} 个 ${a} 是多少：${a} × ${b}\n${body}\n答：一共有 ${a * b} 盒。` };
+  }
+
+  function m3b5() {
+    const type = R(1, 6);
+    if (type === 1) { const l = R(5, 20), w = R(2, l - 1); return { t: 'i', q: `一个长方形长 ${l} 厘米，宽 ${w} 厘米，面积是多少平方厘米？`, a: String(l * w), e: `长方形面积 = 长 × 宽 = ${l} × ${w} = ${l * w}（平方厘米）。` }; }
+    if (type === 2) { const s = R(3, 15); return { t: 'i', q: `一个正方形边长 ${s} 分米，面积是多少平方分米？`, a: String(s * s), e: `正方形面积 = 边长 × 边长 = ${s} × ${s} = ${s * s}（平方分米）。` }; }
+    if (type === 3) { const l = R(5, 20), w = R(2, l - 1); return { t: 'i', q: `一个长方形长 ${l} 米，宽 ${w} 米，周长是多少米？`, a: String((l + w) * 2), e: `注意：这题求的是【周长】不是面积！\n长方形周长 = (长 + 宽) × 2 = (${l} + ${w}) × 2 = ${(l + w) * 2}（米）。` }; }
+    if (type === 4) { const n = R(2, 9); return { t: 'i', q: `${n} 平方分米 = (  ) 平方厘米`, a: String(n * 100), e: `1 平方分米 = 100 平方厘米（边长 1 分米 = 10 厘米，10 × 10 = 100），${n} × 100 = ${n * 100}。` }; }
+    if (type === 5) { const n = R(2, 9); return { t: 'i', q: `${n} 平方米 = (  ) 平方分米`, a: String(n * 100), e: `1 平方米 = 100 平方分米，${n} × 100 = ${n * 100}。` }; }
+    const it = pick([['一张邮票的面积约 6 (  )', '平方厘米'], ['教室地面的面积约 60 (  )', '平方米'], ['数学课本封面的面积约 4 (  )', '平方分米'], ['一个指甲盖的面积约 1 (  )', '平方厘米']]);
+    return { t: 'c', q: '填上合适的面积单位：' + it[0], o: ['平方厘米', '平方分米', '平方米'], a: it[1], e: `1 平方厘米约是指甲盖大小，1 平方分米约是手掌大小，1 平方米约是一张方桌桌面大小。所以：${it[0].replace('(  )', it[1])}。` };
+  }
+
+  function m3b6() {
+    const type = R(1, 5);
+    if (type === 1) { const m = R(1, 12); const days = [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]; if (m === 2) return { t: 'c', q: '平年的 2 月有多少天？', o: ['28', '29', '30', '31'], a: '28', e: '平年 2 月有 28 天，闰年 2 月有 29 天。' }; return { t: 'i', q: `${m} 月有多少天？`, a: String(days), e: `大月：1、3、5、7、8、10、12 月，每月 31 天；小月：4、6、9、11 月，每月 30 天。\n${m} 月是${days === 31 ? '大' : '小'}月，有 ${days} 天。（也可以用拳头记忆法：凸起的是大月）` }; }
+    if (type === 2) { const y = R(2001, 2099); const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; return { t: 'c', q: `${y} 年是平年还是闰年？`, o: ['平年', '闰年'], a: leap ? '闰年' : '平年', e: `公历年份是 4 的倍数的一般是闰年（整百年要是 400 的倍数）。\n${y} ÷ 4 = ${Math.floor(y / 4)}${y % 4 ? '……' + y % 4 + '，不能整除，是平年' : '，能整除，是闰年'}。` }; }
+    if (type === 3) { const h = R(1, 11); return { t: 'i', q: `下午 ${h} 时，用 24 时计时法表示是（  ）时。`, a: String(h + 12), e: `下午（或晚上）的时间，用 24 时计时法表示要加 12：${h} + 12 = ${h + 12}（时）。` }; }
+    if (type === 4) { const s = R(7, 11), d = R(2, 6); return { t: 'i', q: `商店早上 ${s}:00 开门，营业了 ${d} 小时后午休。几时午休？（用 24 时计时法填数字）`, a: String(s + d), e: `${s} 时 + ${d} 小时 = ${s + d} 时。` }; }
+    const s = R(8, 12), e2 = R(14, 20);
+    return { t: 'i', q: `一场活动从 ${s}:00 开始，到 ${e2}:00 结束，一共经过了多少小时？`, a: String(e2 - s), e: `经过时间 = 结束时刻 − 开始时刻 = ${e2} − ${s} = ${e2 - s}（小时）。` };
+  }
+
+  function m3b7() {
+    const type = R(1, 5);
+    if (type === 1) { const j = R(1, 9); return { t: 'i', q: `${j} 角 = (  ) 元（用小数表示）`, a: [`0.${j}`, `.${j}`], e: `1 元 = 10 角，${j} 角就是 ${j}/10 元，写成小数是 0.${j} 元。` }; }
+    if (type === 2) { const y = R(1, 9), j = R(1, 9); return { t: 'i', q: `${y} 元 ${j} 角 = (  ) 元`, a: [`${y}.${j}`], e: `${y} 元写在整数部分，${j} 角是 0.${j} 元，合起来是 ${y}.${j} 元。` }; }
+    if (type === 3) { let a = R(10, 99) / 10, b = R(10, 99) / 10; while (a === b) b = R(10, 99) / 10; return { t: 'c', q: `比较大小：${a.toFixed(1)} ○ ${b.toFixed(1)}`, o: ['>', '<', '='], a: a > b ? '>' : '<', e: `先比整数部分，整数部分相同再比小数部分（十分位）。\n${a.toFixed(1)} ${a > b ? '>' : '<'} ${b.toFixed(1)}。` }; }
+    if (type === 4) { const a = R(11, 59), b = R(11, 39); return { t: 'i', q: `计算：${(a / 10).toFixed(1)} + ${(b / 10).toFixed(1)} = ?`, a: [((a + b) / 10).toFixed(1), String((a + b) / 10)], e: `小数加法：小数点对齐，从最低位加起。\n${(a / 10).toFixed(1)} + ${(b / 10).toFixed(1)} = ${((a + b) / 10).toFixed(1)}` }; }
+    const a = R(30, 99), b = R(11, a - 1);
+    return { t: 'i', q: `计算：${(a / 10).toFixed(1)} − ${(b / 10).toFixed(1)} = ?`, a: [((a - b) / 10).toFixed(1), String((a - b) / 10)], e: `小数减法：小数点对齐，从最低位减起。\n${(a / 10).toFixed(1)} − ${(b / 10).toFixed(1)} = ${((a - b) / 10).toFixed(1)}` };
+  }
+
+  function m3b8() {
+    const type = R(1, 3);
+    if (type === 1) { const s = R(2, 5), p = R(2, 4); return { t: 'i', q: `小红有 ${s} 件上衣和 ${p} 条裤子，一件上衣配一条裤子，一共有多少种不同的穿法？`, a: String(s * p), e: `每件上衣都可以配 ${p} 条裤子，${s} 件上衣就有 ${s} 个 ${p}：${s} × ${p} = ${s * p}（种）。\n有序思考，做到不重复、不遗漏。` }; }
+    if (type === 2) { const n = R(3, 6); return { t: 'i', q: `${n} 个小朋友，每两人握一次手，一共要握几次手？`, a: String(n * (n - 1) / 2), e: `第 1 人和其他 ${n - 1} 人握手，第 2 人再和剩下的 ${n - 2} 人握……\n${Array.from({ length: n - 1 }, (_, i) => n - 1 - i).join(' + ')} = ${n * (n - 1) / 2}（次）。` }; }
+    const ds = []; while (ds.length < 3) { const d = R(1, 9); if (!ds.includes(d)) ds.push(d); }
+    return { t: 'i', q: `用 ${ds.join('、')} 三个数字，能组成多少个不同的两位数（十位和个位数字不同）？`, a: '6', e: `十位上有 3 种选法，个位上用剩下的 2 个数字，有 2 种选法：3 × 2 = 6（个）。\n例如：${ds[0]}${ds[1]}、${ds[0]}${ds[2]}、${ds[1]}${ds[0]}、${ds[1]}${ds[2]}、${ds[2]}${ds[0]}、${ds[2]}${ds[1]}。` };
+  }
+
+  BANK.math = { m3a1, m3a2, m3a3, m3a4, m3a5, m3a6, m3a7, m3a8, m3b1, m3b2, m3b3, m3b4, m3b5, m3b6, m3b7, m3b8 };
+  BANK.mathOral = function () {   // 口算挑战题
+    const k = R(1, 4);
+    if (k === 1) { const a = R(10, 99), b = R(10, 99); return { q: `${a} + ${b}`, a: a + b }; }
+    if (k === 2) { const a = R(20, 99), b = R(10, a); return { q: `${a} − ${b}`, a: a - b }; }
+    if (k === 3) { const a = R(2, 9), b = R(2, 9); return { q: `${a} × ${b}`, a: a * b }; }
+    const b = R(2, 9), c = R(2, 9); return { q: `${b * c} ÷ ${b}`, a: c };
+  };
+})();
+
+;
+/* === js\bank\english.js === */
+/*
+ * 英语题库（人教版 PEP 三年级起点 2024 新版，按单元主题整理）
+ * words：单词（用于看词选义、听音选词、拼写）
+ * sentences：句子（用于"英语复读"跟读打分 + 句子题）
+ * dialogs：情景对话选择题
+ * 请家长对照课本 "Words in each unit" 增删单词。
+ */
+window.BANK = window.BANK || {};
+BANK.english = {
+  e3a1: {
+    words: [['hello', '你好'], ['hi', '嗨'], ['friend', '朋友'], ['goodbye', '再见'], ['name', '名字'], ['morning', '早上'], ['school', '学校'], ['help', '帮助'], ['share', '分享'], ['play', '玩']],
+    sentences: [['Hello! I\'m Sarah.', '你好！我是萨拉。'], ['Hi! My name is Chen Jie.', '嗨！我的名字是陈杰。'], ['Nice to meet you.', '很高兴见到你。'], ['Let\'s be friends!', '让我们做朋友吧！'], ['Good morning!', '早上好！'], ['Goodbye! See you.', '再见！回头见。'], ['Can I help you?', '我能帮你吗？']],
+    dialogs: [['别人对你说 "Nice to meet you." 你应该回答：', 'Nice to meet you, too.', ['Thank you.', 'Goodbye.', 'I\'m fine.']], ['早上见到老师，你应该说：', 'Good morning!', ['Good night!', 'Goodbye!', 'Thank you!']], ['想介绍自己叫 Mike，你说：', 'I\'m Mike.', ['You\'re Mike.', 'He\'s Mike.', 'Mike is you.']]]
+  },
+  e3a2: {
+    words: [['father', '爸爸'], ['mother', '妈妈'], ['brother', '哥哥；弟弟'], ['sister', '姐姐；妹妹'], ['grandpa', '爷爷；外公'], ['grandma', '奶奶；外婆'], ['family', '家庭'], ['baby', '婴儿'], ['dad', '爸爸（口语）'], ['mum', '妈妈（口语）']],
+    sentences: [['This is my father.', '这是我的爸爸。'], ['Who\'s that woman?', '那个女人是谁？'], ['She\'s my mother.', '她是我的妈妈。'], ['I love my family.', '我爱我的家庭。'], ['This is my grandpa.', '这是我的爷爷。'], ['He\'s my brother.', '他是我的哥哥。']],
+    dialogs: [['想问"那个男人是谁？"，应该说：', 'Who\'s that man?', ['What\'s that man?', 'How\'s that man?', 'Where\'s that man?']], ['介绍妈妈时说：', 'This is my mother.', ['This is my father.', 'He is my mother.', 'I\'m my mother.']]]
+  },
+  e3a3: {
+    words: [['cat', '猫'], ['dog', '狗'], ['bird', '鸟'], ['fish', '鱼'], ['panda', '熊猫'], ['rabbit', '兔子'], ['duck', '鸭子'], ['elephant', '大象'], ['tiger', '老虎'], ['monkey', '猴子'], ['big', '大的'], ['small', '小的'], ['cute', '可爱的']],
+    sentences: [['What\'s this?', '这是什么？'], ['It\'s a panda.', '它是一只熊猫。'], ['The elephant is big.', '大象很大。'], ['The rabbit is cute.', '兔子很可爱。'], ['I like dogs.', '我喜欢狗。'], ['Look at the monkey!', '看那只猴子！']],
+    dialogs: [['想问"这是什么？"，应该说：', 'What\'s this?', ['Who\'s this?', 'How are you?', 'Where is it?']], ['回答"它是一只猫"：', 'It\'s a cat.', ['It\'s cat.', 'He\'s a cat.', 'I\'m a cat.']]]
+  },
+  e3a4: {
+    words: [['tree', '树'], ['flower', '花'], ['grass', '草'], ['leaf', '叶子'], ['seed', '种子'], ['apple', '苹果'], ['banana', '香蕉'], ['orange', '橙子'], ['pear', '梨'], ['plant', '植物']],
+    sentences: [['I see a tree.', '我看见一棵树。'], ['I like flowers.', '我喜欢花。'], ['The grass is green.', '草是绿色的。'], ['Do you like apples?', '你喜欢苹果吗？'], ['Yes, I do.', '是的，我喜欢。'], ['Plants need water.', '植物需要水。']],
+    dialogs: [['别人问 "Do you like bananas?" 你喜欢，应回答：', 'Yes, I do.', ['No, I don\'t.', 'Yes, I am.', 'It\'s a banana.']]]
+  },
+  e3a5: {
+    words: [['red', '红色'], ['yellow', '黄色'], ['blue', '蓝色'], ['green', '绿色'], ['black', '黑色'], ['white', '白色'], ['orange', '橙色'], ['purple', '紫色'], ['brown', '棕色'], ['pink', '粉色'], ['colour', '颜色']],
+    sentences: [['What colour is it?', '它是什么颜色？'], ['It\'s red.', '它是红色的。'], ['I like blue.', '我喜欢蓝色。'], ['The sky is blue.', '天空是蓝色的。'], ['Colour it green.', '把它涂成绿色。']],
+    dialogs: [['想问颜色，应该说：', 'What colour is it?', ['What\'s this?', 'How many?', 'Who is it?']]]
+  },
+  e3a6: {
+    words: [['one', '一'], ['two', '二'], ['three', '三'], ['four', '四'], ['five', '五'], ['six', '六'], ['seven', '七'], ['eight', '八'], ['nine', '九'], ['ten', '十']],
+    sentences: [['How many apples?', '有多少个苹果？'], ['Three apples.', '三个苹果。'], ['How old are you?', '你几岁了？'], ['I\'m nine years old.', '我九岁了。'], ['My phone number is one two three.', '我的电话号码是一二三。']],
+    dialogs: [['想问别人几岁，应该说：', 'How old are you?', ['How are you?', 'How many?', 'What\'s your name?']], ['别人问 "How old are you?" 你 9 岁：', 'I\'m nine.', ['I\'m fine.', 'Nine apples.', 'I\'m Nine.']]]
+  },
+  e3a7: { words: [], sentences: [], dialogs: [], reviewOf: ['e3a1', 'e3a2', 'e3a3', 'e3a4', 'e3a5', 'e3a6'] },
+
+  e3b1: {
+    words: [['China', '中国'], ['the UK', '英国'], ['Canada', '加拿大'], ['the USA', '美国'], ['he', '他'], ['she', '她'], ['new', '新的'], ['student', '学生'], ['teacher', '老师'], ['boy', '男孩'], ['girl', '女孩']],
+    sentences: [['Where are you from?', '你来自哪里？'], ['I\'m from China.', '我来自中国。'], ['This is Amy.', '这是艾米。'], ['She\'s from the UK.', '她来自英国。'], ['He\'s a new student.', '他是一名新学生。'], ['Welcome!', '欢迎！']],
+    dialogs: [['想问别人来自哪里：', 'Where are you from?', ['Who are you?', 'How are you?', 'What\'s this?']], ['介绍女孩 Amy 来自英国：', 'She\'s from the UK.', ['He\'s from the UK.', 'I\'m from the UK.', 'She from the UK.']]]
+  },
+  e3b2: {
+    words: [['happy', '开心的'], ['sad', '难过的'], ['angry', '生气的'], ['tired', '累的'], ['head', '头'], ['face', '脸'], ['eye', '眼睛'], ['ear', '耳朵'], ['nose', '鼻子'], ['mouth', '嘴巴'], ['hand', '手'], ['arm', '胳膊'], ['leg', '腿'], ['foot', '脚']],
+    sentences: [['I\'m happy.', '我很开心。'], ['Are you sad?', '你难过吗？'], ['Touch your nose.', '摸摸你的鼻子。'], ['Shake your arms.', '摇摇你的胳膊。'], ['How do you feel?', '你感觉怎么样？'], ['Clap your hands.', '拍拍你的手。']],
+    dialogs: [['老师说 "Touch your ear."，你应该摸：', '耳朵', ['鼻子', '眼睛', '嘴巴']]]
+  },
+  e3b3: {
+    words: [['pen', '钢笔'], ['pencil', '铅笔'], ['ruler', '尺子'], ['eraser', '橡皮'], ['book', '书'], ['bag', '书包'], ['crayon', '蜡笔'], ['pencil box', '铅笔盒'], ['read', '读'], ['listen', '听']],
+    sentences: [['I have a ruler.', '我有一把尺子。'], ['Do you have a pen?', '你有钢笔吗？'], ['Open your book.', '打开你的书。'], ['Listen carefully.', '仔细听。'], ['Read every day.', '每天阅读。'], ['Put your pencil in the pencil box.', '把铅笔放进铅笔盒。']],
+    dialogs: [['想借橡皮，可以问：', 'Do you have an eraser?', ['Do you have a eraser?', 'What\'s an eraser?', 'I am an eraser.']]]
+  },
+  e3b4: {
+    words: [['rice', '米饭'], ['noodles', '面条'], ['bread', '面包'], ['egg', '鸡蛋'], ['milk', '牛奶'], ['fish', '鱼肉'], ['chicken', '鸡肉'], ['vegetables', '蔬菜'], ['juice', '果汁'], ['water', '水'], ['healthy', '健康的']],
+    sentences: [['I\'d like some rice.', '我想要一些米饭。'], ['Can I have some milk?', '我可以喝点牛奶吗？'], ['Here you are.', '给你。'], ['Thank you.', '谢谢你。'], ['Eat healthy food.', '吃健康的食物。'], ['Vegetables are good for you.', '蔬菜对你有好处。']],
+    dialogs: [['别人递给你东西时说 "Here you are."，你应该说：', 'Thank you.', ['Here you are.', 'You\'re welcome.', 'Goodbye.']]]
+  },
+  e3b5: {
+    words: [['ball', '球'], ['doll', '玩偶'], ['car', '小汽车'], ['kite', '风筝'], ['boat', '小船'], ['plane', '飞机'], ['toy', '玩具'], ['box', '盒子'], ['in', '在……里面'], ['on', '在……上面'], ['under', '在……下面'], ['old', '旧的']],
+    sentences: [['Where is my car?', '我的小汽车在哪里？'], ['It\'s in the box.', '它在盒子里。'], ['It\'s under the desk.', '它在桌子下面。'], ['This is my old toy.', '这是我的旧玩具。'], ['I like my kite.', '我喜欢我的风筝。']],
+    dialogs: [['想问"我的球在哪里？"', 'Where is my ball?', ['What is my ball?', 'Who is my ball?', 'How is my ball?']]]
+  },
+  e3b6: {
+    words: [['eleven', '十一'], ['twelve', '十二'], ['thirteen', '十三'], ['fourteen', '十四'], ['fifteen', '十五'], ['sixteen', '十六'], ['seventeen', '十七'], ['eighteen', '十八'], ['nineteen', '十九'], ['twenty', '二十']],
+    sentences: [['How many crayons do you have?', '你有多少支蜡笔？'], ['I have twelve.', '我有十二支。'], ['Let\'s count!', '我们来数数吧！'], ['Fifteen and five is twenty.', '十五加五等于二十。']],
+    dialogs: [['想问"你有多少本书？"', 'How many books do you have?', ['How old are you?', 'How much books?', 'What books do you have?']]]
+  },
+  e3b7: { words: [], sentences: [], dialogs: [], reviewOf: ['e3b1', 'e3b2', 'e3b3', 'e3b4', 'e3b5', 'e3b6'] }
+};
+
+;
+/* === js\bank\science.js === */
+/*
+ * 科学题库（浙江省湖州市统一使用：教科版小学科学三年级上下册）
+ * 涵盖单选(c)、判断(j)、实验与知识填空(i)、生活应用情境题，题量充足防重复
+ */
+window.BANK = window.BANK || {};
+BANK.science = {
+  /* ===================== 三年级上册（教科版） ===================== */
+  s3a1: [ // 第一单元 · 水
+    { t: 'i', q: '【填空】在标准大气压下，水加热到（  ）摄氏度时会沸腾。（只填数字）', a: ['100'], e: '标准大气压下，水的沸点是 100℃，水沸腾时温度保持不变，会产生大量气泡。' },
+    { t: 'i', q: '【填空】在标准大气压下，水温度降到（  ）摄氏度时会开始结冰。（只填数字）', a: ['0'], e: '水在 0℃ 时开始结冰，从液态变成固态。' },
+    { t: 'i', q: '【填空】湿衣服晾在太阳下会慢慢变干，这是因为水变成了看不见的（  ）跑到空气中去了。', a: ['水蒸气'], e: '液态的水变成气态的水蒸气的过程叫做蒸发。' },
+    { t: 'c', q: '水结成冰以后，它的体积会（  ）。', o: ['变大', '变小', '不变', '消失'], a: '变大', e: '水结冰后体积会膨胀变大，所以冬天装满水的玻璃瓶放到室外容易冻裂。' },
+    { t: 'c', q: '下面哪种方法【不能】加快食盐在水中的溶解？', o: ['把杯子放进冰箱', '用搅拌棒搅拌', '用热水溶解', '把大块盐研碎'], a: '把杯子放进冰箱', e: '加快溶解的三种常用方法：加热（热水）、搅拌、研碎。降温放冰箱会让溶解变慢。' },
+    { t: 'c', q: '把食盐和沙子混在一起了，要将它们彻底分离，正确的实验步骤是（  ）。', o: ['先溶解 → 再过滤 → 最后蒸发', '先蒸发 → 再过滤 → 最后溶解', '直接用磁铁吸', '用手一颗一颗挑'], a: '先溶解 → 再过滤 → 最后蒸发', e: '食盐能溶于水，沙子不能溶于水。先加水溶解，再用滤纸过滤得到沙子，最后把盐水蒸发就能重新得到食盐结晶。' },
+    { t: 'c', q: '烧开水时，壶嘴冒出的“白气”其实是（  ）。', o: ['小水滴', '水蒸气', '空气', '烟雾'], a: '小水滴', e: '水蒸气是无色透明看不见的！我们看到的“白气”是水蒸气遇冷凝结成的无数微小水滴。' },
+    { t: 'c', q: '用酒精灯加热时，熄灭酒精灯的正确做法是（  ）。', o: ['用灯帽盖灭（盖两次）', '用嘴吹灭', '用水浇灭', '用手扇灭'], a: '用灯帽盖灭（盖两次）', e: '绝对不能用嘴吹灭酒精灯！正确方法是用灯帽盖灭，提起再盖一次防止灯帽粘住。' },
+    { t: 'c', q: '在相同条件下（同样多、同样温度的水），食盐和小苏打谁的溶解能力更强？', o: ['食盐', '小苏打', '完全一样', '都不能溶解'], a: '食盐', e: '50 毫升常温水中大约能溶解 18 克食盐，而小苏打大约只能溶解 5 克，所以食盐溶解能力更强。' },
+    { t: 'j', q: '【判断】水蒸气是白色的气体，我们用眼睛可以直接看见它。', a: false, e: '错。水蒸气无色、无味、透明，肉眼看不见。看得见的白雾是小水滴。' },
+    { t: 'j', q: '【判断】把纸撕成碎片、把橡皮泥捏成小船，它们都只是形状变了，构成它们的物质本身没有变。', a: true, e: '对。纸还是纸，橡皮泥还是橡皮泥，水结冰后还是水，都没有产生新物质。' },
+    { t: 'j', q: '【判断】冰在融化的过程中，需要从周围吸收热量。', a: true, e: '对。冰吸收热量温度升高到 0℃ 以上就会融化成液态水。' },
+    { t: 'c', q: '【应用】为了做“水结冰”实验，我们往碎冰里加入食盐，目的是（  ）。', o: ['制造更低的温度', '让冰变咸', '让冰变热', '让水变清澈'], a: '制造更低的温度', e: '往碎冰中加食盐可以降低冰的熔点，使周围温度降到 0℃ 以下，让试管里的水更快结冰。' },
+    { t: 'i', q: '【填空】使用酒精灯加热时，应该用火焰温度最高的（  ）焰加热。（填“外”或“内”）', a: ['外', '外焰'], e: '酒精灯的火焰分为外焰、内焰、焰心三层，其中外焰温度最高，加热时用外焰。' }
+  ],
+  s3a2: [ // 第二单元 · 空气
+    { t: 'i', q: '【填空】把一团纸塞在杯子底部，将杯子竖直倒扣压入水中，纸团不会湿，这说明空气能占据（  ）。', a: ['空间'], e: '杯子里充满了空气，空气占据了杯内空间，水进不去，所以纸团不湿。' },
+    { t: 'i', q: '【填空】空气受热后体积膨胀变轻，会向上升，人们利用这个原理制作了（  ）。', a: ['热气球', '孔明灯'], e: '热空气比同体积的冷空气轻，会上升，热气球和孔明灯都是利用热空气上升的原理升空的。' },
+    { t: 'c', q: '用注射器分别抽进同样多的空气和水，堵住管口向下压活塞，结果是（  ）。', o: ['空气容易被压缩，水很难被压缩', '水容易被压缩，空气很难被压缩', '两者都很容易压缩', '两者都不能压缩'], a: '空气容易被压缩，水很难被压缩', e: '空气微粒之间空隙很大，很容易被压缩或扩张；水微粒间空隙小，很难被压缩。' },
+    { t: 'c', q: '用简易天平称量一个充气皮球，再往皮球里打入 20 筒空气，天平会（  ）。', o: ['向皮球一端倾斜', '保持水平不动', '向另一端倾斜', '飞起来'], a: '向皮球一端倾斜', e: '往皮球里多打了空气后变重了，证明空气虽然很轻，但确实有质量。' },
+    { t: 'c', q: '大自然中，风形成的主要原因是（  ）。', o: ['空气冷热不均引起空气流动', '大树摇晃扇出来的', '地球自己吹出来的', '云朵推动的'], a: '空气冷热不均引起空气流动', e: '热地方的空气上升，冷地方的空气流过来补充，空气的流动就形成了风。' },
+    { t: 'c', q: '【应用】骑自行车前给轮胎打气，利用了空气（  ）的特点。', o: ['可以被压缩且有弹性', '无色无味', '热空气上升', '能助燃'], a: '可以被压缩且有弹性', e: '压缩空气具有弹性，能让车胎鼓起来并减震，篮球、充气城堡也利用了这个原理。' },
+    { t: 'c', q: '下面关于空气、水和石头的比较，说法正确的是（  ）。', o: ['空气和水都会流动，石头有固定形状', '空气没有质量', '水容易被压缩', '空气有固定形状'], a: '空气和水都会流动，石头有固定形状', e: '气体（空气）和液体（水）都能流动、没有固定形状；固体（石头）有固定形状。' },
+    { t: 'j', q: '【判断】空气看不见、摸不着，所以空气没有质量，也不占据空间。', a: false, e: '错。通过纸团不湿实验和天平称皮球实验，我们证明了空气既占据空间，也有质量。' },
+    { t: 'j', q: '【判断】在风的模拟实验箱里点燃蜡烛后，蚊香的烟会从进风口飘进箱子里，再从上方出风口飘出。', a: true, e: '对。蜡烛加热箱内空气使热空气从上方上升，箱外冷空气从侧面进风口流进来补充，形成风。' },
+    { t: 'j', q: '【判断】人和动植物的呼吸都离不开空气。', a: true, e: '对。空气中的氧气维持着人类和动植物的生命。' },
+    { t: 'c', q: '冬天房间里开暖气，暖气片通常安装在墙壁的（  ）更有利于整个房间变暖。', o: ['下方', '天花板上', '室外', '屋顶上'], a: '下方', e: '热空气会上升，暖气装在下方，加热后的空气向上循环，能让整间屋子都暖和起来。' },
+    { t: 'i', q: '【填空】空气的流动形成了（  ）。', a: ['风'], e: '空气从冷的地方流向热的地方，空气的流动就是风。' }
+  ],
+  s3a3: [ // 第三单元 · 天气
+    { t: 'i', q: '【填空】测量降水量的仪器叫（  ），降水量的单位是毫米。', a: ['雨量器'], e: '气象站和课堂上都用直筒透明的雨量器测量 24 小时的降水量，单位为毫米（mm）。' },
+    { t: 'i', q: '【填空】风向是指风（  ）的方向，比如北风是从北方吹向南方的风。（填“吹来”或“吹去”）', a: ['吹来'], e: '风向是风吹来的方向！西风是从西向东吹，红旗会飘向东方。' },
+    { t: 'c', q: '测量室外气温时，气温计应该放在（  ）。', o: ['室外阴凉通风处', '阳光直射的操场上', '教室空调旁边', '水里'], a: '室外阴凉通风处', e: '阳光直射会让气温计读数偏高，必须放在室外阴凉、通风、离地面约 1.5 米处。' },
+    { t: 'c', q: '读气温计的示数时，眼睛的视线应该（  ）。', o: ['与液柱顶端保持平齐', '从上往下俯视', '从下往上仰视', '随便看'], a: '与液柱顶端保持平齐', e: '平视液柱顶端才能读准温度，俯视会偏大，仰视会偏小。' },
+    { t: 'c', q: '【应用】操场上的红旗正在向东南方向飘扬，此时刮的是（  ）风。', o: ['西北', '东南', '东北', '西南'], a: '西北', e: '红旗飘向东南，说明风是从相反方向——西北吹来的，所以是西北风。' },
+    { t: 'c', q: '24 小时降水量为 15 毫米，根据降雨等级表，这属于（  ）。', o: ['中雨', '小雨', '大雨', '暴雨'], a: '中雨', e: '24小时降水量：0.1~9.9mm 小雨，10.0~24.9mm 中雨，25.0~49.9mm 大雨，50.0mm 以上暴雨。' },
+    { t: 'c', q: '蒲福风力等级表把风力分为（  ）个等级（从 0 级到最高级）。', o: ['13（0~12级）', '5', '8', '20'], a: '13（0~12级）', e: '蒲福风力等级从 0 级无风到 12 级飓风，共 13 个等级。' },
+    { t: 'c', q: '天空中大团、堆积的云，像棉花糖一样，这种云叫（  ）。', o: ['积云', '层云', '卷云', '雾'], a: '积云', e: '大团堆积的是积云；均匀成层、灰色似雾的是层云；纤维羽毛状高云是卷云。' },
+    { t: 'j', q: '【判断】零下 5 摄氏度写作 -5℃。', a: true, e: '对。零下温度在数字前加负号“-”，读作零下 5 摄氏度。' },
+    { t: 'j', q: '【判断】同一天里，通常清晨和傍晚气温较低，下午 2 点左右气温最高。', a: true, e: '对。一天中最高气温一般出现在午后 2 时左右，最低气温出现在日出前后。' },
+    { t: 'j', q: '【判断】如果风向标的箭头指向东方，说明此时刮的是西风。', a: false, e: '错！风向标的箭头指向风吹来的方向，箭头指东说明风从东边来，刮的是东风。' },
+    { t: 'c', q: '测量降水量时，下面哪种杯子最适合自制简易雨量器？', o: ['直筒透明平底杯', '上宽下窄的漏斗杯', '碗', '细口瓶'], a: '直筒透明平底杯', e: '只有上下粗细均匀的直筒透明杯，水柱高度才准确等于降水量（毫米）。' }
+  ],
+
+  /* ===================== 三年级下册（教科版） ===================== */
+  s3b1: [ // 第一单元 · 物体的运动
+    { t: 'i', q: '【填空】比较两辆小车运动的快慢：在相同距离内，所用的时间越（  ），运动得越快。（填“短”或“长”）', a: ['短'], e: '相同距离比时间，用时越短跑得越快；相同时间比距离，跑得越远越快。' },
+    { t: 'i', q: '【填空】在斜面上，正方体木块一般是滑动，而小球一般是（  ）。', a: ['滚动'], e: '物体在斜面上的运动方式与形状有关：球形、圆柱形容易滚动，方形容易滑动或静止。' },
+    { t: 'c', q: '描述一个物体的位置，必须说清楚（  ）。', o: ['参照物、方向和距离', '颜色和大小', '重量和形状', '温度'], a: '参照物、方向和距离', e: '例如“小明在学校正东方向 50 米处”，包含参照物（学校）、方向（正东）、距离（50米）。' },
+    { t: 'c', q: '【应用】坐在行驶的公交车上，以车厢里的座椅为参照物，乘客是（  ）的；以路边的大树为参照物，乘客是（  ）的。', o: ['静止，运动', '运动，静止', '都静止', '都运动'], a: '静止，运动', e: '乘客与座椅位置没变，相对静止；与路边大树位置不断变化，相对运动。' },
+    { t: 'c', q: '下面哪种运动属于曲线运动？', o: ['转弯的过山车', '苹果竖直落地', '电梯上下运行', '百米直道冲刺'], a: '转弯的过山车', e: '运动路线是直线的叫直线运动，路线是弯曲的叫曲线运动。' },
+    { t: 'c', q: '增加斜面的坡度（把斜面垫得更高），同一辆小车从斜面滑下的速度会（  ）。', o: ['变快', '变慢', '不变', '停下来'], a: '变快', e: '斜面坡度越大，物体下滑速度越快。' },
+    { t: 'c', q: '甲、乙两名同学跑完 100 米，甲用了 15 秒，乙用了 17 秒，谁跑得快？', o: ['甲', '乙', '一样快', '无法比较'], a: '甲', e: '相同距离（100米）比时间，甲用时 15 秒更短，所以甲跑得快。' },
+    { t: 'j', q: '【判断】荡秋千时，秋千的运动方式是摆动；风车叶片的运动方式是转动。', a: true, e: '对。不同物体有不同的运动形式，一个物体上不同部位运动形式也可能不同。' },
+    { t: 'j', q: '【判断】设计和搭建“过山车”时，轨道的起点应该比终点高，这样小球才能靠重力滚完全程。', a: true, e: '对。过山车起点高、坡度有变化，既有直线轨道也有曲线轨道，小球才能顺畅滚动。' },
+    { t: 'j', q: '【判断】在相同时间内，运动距离越短的物体速度越快。', a: false, e: '错。相同时间内，运动距离越远说明速度越快。' },
+    { t: 'c', q: '测量“过山车”曲线轨道的长度，最合适的工具是（  ）。', o: ['细绳和软尺', '只用直尺直接量', '温度计', '天平'], a: '细绳和软尺', e: '用细绳紧贴曲线轨道铺好，再拉直用直尺或软尺测量长度。' }
+  ],
+  s3b2: [ // 第二单元 · 动物的一生
+    { t: 'i', q: '【填空】蚕的一生要经历卵、幼虫、（  ）、成虫四个阶段。', a: ['蛹'], e: '蚕的生命周期：卵 → 幼虫（蚕宝宝）→ 蛹（蚕茧里）→ 成虫（蚕蛾），属于完全变态发育。' },
+    { t: 'i', q: '【填空】蚕宝宝最喜欢吃的食物是新鲜干燥的（  ）。', a: ['桑叶'], e: '蚕主要吃桑叶，喂食前要把桑叶洗净擦干水分，不能喂带水或有农药的叶子。' },
+    { t: 'c', q: '蚕蛾属于昆虫，它的身体分为（  ）三部分，胸部有三对足。', o: ['头、胸、腹', '头、尾、翅', '头、身、脚', '壳、肉、足'], a: '头、胸、腹', e: '昆虫的共同特征：身体分头、胸、腹三部分，头部有一对触角，胸部有三对足。' },
+    { t: 'c', q: '刚从蚕卵里孵化出来的蚁蚕，样子像（  ）。', o: ['黑褐色的小蚂蚁', '白白胖胖的毛毛虫', '白色的小飞蛾', '透明的小鱼'], a: '黑褐色的小蚂蚁', e: '刚孵化的蚕体小黑褐色、长满细毛，很像蚂蚁，因此叫“蚁蚕”。' },
+    { t: 'c', q: '下面动物中，属于【胎生】哺乳动物的是（  ）。', o: ['猫', '鸡', '青蛙', '金鱼'], a: '猫', e: '猫、狗、牛、人都是胎生，直接生下幼崽并哺乳；鸡、青蛙、金鱼、蚕都是卵生（产卵）。' },
+    { t: 'c', q: '鸡蛋中能发育成小鸡的结构是蛋黄上的小白点，它叫（  ）。', o: ['胚盘（胚）', '气室', '卵壳', '卵白'], a: '胚盘（胚）', e: '受精鸡蛋的胚发育成小鸡，卵黄和卵白提供营养，气室提供氧气，卵壳起保护作用。' },
+    { t: 'c', q: '蚕宝宝在生长过程中，每隔几天就会不吃不动、抬起头来，这是在准备（  ）。', o: ['蜕皮', '生病了', '死亡', '产卵'], a: '蜕皮', e: '蚕宝宝的“外皮”不能随身体长大，所以幼虫期要经过 4 次蜕皮（称为“眠”），吐丝结茧前还会蜕皮。' },
+    { t: 'j', q: '【判断】蚕蛾长着翅膀，能飞得很高很远，而且每天要吃很多桑叶。', a: false, e: '错。蚕蛾几乎不能飞，而且成虫期不吃不喝，主要任务是交配产卵，产卵后不久就死亡。' },
+    { t: 'j', q: '【判断】蜻蜓和蝗虫的一生不经过“蛹”这个阶段，只有卵、幼虫、成虫三个阶段。', a: true, e: '对。蜻蜓、蝗虫属于不完全变态发育，没有蛹期；蚕、蝴蝶、苍蝇有蛹期。' },
+    { t: 'j', q: '【判断】鸡、鸭、鹅、乌龟、鳄鱼都是卵生动物。', a: true, e: '对。鸟类、鱼类、两栖类、爬行类和昆虫绝大多数都是卵生动物。' },
+    { t: 'c', q: '人的一生中，我们现在三年级正处于（  ）阶段。', o: ['儿童（青少年）', '婴儿', '青年', '老年'], a: '儿童（青少年）', e: '人的一生经历：出生 → 生长发育（婴儿、幼儿、儿童、青少年）→ 繁殖（成年）→ 衰老死亡。' }
+  ],
+  s3b3: [ // 第三单元 · 太阳、地球和月球
+    { t: 'i', q: '【填空】地球表面大部分被海洋覆盖，海洋面积约占地球表面的（  ）%。（填整数，约七成）', a: ['71', '70'], e: '地球表面海洋约占 71%，陆地约占 29%，俗称“七分海洋，三分陆地”，是一颗水的星球。' },
+    { t: 'i', q: '【填空】产生影子的三个必备条件是：光源、（  ）和屏。', a: ['遮挡物', '阻挡物'], e: '有光（光源）、不透明物体（遮挡物）和承接影子的平面（屏），才能形成影子。' },
+    { t: 'c', q: '太阳、地球、月球三个天体中，本身能发光发热的恒星是（  ）。', o: ['太阳', '地球', '月球', '都是'], a: '太阳', e: '太阳是恒星，自己发光发热；地球是行星；月球是地球的天然卫星，本身不发光，靠反射太阳光发亮。' },
+    { t: 'c', q: '晴朗的一天中，阳光下大树影子的长短变化规律是（  ）。', o: ['长 → 短 → 长', '短 → 长 → 短', '越来越长', '始终不变'], a: '长 → 短 → 长', e: '早晨和傍晚太阳高度低，影子长；正午太阳最高，影子最短。' },
+    { t: 'c', q: '农历上半月（初一到十五），月相的变化规律是（  ）。', o: ['由缺变圆，亮面在右边', '由圆变缺，亮面在左边', '一直都是圆的', '亮面在左边'], a: '由缺变圆，亮面在右边', e: '口诀：“上上上西西”——上半月，亮面朝西（在右边），由新月→蛾眉月→上弦月→满月。' },
+    { t: 'c', q: '月球表面坑坑洼洼的“环形山”，科学家认为主要是（  ）形成的。', o: ['陨石（小行星）撞击', '流水冲刷', '刮风吹的', '人类挖的'], a: '陨石（小行星）撞击', e: '月球没有大气层保护，亿万年来遭受大量陨石撞击，形成了密布的环形山。' },
+    { t: 'c', q: '下面哪一项证据最能证明“地球是一个球体”？', o: ['麦哲伦环球航行和太空拍摄的地球照片', '地面看起来是平的', '天上有云', '海水是蓝色的'], a: '麦哲伦环球航行和太空拍摄的地球照片', e: '海边先看到船帆后看到船身、月食时地球投在月球上的圆形影子、麦哲伦环球航行和卫星照片都证明地球是球体。' },
+    { t: 'j', q: '【判断】太阳比月球大得多，我们在地球上看到它们差不多大，是因为太阳离地球远得多。', a: true, e: '对。太阳直径约是月球的 400 倍，但太阳到地球的距离也约是月球到地球的 400 倍，所以看起来差不多大。' },
+    { t: 'j', q: '【判断】月球上有丰富的空气和液态水，适合人类直接居住。', a: false, e: '错。月球上没有空气，也没有液态水，昼夜温差极大，宇航员必须穿宇航服。' },
+    { t: 'j', q: '【判断】改变手电筒照射物体的角度，影子的方向和长短都会发生变化。', a: true, e: '对。光源斜射角度越小，影子越长；直射时影子最短。影子总在背光的一侧。' },
+    { t: 'c', q: '【应用】模拟制作“日晷”测定时间时，正午 12 点太阳在正南方，此时晷针的影子指向（  ）方。', o: ['正北', '正南', '正东', '正西'], a: '正北', e: '影子方向总是与太阳方向相反：太阳在正南，影子指向正北。' },
+    { t: 'i', q: '【填空】农历十五左右的满月，到了农历初七、初八时是（  ）弦月。（填“上”或“下”）', a: ['上'], e: '初七、初八为上弦月（右半亮）；二十二、二十三为下弦月（左半亮）。' }
+  ]
+};
+
+;
+/* === js\bank\grades_extra.js === */
+/*
+ * 小学 1、2、4、5、6 年级同步教材目录与题库扩展（浙江省湖州市统一版本）
+ * 语文：统编版 | 数学：人教版 | 英语：人教版 PEP（三年级起点） | 科学：教科版
+ * 自动挂载到 CURRICULUM.grades[1..6] 与 BANK.*
+ */
+(function () {
+  const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+
+  const U = (id, title, weeks, lessons, keypoints) => ({ id, title, weeks, lessons, keypoints });
+
+  /* ===================== 1、2、4、5、6 年级教材目录 ===================== */
+  const GRADES = {};
+
+  // ---------- 一年级 ----------
+  GRADES[1] = {
+    grade: 1,
+    semesters: {
+      up: {
+        label: '一年级上册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版一年级上册', units: [
+            U('c1a1', '第一单元 · 识字（天地人/金木水火土）', 3, ['天地人', '金木水火土', '口耳目手足', '日月山川'], ['认识象形字：日、月、水、火、山、石、田、禾', '正确握笔姿势与基本笔画：横、竖、撇、捺']),
+            U('c1a2', '第二单元 · 汉语拼音（单韵母与声母）', 4, ['a o e', 'i u ü y w', 'b p m f', 'd t n l', 'g k h', 'j q x', 'z c s', 'zh ch sh r'], ['掌握 6 个单韵母和 23 个声母的认读与书写', '学会两拼音节和三拼音节拼读']),
+            U('c1a3', '第三单元 · 汉语拼音（复韵母与鼻韵母）', 4, ['ai ei ui', 'ao ou iu', 'ie üe er', 'an en in un ün', 'ang eng ing ong'], ['区分前鼻韵母和后鼻韵母', '记住标调规则：有 a 找 a，没 a 找 o e，i u 并列标在后']),
+            U('c1a4', '第四单元 · 课文（秋天/江南/雪地里的小画家）', 7, ['秋天', '江南', '雪地里的小画家', '四季', '影子', '比尾巴', '青蛙写诗', '乌鸦喝水'], ['正确朗读课文，背诵《江南》《画》《雪地里的小画家》', '认识自然段，感受四季与小动物的可爱'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版一年级上册', units: [
+            U('m1a1', '第一单元 · 5 以内数的认识和加减法', 4, ['1~5 的认识', '比大小', '分与合', '5 以内加减法', '0 的认识'], ['熟练口算 5 以内加减法', '任何数加 0 或减 0 都得原数']),
+            U('m1a2', '第二单元 · 6~10 的认识和加减法', 5, ['6~10 的认识', '连加连减', '加减混合'], ['熟练掌握 10 的分与合（凑十基础）', '会算连加连减和加减混合']),
+            U('m1a3', '第三单元 · 认识立体图形', 2, ['长方体、正方体、圆柱、球'], ['区分长方体、正方体、圆柱和球的特点', '球可以任意滚动，正方体 6 个面一样大']),
+            U('m1a4', '第四单元 · 11~20 的认识与 20 以内进位加法', 7, ['11~20 的认识', '9 加几', '8、7、6 加几', '5、4、3、2 加几'], ['理解“十位”和“个位”', '熟练使用“凑十法”口算 20 以内进位加法'])
+          ]},
+          english: { name: '英语', edition: '启蒙拓展', verified: true, note: '一年级学校一般未开英语课，可作为趣味启蒙或在家长后台关闭', units: [
+            U('e1a1', '启蒙单元 · 问候与颜色数字', 18, ['Hello / Goodbye', '颜色与数字 1-5'], ['日常打招呼：Hello! / Bye!', '基础颜色：red, blue, yellow, green'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版一年级上册', units: [
+            U('s1a1', '第一单元 · 植物', 9, ['我们知道的植物', '观察一棵植物', '观察叶', '这是谁的叶', '植物是“活”的吗'], ['植物有根、茎、叶，需要阳光和水', '植物会生长、开花、结果，是有生命的']),
+            U('s1a2', '第二单元 · 比较与测量', 9, ['在观察中比较', '起点和终点', '用手来测量', '用不同的物体来测量', '做一个测量纸带'], ['比较长短要对齐起点', '用相同的标准物（如小立方体）测量更准确'])
+          ]}
+        }
+      },
+      down: {
+        label: '一年级下册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版一年级下册', units: [
+            U('c1b1', '第一~二单元 · 春天与心愿', 5, ['春夏秋冬', '姓氏歌', '小青蛙', '吃水不忘挖井人', '我多想去看看'], ['积累描写春天的词语', '认识常见偏旁部首']),
+            U('c1b2', '第三~五单元 · 伙伴、家人与识字', 6, ['小公鸡和小鸭子', '树和喜鹊', '静夜思', '端午粽', '古对今', '人之初'], ['背诵《静夜思》《寻隐者不遇》《池上》', '学习用音序查字法查字典']),
+            U('c1b3', '第六~八单元 · 夏天、习惯与问号', 7, ['荷叶圆圆', '要下雨了', '文具的家', '一分钟', '棉花姑娘', '咕咚'], ['学会把句子说完整，正确使用逗号、句号、问号、感叹号'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版一年级下册', units: [
+            U('m1b1', '第一单元 · 20 以内的退位减法', 5, ['十几减 9', '十几减 8、7、6', '十几减 5、4、3、2'], ['熟练用“破十法”和“想加算减法”口算 20 以内退位减法']),
+            U('m1b2', '第二单元 · 100 以内数的认识与人民币', 5, ['数数与组成', '读数写数', '认识人民币与换算'], ['1 元 = 10 角，1 角 = 10 分', '10 个十是一百']),
+            U('m1b3', '第三单元 · 100 以内的加法和减法（一）', 8, ['整十数加减整十数', '两位数加一位数/整十数', '两位数减一位数/整十数', '找规律'], ['相同数位上的数才能直接相加减', '有小括号先算小括号里面的'])
+          ]},
+          english: { name: '英语', edition: '启蒙拓展', verified: true, note: '一年级启蒙拓展', units: [
+            U('e1b1', '启蒙单元 · 动物与水果', 18, ['常见动物与水果单词'], ['cat, dog, apple, banana'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版一年级下册', units: [
+            U('s1b1', '第一单元 · 我们周围的物体', 9, ['发现物体的特征', '谁轻谁重', '认识物体的形状', '观察一瓶水', '它们去哪里了', '认识一袋空气'], ['可以从颜色、形状、轻重、粗糙程度观察物体', '食盐、红糖能溶解在水中，小石子不能']),
+            U('s1b2', '第二单元 · 动物', 9, ['我们知道的动物', '校园里的动物', '观察一种动物（蜗牛）', '观察鱼', '给动物分类'], ['动物会运动、吃食物、繁殖，是有生命的', '鱼用鳃呼吸，用鳍游泳'])
+          ]}
+        }
+      }
+    }
+  };
+
+  // ---------- 二年级 ----------
+  GRADES[2] = {
+    grade: 2,
+    semesters: {
+      up: {
+        label: '二年级上册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版二年级上册', units: [
+            U('c2a1', '第一~二单元 · 大自然与识字', 5, ['小蝌蚪找妈妈', '我是什么', '植物妈妈有办法', '场景歌', '树之歌', '拍手歌'], ['了解水的变化和植物传播种子的方法', '学会用部首查字法查字典']),
+            U('c2a2', '第三~五单元 · 成长、山河与思考', 7, ['曹冲称象', '登鹳雀楼', '望庐山瀑布', '黄山奇石', '坐井观天', '寒号鸟', '我要的是葫芦'], ['背诵《登鹳雀楼》《望庐山瀑布》', '理解《坐井观天》《寒号鸟》的寓意']),
+            U('c2a3', '第六~八单元 · 伟人、想象与相处', 6, ['大禹治水', '朱德的扁担', '夜宿山寺', '敕勒歌', '雾在哪里', '狐假虎威', '纸船和风筝'], ['背诵《夜宿山寺》《敕勒歌》', '理解“狐假虎威”的意思'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版二年级上册', units: [
+            U('m2a1', '第一单元 · 长度单位（厘米和米）', 3, ['认识厘米', '认识米', '认识线段'], ['1 米 = 100 厘米', '量较短物体用厘米，量较长物体用米']),
+            U('m2a2', '第二单元 · 100 以内的加法和减法（二）', 4, ['不进位加与进位加', '不退位减与退位减', '连加连减和加减混合'], ['笔算加减法：相同数位对齐，从个位算起', '个位满十向十位进 1；不够减向十位退 1 当 10']),
+            U('m2a3', '第三单元 · 角的初步认识与表内乘法', 8, ['角的认识与直角', '2~6 的乘法口诀', '7~9 的乘法口诀', '乘加乘减'], ['熟背九九乘法口诀表', '求几个相同加数的和用乘法计算更简便']),
+            U('m2a4', '第四单元 · 认识时间与搭配', 3, ['认识分与几时几分', '简单排列组合'], ['1 时 = 60 分，分针走 1 大格是 5 分'])
+          ]},
+          english: { name: '英语', edition: '启蒙拓展', verified: true, note: '二年级学校一般未开英语课，可在家长后台开启或关闭', units: [
+            U('e2a1', '启蒙单元 · 日常问候与家庭动物', 18, ['问候、家庭、动物启蒙'], ['Nice to meet you. / This is my mum.'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版二年级上册', units: [
+            U('s2a1', '第一单元 · 我们的地球家园', 9, ['地球家园中有什么', '土壤——动植物的乐园', '太阳的位置和方向', '观察月相', '各种各样的天气', '不同的季节'], ['早晨太阳在东方，中午在南方，傍晚在西方', '月相每月都在发生有规律的变化']),
+            U('s2a2', '第二单元 · 材料', 9, ['我们生活的世界', '不同材料的餐具', '书的历史', '神奇的纸', '椅子不简单'], ['常见材料：金属、木头、塑料、陶瓷、玻璃、纸、布', '把纸折成瓦楞状可以增强承重能力'])
+          ]}
+        }
+      },
+      down: {
+        label: '二年级下册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版二年级下册', units: [
+            U('c2b1', '第一~三单元 · 春天、关爱与传统文化', 6, ['村居 / 咏柳', '找春天', '雷锋叔叔，你在哪里', '神州谣', '传统节日', '中国美食'], ['背诵《村居》《咏柳》', '了解春节、元宵、清明、端午、中秋、重阳等传统节日']),
+            U('c2b2', '第四~六单元 · 童心、办法与自然', 6, ['彩色的梦', '寓言二则（亡羊补牢/揠苗助长）', '画杨桃', '小马过河', '晓出净慈寺送林子方 / 绝句', '雷雨'], ['理解《亡羊补牢》《揠苗助长》《小马过河》的道理', '背诵杨万里《晓出净慈寺送林子方》、杜甫《绝句》']),
+            U('c2b3', '第七~八单元 · 改变与世界之初', 6, ['大象的耳朵', '蜘蛛开店', '青蛙卖泥塘', '祖先的摇篮', '羿射九日'], ['感受童话和神话故事的神奇想象'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版二年级下册', units: [
+            U('m2b1', '第一单元 · 表内除法', 5, ['平均分', '用 2~9 的乘法口诀求商'], ['每份分得同样多叫平均分', '用乘法口诀快速求商']),
+            U('m2b2', '第二单元 · 混合运算与有余数的除法', 6, ['同级与两级混合运算', '有余数的除法及解决问题'], ['余数一定要比除数小', '租船/装盒问题根据实际“进一法”或“去尾法”']),
+            U('m2b3', '第三单元 · 万以内数的认识与克和千克', 7, ['1000 与 10000 以内数的认识', '整百整千加减法', '克和千克'], ['10 个一百是一千，10 个一千是一万', '1 千克 = 1000 克'])
+          ]},
+          english: { name: '英语', edition: '启蒙拓展', verified: true, note: '二年级启蒙拓展', units: [
+            U('e2b1', '启蒙单元 · 食物与玩具', 18, ['食物与玩具启蒙'], ['apple, milk, ball, kite'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版二年级下册', units: [
+            U('s2b1', '第一单元 · 磁铁', 9, ['磁铁能吸引什么', '磁铁怎样吸引物体', '磁铁的两极', '磁极与方向', '做一个指南针', '磁极间的相互作用'], ['磁铁两端磁性最强（N极、S极），同极相斥、异极相吸', '磁铁能隔着纸、水、玻璃吸引铁']),
+            U('s2b2', '第二单元 · 我们自己', 9, ['观察我们的身体', '通过感官来发现', '观察与比较', '测试反应快慢', '发现生长'], ['人体外形左右对称', '眼、耳、鼻、舌、皮肤是五大感觉器官'])
+          ]}
+        }
+      }
+    }
+  };
+
+  // ---------- 四年级 ----------
+  GRADES[4] = {
+    grade: 4,
+    semesters: {
+      up: {
+        label: '四年级上册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版四年级上册', units: [
+            U('c4a1', '第一~二单元 · 自然之美与提问策略', 5, ['观潮', '走月亮', '一个豆荚里的五粒豆', '夜间飞行的秘密', '呼风唤雨的世纪'], ['感受钱塘江大潮的壮观', '学会从不同角度提出问题帮助理解课文']),
+            U('c4a2', '第三~四单元 · 连续观察与神话故事', 5, ['暮江吟 / 题西林壁 / 雪梅', '爬山虎的脚', '蟋蟀的住宅', '盘古开天地', '精卫填海', '普罗米修斯'], ['背诵《暮江吟》《题西林壁》《雪梅》', '能用自己的话讲神话故事的起因、经过、结果']),
+            U('c4a3', '第五~八单元 · 记事、成长、家国与历史', 8, ['麻雀', '牛和鹅', '出塞 / 凉州词 / 夏日绝句', '为中华之崛起而读书', '王戎不取道旁李', '西门豹治邺'], ['背诵《出塞》《夏日绝句》《王戎不取道旁李》', '学习简要复述课文'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版四年级上册', units: [
+            U('m4a1', '第一~二单元 · 大数的认识与公顷平方千米', 5, ['亿以内/亿以上数的读写与改写', '公顷和平方千米'], ['1 公顷 = 10000 平方米，1 平方千米 = 100 公顷', '用“四舍五入”法求近似数']),
+            U('m4a2', '第三~四单元 · 角的度量与三位数乘两位数', 6, ['直线射线线段与量角', '三位数乘两位数', '单价×数量=总价，速度×时间=路程'], ['1 周角 = 2 平角 = 4 直角 = 360°', '积的变化规律与常见数量关系']),
+            U('m4a3', '第五~六单元 · 平行四边形梯形与除数是两位数的除法', 7, ['平行与垂直', '平行四边形和梯形', '除数是两位数的笔算除法', '商的变化规律'], ['在同一平面内不相交的两条直线互相平行', '商不变性质：被除数和除数同时乘或除以相同的数(0除外)，商不变'])
+          ]},
+          english: { name: '英语', edition: '人教版 PEP', verified: true, note: '人教版 PEP 四年级上册', units: [
+            U('e4a1', 'Unit 1-2 Classroom & Schoolbag', 6, ['My classroom', 'My schoolbag'], ['classroom, blackboard, light, window, schoolbag, maths book, storybook', 'What\'s in the classroom? / What\'s in your schoolbag?']),
+            U('e4a2', 'Unit 3-4 Friends & Home', 6, ['My friends', 'My home'], ['strong, friendly, quiet, glasses, bedroom, living room, kitchen, study', 'He is tall and strong. / Is she in the study?']),
+            U('e4a3', 'Unit 5-6 Dinner & Family Jobs', 6, ['Dinner\'s ready', 'Meet my family'], ['beef, chicken, noodles, soup, vegetables, doctor, cook, driver, farmer, nurse', 'What would you like? / What\'s your father\'s job?'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版四年级上册', units: [
+            U('s4a1', '第一单元 · 声音', 6, ['听听声音', '声音是怎样产生的', '声音是怎样传播的', '我们是怎样听到声音的', '声音的强与弱', '声音的高与低'], ['声音是由物体振动产生的', '声音可以在固体、液体、气体中传播，不能在真空中传播', '振幅越大声音越强，振动越快音高越高']),
+            U('s4a2', '第二单元 · 呼吸与消化', 6, ['感受我们的呼吸', '呼吸与健康生活', '测量肺活量', '食物中的营养', '营养要均衡', '食物在口腔里的变化'], ['吸气时胸腔扩张，呼气时胸腔收缩', '口腔、食道、胃、小肠、大肠共同完成消化吸收']),
+            U('s4a3', '第三单元 · 运动和力', 6, ['让小车运动起来', '用气球驱动小车', '用橡皮筋驱动小车', '弹簧测力计', '运动与摩擦力'], ['力的单位是牛顿（N）', '气球喷气产生反冲力；物体越重、接触面越粗糙，摩擦力越大'])
+          ]}
+        }
+      },
+      down: {
+        label: '四年级下册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版四年级下册', units: [
+            U('c4b1', '第一~二单元 · 乡村生活与科普探索', 5, ['古诗词三首（四时田园杂兴/宿新市徐公店/清平乐·村居）', '乡下人家', '琥珀', '飞向蓝天的恐龙', '纳米技术就在我们身边'], ['抓住关键语句体会课文表达的思想感情']),
+            U('c4b2', '第三~五单元 · 现代诗、动物与游记', 6, ['短诗三首', '猫', '母鸡', '白鹅', '海上日出', '记金华的双龙洞'], ['了解按游览顺序写景物的方法']),
+            U('c4b3', '第六~八单元 · 成长、品质与童话', 7, ['小英雄雨来', '芙蓉楼送辛渐 / 塞下曲 / 墨梅', '囊萤夜读 / 铁杵成针', '宝葫芦的秘密', '巨人的花园'], ['背诵《芙蓉楼送辛渐》《墨梅》《囊萤夜读》'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版四年级下册', units: [
+            U('m4b1', '第一~三单元 · 四则运算与运算律', 6, ['四则运算与括号', '加法交换律与结合律', '乘法交换律、结合律、分配律'], ['乘法分配律：(a + b) × c = a × c + b × c', '灵活运用运算律进行简便计算']),
+            U('m4b2', '第四~六单元 · 小数的意义性质、三角形与小数加减', 8, ['小数的意义和性质', '三角形的特性与内角和', '小数加减法'], ['三角形任意两边之和大于第三边；三角形内角和是 180°', '小数的末尾添上 0 或去掉 0，小数大小不变']),
+            U('m4b3', '第七~九单元 · 轴对称、平均数与鸡兔同笼', 4, ['轴对称和平移', '平均数与条形统计图', '鸡兔同笼'], ['平均数 = 总数量 ÷ 总份数', '用假设法解决“鸡兔同笼”问题'])
+          ]},
+          english: { name: '英语', edition: '人教版 PEP', verified: true, note: '人教版 PEP 四年级下册', units: [
+            U('e4b1', 'Unit 1-2 School & Time', 6, ['My school', 'What time is it?'], ['library, teachers\' office, playground, breakfast, lunch, dinner, music class', 'Where is the library? / It\'s time for English class.']),
+            U('e4b2', 'Unit 3-4 Weather & Farm', 6, ['Weather', 'At the farm'], ['sunny, rainy, windy, cloudy, snowy, tomato, potato, carrot, horse, cow, sheep', 'What\'s the weather like? / Are these carrots?']),
+            U('e4b3', 'Unit 5-6 Clothes & Shopping', 6, ['My clothes', 'Shopping'], ['coat, shirt, dress, skirt, pants, jacket, cheap, expensive, pretty', 'Whose coat is this? / How much is this skirt?'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版四年级下册', units: [
+            U('s4b1', '第一单元 · 植物的生长变化', 6, ['种子里孕育着新生命', '种植凤仙花', '根、茎、叶、花、果实、种子'], ['种子由种皮和胚构成，胚能发育成新植物', '叶进行光合作用和蒸腾作用']),
+            U('s4b2', '第二单元 · 电路', 6, ['点亮小灯泡', '简易电路', '电路出故障了', '导体和绝缘体', '电路中的开关'], ['电流必须形成闭合回路小灯泡才亮', '绝不能用湿手触碰家用电器，安全用电']),
+            U('s4b3', '第三单元 · 岩石与土壤', 6, ['岩石与土壤的故事', '认识几种常见的岩石', '岩石、沙和黏土', '比较不同的土壤'], ['花岗岩由石英、长石、云母三种矿物组成', '壤土通气保水性能最均衡，最适合大多数植物生长'])
+          ]}
+        }
+      }
+    }
+  };
+
+  // ---------- 五年级 ----------
+  GRADES[5] = {
+    grade: 5,
+    semesters: {
+      up: {
+        label: '五年级上册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版五年级上册', units: [
+            U('c5a1', '第一~三单元 · 万物有灵、速读与民间故事', 6, ['白鹭', '落花生', '搭石', '将相和', '猎人海力布', '牛郎织女'], ['借物喻人：《落花生》告诉我们要做有用的人', '提高阅读速度的方法：连词成句地读，不要回读']),
+            U('c5a2', '第四~六单元 · 家国情怀、说明文与亲情', 6, ['示儿 / 题临安邸 / 己亥杂诗', '少年中国说', '圆明园的毁灭', '太阳', '松鼠', '慈母情深', '父爱之舟'], ['掌握列数字、作比较、举例子、打比方等说明方法', '背诵《示儿》《题临安邸》《少年中国说》节选']),
+            U('c5a3', '第七~八单元 · 自然之趣与读书明智', 6, ['山居秋暝 / 枫桥夜泊 / 长相思', '四季之美', '鸟的天堂', '古人谈读书', '忆读书'], ['体会动态描写和静态描写', '梳理读书方法：“敏而好学，不耻下问”'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版五年级上册', units: [
+            U('m5a1', '第一~三单元 · 小数乘法、位置与小数除法', 6, ['小数乘整数/小数', '用数对表示位置', '小数除法与循环小数'], ['数对（列，行）先写列再写行', '小数除法：把除数转化为整数，商的小数点与被除数对齐']),
+            U('m5a2', '第四~五单元 · 可能性与简易方程', 6, ['可能性大小', '用字母表示数', '解简易方程与列方程解决问题'], ['等式两边同时加减或乘除同一个非零数，等式依然成立', '列方程解题：先找等量关系']),
+            U('m5a3', '第六~七单元 · 多边形的面积与植树问题', 6, ['平行四边形、三角形、梯形的面积', '组合图形面积', '植树问题'], ['平行四边形面积=底×高；三角形=底×高÷2；梯形=(上底+下底)×高÷2', '两端都栽：棵数 = 间隔数 + 1'])
+          ]},
+          english: { name: '英语', edition: '人教版 PEP', verified: true, note: '人教版 PEP 五年级上册', units: [
+            U('e5a1', 'Unit 1-2 Teachers & Weekdays', 6, ['What\'s he like?', 'My week'], ['old, young, funny, kind, strict, polite, Monday, Tuesday, Wednesday, weekend', 'Is he strict? / What do you have on Thursdays?']),
+            U('e5a2', 'Unit 3-4 Food & Abilities', 6, ['What would you like?', 'What can you do?'], ['sandwich, salad, hamburger, ice cream, fresh, healthy, delicious, sing, dance, swim, cook', 'What\'s your favourite food? / What can you do for the party?']),
+            U('e5a3', 'Unit 5-6 Room & Nature Park', 6, ['There is a big bed', 'In a nature park'], ['clock, plant, bottle, bike, photo, forest, river, lake, mountain, bridge', 'There is a clock on the wall. / Is there a river in the forest?'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版五年级上册', units: [
+            U('s5a1', '第一单元 · 光', 5, ['有关光的思考', '光是怎样传播的', '光的传播会遇到阻碍吗', '光的传播方向会发生改变吗', '认识棱镜', '光的反射'], ['光在同种均匀介质中沿直线传播', '潜望镜利用了两块平面镜的反射原理；三棱镜可将白光分解成七色光']),
+            U('s5a2', '第二单元 · 地球表面的变化', 5, ['地球的表面', '地球的结构', '地震的成因及作用', '火山喷发的成因及作用', '风和水对地形的作用'], ['地球内部从外到内分为地壳、地幔、地核', '地球表面主要地形：平原、高原、山地、丘陵、盆地']),
+            U('s5a3', '第三~四单元 · 计量时间与健康生活', 8, ['太阳钟', '用水计量时间', '摆的快慢', '我们的身体', '大脑与神经', '心脏和血液'], ['单摆摆动快慢只与摆绳长度有关（摆绳越短摆得越快），与摆锤重量无关', '大脑是人体的“总指挥部”，心脏是血液循环的动力器官'])
+          ]}
+        }
+      },
+      down: {
+        label: '五年级下册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版五年级下册', units: [
+            U('c5b1', '第一~三单元 · 童年、古典名著与汉字', 6, ['四时田园杂兴 / 稚子弄冰 / 村晚', '祖父的园子', '草船借箭', '景阳冈', '猴王出世'], ['了解中国四大古典名著：《三国演义》《水浒传》《西游记》《红楼梦》']),
+            U('c5b2', '第四~六单元 · 责任、人物与思维火花', 6, ['从军行 / 秋夜将晓出篱门迎凉有感 / 闻官军收河南河北', '青山处处埋忠骨', '军神', '自相矛盾', '田忌赛马', '跳水'], ['理解《自相矛盾》《田忌赛马》中的逻辑与策略思维']),
+            U('c5b3', '第七~八单元 · 异域风情与幽默风趣', 6, ['威尼斯的小艇', '牧场之国', '杨氏之子', '手指'], ['背诵《杨氏之子》，体会语言的机智巧妙'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版五年级下册', units: [
+            U('m5b1', '第一~二单元 · 观察物体与因数和倍数', 5, ['因数和倍数', '2、3、5 的倍数特征', '质数和合数'], ['2 的倍数个位是 0/2/4/6/8；5 的倍数个位是 0/5；3 的倍数各位数之和是 3 的倍数', '最小的质数是 2，最小的合数是 4，1 既不是质数也不是合数']),
+            U('m5b2', '第三单元 · 长方体和正方体', 5, ['表面积', '体积与容积', '单位换算'], ['长方体体积 = 长 × 宽 × 高；正方体体积 = 棱长³', '1 升 = 1 立方分米 = 1000 毫升']),
+            U('m5b3', '第四~八单元 · 分数的意义性质、分数的加减法与找次品', 8, ['分数的基本性质', '约分与通分', '异分母分数加减法', '折线统计图与找次品'], ['异分母分数相加减：先通分，再按同分母分数加减法计算', '找次品尽量平均分成 3 份称量次数最少'])
+          ]},
+          english: { name: '英语', edition: '人教版 PEP', verified: true, note: '人教版 PEP 五年级下册', units: [
+            U('e5b1', 'Unit 1-2 Day & Seasons', 6, ['My day', 'My favourite season'], ['spring, summer, autumn, winter, picnic, snowman, exercises', 'When do you get up? / Which season do you like best?']),
+            U('e5b2', 'Unit 3-4 Calendar & Festivals', 6, ['My school calendar', 'When is the art show?'], ['January, February, March, April, May, June, first, second, third', 'When is Tree Planting Day? It\'s in March.']),
+            U('e5b3', 'Unit 5-6 Whose Dog & Work Quietly', 6, ['Whose dog is it?', 'Work quietly!'], ['mine, yours, his, hers, climbing, eating, playing, jumping, drinking', 'What is the panda doing? It\'s eating bamboo.'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版五年级下册', units: [
+            U('s5b1', '第一~二单元 · 生物与环境、船的研究', 9, ['种子发芽实验', '食物链和食物网', '生态瓶', '用浮的材料造船', '增加船的载重量'], ['食物链通常从绿色植物开始，到凶猛的肉食动物终止', '船排开的水量越大，受到的浮力越大，载重量越大']),
+            U('s5b2', '第三~四单元 · 环境与我们、热', 9, ['地球——宇宙的奇迹', '珍惜水资源', '垃圾分类', '热在水中的传递', '哪个传热快'], ['热总是从温度高的物体传向温度低的物体', '金属是热的良导体，木头、塑料是热的不良导体'])
+          ]}
+        }
+      }
+    }
+  };
+
+  // ---------- 六年级 ----------
+  GRADES[6] = {
+    grade: 6,
+    semesters: {
+      up: {
+        label: '六年级上册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版六年级上册', units: [
+            U('c6a1', '第一~二单元 · 触摸自然与革命岁月', 5, ['草原', '宿建德江 / 六月二十七日望湖楼醉书 / 西江月·夜行黄沙道中', '七律·长征', '狼牙山五壮士', '开国大典'], ['背诵《七律·长征》及古诗词', '学习点面结合写场面']),
+            U('c6a2', '第三~五单元 · 有目的地阅读、小说与围绕中心写', 6, ['竹节人', '宇宙生命之谜', '桥', '穷人', '夏天里的成长', '盼'], ['根据阅读目的选用恰当的阅读方法', '体会环境描写对人物形象的衬托作用']),
+            U('c6a3', '第六~八单元 · 保护环境、艺术之美与走近鲁迅', 7, ['浪淘沙 / 江南春 / 书湖阴先生壁', '只有一个地球', '伯牙鼓琴', '月光曲', '少年闰土', '好的故事'], ['背诵《伯牙鼓琴》和鲁迅名言'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版六年级上册', units: [
+            U('m6a1', '第一~四单元 · 分数乘除法与比', 7, ['分数乘法', '分数除法与倒数', '比的意义与化简比', '按比分配'], ['除以一个非零数等于乘它的倒数', '比的前项和后项同时乘或除以相同的非零数，比值不变']),
+            U('m6a2', '第五单元 · 圆', 6, ['圆的认识', '圆的周长 C = 2πr', '圆的面积 S = πr²', '圆环面积'], ['π ≈ 3.14；周长 C = πd = 2πr；面积 S = πr²']),
+            U('m6a3', '第六~八单元 · 百分数、扇形统计图与数与形', 5, ['百分数的意义与互化', '求百分率与增减幅度', '扇形统计图'], ['出勤率、合格率等不能超过 100%', '扇形统计图能清楚反映各部分与总数的百分比关系'])
+          ]},
+          english: { name: '英语', edition: '人教版 PEP', verified: true, note: '人教版 PEP 六年级上册', units: [
+            U('e6a1', 'Unit 1-2 Directions & Traffic', 6, ['How can I get there?', 'Ways to go to school'], ['science museum, post office, bookstore, cinema, hospital, subway, plane, traffic lights', 'Turn left at the bookstore. / Slow down and stop at a yellow light.']),
+            U('e6a2', 'Unit 3-4 Weekend Plan & Hobbies', 6, ['My weekend plan', 'I have a pen pal'], ['visit, film, trip, supermarket, dictionary, studies, puzzle, hiking', 'What are you going to do tomorrow? / What are his hobbies?']),
+            U('e6a3', 'Unit 5-6 Jobs & Feelings', 6, ['What does he do?', 'How do you feel?'], ['factory worker, postman, businessman, police officer, scientist, pilot, angry, afraid, worried', 'What does your mother do? / You should take a deep breath.'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版六年级上册', units: [
+            U('s6a1', '第一~二单元 · 微小世界、地球的运动', 9, ['放大镜', '观察细胞', '微生物与健康', '昼夜交替现象', '地球自转与公转', '四季变化'], ['放大镜镜片中间厚边缘薄（凸透镜），能放大物体图像', '地球自西向东自转产生昼夜交替；地轴倾斜公转产生四季变化']),
+            U('s6a2', '第三~四单元 · 工具与技术、能量', 9, ['斜面', '杠杆', '轮轴', '电和磁', '电磁铁', '神奇的小电动机'], ['电磁铁通电有磁性、断电磁性消失；增加线圈匝数或电池节数可增强磁性', '能量可以相互转化，如电能转化为动能、热能、光能'])
+          ]}
+        }
+      },
+      down: {
+        label: '六年级下册',
+        subjects: {
+          chinese: { name: '语文', edition: '统编版', verified: true, note: '统编版六年级下册', units: [
+            U('c6b1', '第一~三单元 · 民风民俗、外国名著与真情', 6, ['北京的春节', '腊八粥', '寒食 / 迢迢牵牛星 / 十五夜望月', '鲁滨逊漂流记', '匆匆', '那个星期天'], ['体会详写与略写的好处', '背诵朱自清《匆匆》']),
+            U('c6b2', '第四~五单元 · 理想信念与科学精神', 6, ['马诗 / 石灰吟 / 竹石', '十六年前的回忆', '为人民服务', '学弈 / 两小儿辩日', '真理诞生于一百个问号之后'], ['背诵《石灰吟》《竹石》《学弈》《两小儿辩日》']),
+            U('c6b3', '第六单元 · 毕业总复习与综合性学习', 6, ['古诗词诵读', '小学毕业综合复习'], ['系统梳理小学阶段古诗、字词、修辞与阅读方法'])
+          ]},
+          math: { name: '数学', edition: '人教版', verified: true, note: '人教版六年级下册', units: [
+            U('m6b1', '第一~二单元 · 负数与百分数（二）', 5, ['正负数认识', '折扣与成数', '税率与利率'], ['0 既不是正数也不是负数', '八折 = 80%，二成五 = 25%；利息 = 本金 × 利率 × 存期']),
+            U('m6b2', '第三单元 · 圆柱与圆锥', 6, ['圆柱的表面积与体积', '圆锥的体积'], ['圆柱体积 V = Sh = πr²h；等底等高的圆锥体积是圆柱的 1/3']),
+            U('m6b3', '第四~六单元 · 比例、鸽巢问题与毕业总复习', 7, ['比例的基本性质与解比例', '正比例和反比例', '比例尺', '总复习'], ['比例基本性质：两外项之积等于两内项之积', '比例尺 = 图上距离 : 实际距离'])
+          ]},
+          english: { name: '英语', edition: '人教版 PEP', verified: true, note: '人教版 PEP 六年级下册', units: [
+            U('e6b1', 'Unit 1-2 Comparatives & Last Weekend', 6, ['How tall are you?', 'Last weekend'], ['younger, older, taller, shorter, longer, cleaned, stayed, washed, watched', 'I\'m taller than you. / What did you do last weekend?']),
+            U('e6b2', 'Unit 3-4 Holidays & Then and Now', 6, ['Where did you go?', 'Then and now'], ['went, rode, hurt, ate, took, dining hall, gym, grass, ago', 'Where did you go over the winter holiday? / There was no gym in my school twenty years ago.'])
+          ]},
+          science: { name: '科学', edition: '教科版（浙江统一）', verified: true, note: '教科版六年级下册', units: [
+            U('s6b1', '第一~二单元 · 小小工程师、生物的多样性', 9, ['了解我们的住房', '制作塔台模型', '校园生物大搜索', '遗传与变异', '化石'], ['三角形框架结构具有稳定性', '遗传使物种延续，变异使生物更加多样']),
+            U('s6b2', '第三~四单元 · 宇宙、物质的变化', 9, ['太阳系大家庭', '八颗行星', '日食', '物理变化与化学变化', '铁生锈与小苏打白醋'], ['太阳系八大行星由近及远：水、金、地、火、木、土、天王、海王星', '产生新物质的变化叫化学变化（如铁生锈、小苏打加白醋产生二氧化碳）'])
+          ]}
+        }
+      }
+    }
+  };
+
+  // 挂载到 CURRICULUM.grades（包含原有的 3 年级）
+  CURRICULUM.grades = CURRICULUM.grades || {};
+  CURRICULUM.grades[3] = { grade: 3, semesters: CURRICULUM.semesters };
+  [1, 2, 4, 5, 6].forEach(g => { CURRICULUM.grades[g] = GRADES[g]; });
+
+  /* ===================== 1/2/4/5/6 年级动态数学题库 ===================== */
+  const M = BANK.math;
+  // 1年级
+  M.m1a1 = () => { const a = R(1, 4), b = R(0, 5 - a); return Math.random() < 0.5 ? { t: 'i', q: `口算：${a} + ${b} = ?`, a: String(a + b), e: `${a} 添上 ${b} 是 ${a + b}。` } : { t: 'i', q: `口算：${a + b} − ${b} = ?`, a: String(a), e: `从 ${a + b} 里面去掉 ${b}，还剩 ${a}。` }; };
+  M.m1a2 = () => { const a = R(2, 8), b = R(1, 10 - a); return Math.random() < 0.5 ? { t: 'i', q: `口算：${a} + ${b} = ?`, a: String(a + b), e: `${a} 和 ${b} 组成 ${a + b}。` } : { t: 'i', q: `妈妈买了 ${a + b} 个苹果，吃了 ${b} 个，还剩几个？`, a: String(a), e: `${a + b} − ${b} = ${a}（个）。` }; };
+  M.m1a3 = () => pick([
+    { t: 'c', q: '下面哪种图形可以向任意方向滚动？', o: ['球', '正方体', '长方体', '三角尺'], a: '球', e: '球面是光滑的曲面，可以向任意方向滚动。' },
+    { t: 'c', q: '魔方、骰子一般是什么形状？', o: ['正方体', '圆柱', '球', '长方形'], a: '正方体', e: '正方体有 6 个完全相同的正方形面。' },
+    { t: 'j', q: '【判断】易拉罐的形状像圆柱。', a: true, e: '对，圆柱上下两个面是同样大小的圆。' }
+  ]);
+  M.m1a4 = () => { const a = R(6, 9), b = R(11 - a, 9); return { t: 'i', q: `用“凑十法”算一算：${a} + ${b} = ?`, a: String(a + b), e: `把 ${b} 分成 ${10 - a} 和 ${b - (10 - a)}，先算 ${a} + ${10 - a} = 10，再算 10 + ${b - (10 - a)} = ${a + b}。` }; };
+  M.m1b1 = () => { const a = R(11, 18), b = R(Math.max(2, a - 9), 9); return { t: 'i', q: `用“破十法”算一算：${a} − ${b} = ?`, a: String(a - b), e: `把 ${a} 分成 10 和 ${a - 10}，先算 10 − ${b} = ${10 - b}，再算 ${10 - b} + ${a - 10} = ${a - b}。` }; };
+  M.m1b2 = () => { const y = R(1, 8), j = R(1, 9); return Math.random() < 0.5 ? { t: 'i', q: `${y} 元 ${j} 角 = (  ) 角`, a: String(y * 10 + j), e: `1 元 = 10 角，${y} 元 = ${y * 10} 角，加 ${j} 角得 ${y * 10 + j} 角。` } : { t: 'i', q: `${y} 个十和 ${j} 个一合起来是多少？`, a: String(y * 10 + j), e: `十位写 ${y}，个位写 ${j}，合起来是 ${y * 10 + j}。` }; };
+  M.m1b3 = () => { const a = R(21, 79), b = pick([10, 20, R(2, 9)]); return Math.random() < 0.5 ? { t: 'i', q: `计算：${a} + ${b} = ?`, a: String(a + b), e: `相同数位相加：${a} + ${b} = ${a + b}。` } : { t: 'i', q: `计算：${a} − ${b} = ?`, a: String(a - b), e: `相同数位相减：${a} − ${b} = ${a - b}。` }; };
+
+  // 2年级
+  M.m2a1 = () => { const m = R(2, 9); return Math.random() < 0.5 ? { t: 'i', q: `${m} 米 = (  ) 厘米`, a: String(m * 100), e: `1 米 = 100 厘米，${m} × 100 = ${m * 100}（厘米）。` } : { t: 'c', q: '教室的门大约高 2（  ）。', o: ['米', '厘米', '毫米', '千米'], a: '米', e: '教室门大约高 2 米（200 厘米）。' }; };
+  M.m2a2 = () => { const a = R(25, 85), b = R(15, 99 - a); return Math.random() < 0.5 ? { t: 'i', q: `笔算：${a} + ${b} = ?`, a: String(a + b), e: `相同数位对齐从个位加起，满十进 1：${a} + ${b} = ${a + b}。` } : { t: 'i', q: `笔算：${a + b} − ${b} = ?`, a: String(a), e: `相同数位对齐从个位减起，不够减向前一位借 1 当 10：${a + b} − ${b} = ${a}。` }; };
+  M.m2a3 = () => { const a = R(2, 9), b = R(2, 9); return Math.random() < 0.65 ? { t: 'i', q: `用口诀计算：${a} × ${b} = ?`, a: String(a * b), e: `根据乘法口诀，${a} × ${b} = ${a * b}。` } : { t: 'i', q: `每盘有 ${a} 个橘子，${b} 盘一共有几个橘子？`, a: String(a * b), e: `求 ${b} 个 ${a} 是多少：${a} × ${b} = ${a * b}（个）。` }; };
+  M.m2a4 = () => { const n = R(2, 11); return { t: 'i', q: `钟面上分针从 12 走到 ${n}，走了多少分钟？`, a: String(n * 5), e: `分针走 1 大格是 5 分钟，走 ${n} 大格是 ${n} × 5 = ${n * 5}（分钟）。` }; };
+  M.m2b1 = () => { const b = R(2, 9), q = R(2, 9); return { t: 'i', q: `用口诀求商：${b * q} ÷ ${b} = ?`, a: String(q), e: `想：${b} 乘几等于 ${b * q}？因为 ${b} × ${q} = ${b * q}，所以商是 ${q}。` }; };
+  M.m2b2 = () => { const d = R(3, 9), q = R(2, 9), r = R(1, d - 1); return Math.random() < 0.5 ? { t: 'i', q: `${d * q + r} ÷ ${d} = ${q}……(  )  请填余数`, a: String(r), e: `${d} × ${q} = ${d * q}，${d * q + r} − ${d * q} = ${r}，余数 ${r} 小于除数 ${d}。` } : { t: 'c', q: `在有余数的除法 □ ÷ ${d} = 5……△ 中，余数 △ 最大是（  ）。`, o: [String(d - 1), String(d), String(d + 1), '1'], a: String(d - 1), e: `余数必须比除数小，除数是 ${d}，余数最大是 ${d - 1}。` }; };
+  M.m2b3 = () => { const k = R(2, 9); return { t: 'i', q: `${k} 千克 = (  ) 克`, a: String(k * 1000), e: `1 千克 = 1000 克，${k} 千克 = ${k * 1000} 克。` }; };
+
+  // 4年级
+  M.m4a1 = () => { const n = R(2, 9); return Math.random() < 0.5 ? { t: 'i', q: `${n} 公顷 = (  ) 平方米`, a: String(n * 10000), e: `1 公顷 = 10000 平方米，${n} × 10000 = ${n * 10000}。` } : { t: 'i', q: `${n} 平方千米 = (  ) 公顷`, a: String(n * 100), e: `1 平方千米 = 100 公顷，${n} × 100 = ${n * 100}。` }; };
+  M.m4a2 = () => { const a = R(105, 399), b = R(12, 49); return Math.random() < 0.65 ? { t: 'i', q: `笔算：${a} × ${b} = ?`, a: String(a * b), e: `${a} × ${b % 10} = ${a * (b % 10)}，${a} × ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10}，相加得 ${a * b}。` } : { t: 'i', q: `汽车每小时行 ${R(60, 95)} 千米，若速度是 80 千米/时，行 ${R(3, 8)} 小时能行多少千米？（按 80 千米/时算，填路程）`, a: 'ignore' }; };
+  // 修正 m4a2 应用题
+  M.m4a2 = () => { if (Math.random() < 0.6) { const a = R(105, 399), b = R(12, 49); return { t: 'i', q: `笔算：${a} × ${b} = ?`, a: String(a * b), e: `${a} × ${b % 10} = ${a * (b % 10)}，${a} × ${Math.floor(b / 10) * 10} = ${a * Math.floor(b / 10) * 10}，相加得 ${a * b}。` }; } const v = R(55, 95), t = R(3, 9); return { t: 'i', q: `【应用题】一辆汽车每小时行驶 ${v} 千米，行驶了 ${t} 小时，一共行驶了多少千米？`, a: String(v * t), e: `路程 = 速度 × 时间 = ${v} × ${t} = ${v * t}（千米）。` }; };
+  M.m4a3 = () => { const d = R(12, 45), q = R(11, 35); return { t: 'i', q: `笔算除法：${d * q} ÷ ${d} = ?`, a: String(q), e: `把 ${d} 看作整十数试商，${d} × ${q} = ${d * q}，所以商是 ${q}。` }; };
+  M.m4b1 = () => { const a = R(12, 88), b = 100 - a, c = R(3, 19); return { t: 'i', q: `用乘法分配律简便计算：${a} × ${c} + ${b} × ${c} = ?`, a: String(100 * c), e: `提取公因数 ${c}：(${a} + ${b}) × ${c} = 100 × ${c} = ${100 * c}。` }; };
+  M.m4b2 = () => { if (Math.random() < 0.5) { const a = R(30, 80), b = R(30, 140 - a); return { t: 'i', q: `一个三角形的两个内角分别是 ${a}° 和 ${b}°，第三个内角是多少度？（只填数字）`, a: String(180 - a - b), e: `三角形内角和是 180°：180 − ${a} − ${b} = ${180 - a - b}°。` }; } const x = R(115, 685), y = R(105, 395); return { t: 'i', q: `小数加法：${(x / 100).toFixed(2)} + ${(y / 100).toFixed(2)} = ?`, a: [((x + y) / 100).toFixed(2), String((x + y) / 100)], e: `小数点对齐，按整数加法计算：${((x + y) / 100).toFixed(2)}。` }; };
+  M.m4b3 = () => { const r = R(3, 12), c = R(4, 15), heads = r + c, legs = r * 4 + c * 2; return { t: 'i', q: `【鸡兔同笼】笼子里有鸡和兔共 ${heads} 只，数一数共有 ${legs} 条腿。笼子里有几只兔？`, a: String(r), e: `假设全是鸡，共有 ${heads} × 2 = ${heads * 2} 条腿；少了 ${legs} − ${heads * 2} = ${legs - heads * 2} 条腿；每只兔多 2 条腿，所以兔有 ${legs - heads * 2} ÷ 2 = ${r}（只）。` }; };
+
+  // 5年级
+  M.m5a1 = () => { const a = R(12, 85), b = R(2, 9); return Math.random() < 0.5 ? { t: 'i', q: `小数乘法：${(a / 10).toFixed(1)} × ${b} = ?`, a: [((a * b) / 10).toFixed(1), String((a * b) / 10)], e: `先算 ${a} × ${b} = ${a * b}，因数共 1 位小数，点上小数点得 ${(a * b) / 10}。` } : { t: 'i', q: `小数除法：${((a * b) / 10).toFixed(1)} ÷ ${b} = ?`, a: [(a / 10).toFixed(1), String(a / 10)], e: `按整数除法算，商的小数点和被除数小数点对齐，得 ${a / 10}。` }; };
+  M.m5a2 = () => { const k = R(2, 8), x = R(3, 18), b = R(4, 25); return { t: 'i', q: `解方程：${k}x + ${b} = ${k * x + b}，求 x = ?`, a: String(x), e: `两边同时减 ${b}：${k}x = ${k * x}\n两边同时除以 ${k}：x = ${x}。` }; };
+  M.m5a3 = () => { const b = R(6, 20), h = R(4, 14) * 2; return Math.random() < 0.5 ? { t: 'i', q: `一个三角形底是 ${b} 厘米，高是 ${h} 厘米，面积是多少平方厘米？`, a: String(b * h / 2), e: `三角形面积 = 底 × 高 ÷ 2 = ${b} × ${h} ÷ 2 = ${b * h / 2}（平方厘米）。` } : { t: 'i', q: `在一条长 ${b * 10} 米的小路一旁植树，每隔 10 米栽一棵（两端都栽），一共要栽多少棵？`, a: String(b + 1), e: `间隔数 = ${b * 10} ÷ 10 = ${b}；两端都栽，棵数 = 间隔数 + 1 = ${b + 1}（棵）。` }; };
+  M.m5b1 = () => pick([
+    { t: 'c', q: '下面哪个数同时是 2、3、5 的倍数？', o: ['30', '25', '18', '20'], a: '30', e: '个位是 0 满足 2 和 5 的倍数，3 + 0 = 3 是 3 的倍数，所以是 30。' },
+    { t: 'c', q: '最小的质数与最小的合数的和是（  ）。', o: ['6', '5', '3', '7'], a: '6', e: '最小的质数是 2，最小的合数是 4，2 + 4 = 6。' },
+    { t: 'j', q: '【判断】1 既不是质数，也不是合数。', a: true, e: '对。1 只有 1 个因数，所以既不是质数也不是合数。' }
+  ]);
+  M.m5b2 = () => { const l = R(4, 12), w = R(3, 8), h = R(2, 6); return { t: 'i', q: `一个长方体长 ${l} dm，宽 ${w} dm，高 ${h} dm，它的体积是多少立方分米？`, a: String(l * w * h), e: `长方体体积 = 长 × 宽 × 高 = ${l} × ${w} × ${h} = ${l * w * h}（立方分米）。` }; };
+  M.m5b3 = () => { const a = R(2, 5), b = R(2, 5); if (a === b) return { t: 'i', q: '把 12/18 约分成最简分数（用 a/b 填写）', a: ['2/3'], e: '分子分母同时除以最大公因数 6：12÷6=2，18÷6=3，得 2/3。' }; const lcm = a * b / gcd(a, b); const num = lcm / a + lcm / b; const g = gcd(num, lcm); return { t: 'i', q: `异分母分数加法：1/${a} + 1/${b} = ?（写最简分数 a/b）`, a: [`${num / g}/${lcm / g}`], e: `先通分公分母为 ${lcm}：${lcm / a}/${lcm} + ${lcm / b}/${lcm} = ${num}/${lcm}${g > 1 ? ' = ' + (num / g) + '/' + (lcm / g) : ''}。` }; };
+
+  // 6年级
+  M.m6a1 = () => { const a = R(2, 6), b = R(3, 9), c = b * R(2, 5); return { t: 'i', q: `分数乘法：${c} × ${a}/${b} = ?`, a: String(c / b * a), e: `先约分：${c} ÷ ${b} = ${c / b}，再乘 ${a} 得 ${c / b * a}。` }; };
+  M.m6a2 = () => { const r = R(2, 10); return Math.random() < 0.5 ? { t: 'i', q: `一个圆的半径是 ${r} 厘米，它的周长是多少厘米？（π 取 3.14）`, a: [String(Math.round(2 * 3.14 * r * 100) / 100)], e: `C = 2πr = 2 × 3.14 × ${r} = ${Math.round(2 * 3.14 * r * 100) / 100}（厘米）。` } : { t: 'i', q: `一个圆的半径是 ${r} 厘米，它的面积是多少平方厘米？（π 取 3.14）`, a: [String(Math.round(3.14 * r * r * 100) / 100)], e: `S = πr² = 3.14 × ${r} × ${r} = ${Math.round(3.14 * r * r * 100) / 100}（平方厘米）。` }; };
+  M.m6a3 = () => { const price = R(2, 9) * 50, disc = pick([7, 8, 9]); return { t: 'i', q: `【百分数应用】一件外套原价 ${price} 元，现在打 ${disc} 折出售，现价是多少元？`, a: String(price * disc / 10), e: `${disc} 折就是原价的 ${disc * 10}%：${price} × ${disc * 10}% = ${price * disc / 10}（元）。` }; };
+  M.m6b1 = () => { const a = R(1, 10), b = R(1, 10); return { t: 'c', q: `比较大小：-${a} ○ -${b + a}`, o: ['>', '<', '='], a: '>', e: '在数轴上，越靠右的数越大；负数比较大小，负号后面的数越小，这个负数越大。' }; };
+  M.m6b2 = () => { const s = R(6, 20) * 3, h = R(3, 10); return { t: 'i', q: `一个圆锥底面积是 ${s} 平方厘米，高是 ${h} 厘米，它的体积是多少立方厘米？`, a: String(s * h / 3), e: `圆锥体积 V = 1/3 × 底面积 × 高 = 1/3 × ${s} × ${h} = ${s * h / 3}（立方厘米）。` }; };
+  M.m6b3 = () => { const a = R(2, 8), b = R(2, 9), k = R(2, 6); return { t: 'i', q: `解比例：${a} : ${b} = ${a * k} : x，求 x = ?`, a: String(b * k), e: `比例基本性质（外项积 = 内项积）：${a}x = ${b} × ${a * k} = ${b * a * k}，解得 x = ${b * k}。` }; };
+
+  // 口算挑战按年级自适应难度
+  const origOral = BANK.mathOral;
+  BANK.mathOral = function () {
+    const g = (Store.state.profile && Store.state.profile.grade) || 3;
+    if (g === 1) { const a = R(2, 12), b = R(1, 9); return Math.random() < 0.5 ? { q: `${a} + ${b}`, a: a + b } : { q: `${a + b} − ${b}`, a }; }
+    if (g === 2) { const a = R(2, 9), b = R(2, 9); return Math.random() < 0.5 ? { q: `${a} × ${b}`, a: a * b } : { q: `${a * b} ÷ ${a}`, a: b }; }
+    if (g >= 5) { const k = R(1, 3); if (k === 1) { const a = R(12, 49), b = R(2, 9); return { q: `${a} × ${b}`, a: a * b }; } if (k === 2) { const a = R(12, 99), b = R(12, 99); return { q: `${a} + ${b}`, a: a + b }; } const b = R(3, 12), q = R(4, 15); return { q: `${b * q} ÷ ${b}`, a: q }; }
+    return origOral();
+  };
+
+  /* ===================== 1/2/4/5/6 年级语文、英语、科学题库 ===================== */
+  Object.assign(BANK.chinese, {
+    c1a1: [{ t: 'c', q: '“天地人，你我他”中，哪一个字表示太阳？', o: ['日', '月', '水', '火'], a: '日', e: '“日”是象形字，表示太阳。' }, { t: 'j', q: '【判断】“一二三四五，金木水火土。”出自一年级课文《金木水火土》。', a: true, e: '对！这是第一单元的经典识字儿歌。' }],
+    c1a2: [{ t: 'c', q: '下面哪一个是单韵母？', o: ['a', 'b', 'p', 'm'], a: 'a', e: '6 个单韵母是 a、o、e、i、u、ü。' }, { t: 'j', q: '【判断】b、p、m、f 都是声母。', a: true, e: '对，它们是声母。' }],
+    c1a3: [{ t: 'c', q: '标调口诀“有 a 找 a，没 a 找 o e，i u 并列标在（  ）”。', o: ['后', '前', '中', '不标'], a: '后', e: 'i 和 u 并列时，声调标在后面的字母上，如 liú、guī。' }],
+    c1a4: [{ t: 'i', q: '【古诗填空】江南可采莲，莲叶何（  ）（  ）。（填两个字）', a: ['田田'], e: '《江南》：江南可采莲，莲叶何田田。' }, { t: 'c', q: '《雪地里的小画家》中，小鸡画的是什么？', o: ['竹叶', '梅花', '枫叶', '月牙'], a: '竹叶', e: '小鸡画竹叶，小狗画梅花，小鸭画枫叶，小马画月牙。' }],
+    c1b1: [{ t: 'c', q: '《吃水不忘挖井人》中，毛主席带领战士们在沙洲坝为乡亲们挖了一口（  ）。', o: ['水井', '池塘', '水沟', '泳池'], a: '水井', e: '乡亲们在井旁立石碑：吃水不忘挖井人，时刻想念毛主席。' }],
+    c1b2: [{ t: 'i', q: '【古诗填空】举头望明月，低头思（  ）（  ）。', a: ['故乡'], e: '李白《静夜思》表达了思念故乡之情。' }],
+    c1b3: [{ t: 'c', q: '《要下雨了》中，燕子为什么飞得很低？', o: ['空气潮湿，虫子翅膀沾了小水珠飞不高', '燕子累了', '燕子迷路了', '燕子想睡觉'], a: '空气潮湿，虫子翅膀沾了小水珠飞不高', e: '下雨前空气湿润，小虫飞得低，燕子正忙着捉虫子呢。' }],
+    c2a1: [{ t: 'c', q: '《植物妈妈有办法》中，蒲公英靠什么传播种子？', o: ['风吹', '动物皮毛', '太阳晒炸开', '水流'], a: '风吹', e: '蒲公英降落伞靠风吹；苍耳靠挂住动物皮毛；豌豆靠太阳晒炸开豆荚。' }],
+    c2a2: [{ t: 'i', q: '【古诗填空】欲穷千里目，更上一（  ）（  ）。', a: ['层楼'], e: '王之涣《登鹳雀楼》：站得高才能看得远。' }, { t: 'c', q: '《坐井观天》中，青蛙以为天只有井口那么大，比喻（  ）。', o: ['眼界狭小、见识短浅', '青蛙很聪明', '天空很小', '井很深'], a: '眼界狭小、见识短浅', e: '坐井观天比喻看问题目光短浅。' }],
+    c2a3: [{ t: 'c', q: '“狐假虎威”中，百兽其实是害怕谁才逃跑的？', o: ['老虎', '狐狸', '大象', '狮子'], a: '老虎', e: '狐狸借着老虎的威风吓跑百兽，“假”就是借的意思。' }],
+    c2b1: [{ t: 'i', q: '【古诗填空】不知细叶谁裁出，二月春风似（  ）（  ）。', a: ['剪刀'], e: '贺知章《咏柳》把春风比作剪刀。' }],
+    c2b2: [{ t: 'c', q: '《亡羊补牢》告诉我们什么道理？', o: ['出了错及时改正还不算晚', '羊丢了就别管了', '不能养羊', '要多拔苗'], a: '出了错及时改正还不算晚', e: '“亡”是丢失，“牢”是羊圈；发现问题及时修补就能避免更大损失。' }],
+    c2b3: [{ t: 'c', q: '《羿射九日》中，后羿射下了几个太阳，留下了一个？', o: ['九个', '十个', '八个', '七个'], a: '九个', e: '原来天上有十个太阳，后羿射下九个，留下一个造福人类。' }],
+    c4a1: [{ t: 'c', q: '《观潮》描写的是我国著名的（  ）大潮。', o: ['钱塘江', '长江', '黄河', '珠江'], a: '钱塘江', e: '浙江钱塘江大潮自古被称为“天下奇观”。' }, { t: 'c', q: '《夜间飞行的秘密》中，科学家从蝙蝠身上得到启示发明了（  ）。', o: ['雷达', '飞机', '潜艇', '望远镜'], a: '雷达', e: '蝙蝠用嘴和耳朵配合探路（超声波），人类仿照它发明了雷达。' }],
+    c4a2: [{ t: 'i', q: '【古诗填空】不识庐山真面目，只缘身在此（  ）（  ）。', a: ['山中'], e: '苏轼《题西林壁》告诉我们“当局者迷，旁观者清”。' }, { t: 'c', q: '《精卫填海》中，精卫原本是炎帝的小女儿，名叫（  ）。', o: ['女娃', '嫦娥', '织女', '夸父'], a: '女娃', e: '炎帝之少女，名曰女娃。女娃游于东海，溺而不返，故为精卫。' }],
+    c4a3: [{ t: 'i', q: '【古诗填空】生当作人杰，死亦为（  ）（  ）。', a: ['鬼雄'], e: '李清照《夏日绝句》歌颂了项羽的英雄气概。' }, { t: 'c', q: '《王戎不取道旁李》中，王戎判断路边李子是苦的，理由是（  ）。', o: ['树在道边而多子，此必苦李', '李子颜色不好看', '太高摘不到', '别人告诉他的'], a: '树在道边而多子，此必苦李', e: '如果李子甜，早就被路人摘光了；长在路边还结满果子，一定是苦的！' }],
+    c4b1: [{ t: 'i', q: '【古诗填空】儿童急走追黄蝶，飞入（  ）（  ）无处寻。', a: ['菜花'], e: '杨万里《宿新市徐公店》。' }],
+    c4b2: [{ t: 'c', q: '《猫》和《母鸡》这两篇课文的作者是著名作家（  ）。', o: ['老舍', '鲁迅', '巴金', '冰心'], a: '老舍', e: '老舍语言幽默风趣，字里行间充满对小动物的喜爱。' }],
+    c4b3: [{ t: 'i', q: '【古诗填空】不要人夸好颜色，只留（  ）（  ）满乾坤。', a: ['清气'], e: '王冕《墨梅》借梅花表达不向世俗献媚的高洁品格。' }],
+    c5a1: [{ t: 'c', q: '《将相和》中的“将”和“相”分别指谁？', o: ['廉颇和蔺相如', '诸葛亮和周瑜', '岳飞和秦桧', '关羽和张飞'], a: '廉颇和蔺相如', e: '课文包含完璧归赵、渑池会面、负荆请罪三个故事。' }],
+    c5a2: [{ t: 'i', q: '【古诗填空】王师北定中原日，家祭无忘告（  ）（  ）。', a: ['乃翁'], e: '陆游《示儿》表达了临终仍盼望祖国统一的深切爱国情怀。' }, { t: 'c', q: '“太阳离我们约有一亿五千万千米远”用了什么说明方法？', o: ['列数字', '打比方', '作比较', '举例子'], a: '列数字', e: '用具体数字说明距离，准确有说服力，是列数字。' }],
+    c5a3: [{ t: 'i', q: '【古诗填空】月落乌啼霜满天，江枫渔火对（  ）（  ）。', a: ['愁眠'], e: '张继《枫桥夜泊》。' }],
+    c5b1: [{ t: 'c', q: '《草船借箭》选自我国四大古典名著中的哪一部？', o: ['《三国演义》', '《水浒传》', '《西游记》', '《红楼梦》'], a: '《三国演义》', e: '作者罗贯中，展现了诸葛亮的神机妙算。' }],
+    c5b2: [{ t: 'c', q: '《田忌赛马》中，是谁帮田忌出谋划策调换马的出场顺序赢得比赛？', o: ['孙膑', '诸葛亮', '周瑜', '廉颇'], a: '孙膑', e: '孙膑让田忌用下等马对齐威王上等马，再以上、中等马赢下后两场。' }],
+    c5b3: [{ t: 'c', q: '《杨氏之子》中，孔君平指着杨梅逗孩子，孩子机智回答“未闻孔雀是夫子家禽”，这里的“家禽”意思是（  ）。', o: ['自家的鸟', '鸡和鸭', '宠物狗', '水果'], a: '自家的鸟', e: '古文中“家”指自家，“禽”指鸟，与现代汉语“家禽”不同。' }],
+    c6a1: [{ t: 'i', q: '【古诗填空】红军不怕远征难，万水千山只（  ）（  ）。', a: ['等闲'], e: '毛泽东《七律·长征》赞颂了红军大无畏的革命乐观主义精神。' }],
+    c6a2: [{ t: 'c', q: '《穷人》的作者是俄国大文豪（  ）。', o: ['列夫·托尔斯泰', '高尔基', '安徒生', '雨果'], a: '列夫·托尔斯泰', e: '课文歌颂了桑娜和渔夫宁可自己受苦也要帮助他人的善良品质。' }],
+    c6a3: [{ t: 'c', q: '成语“高山流水”用来比喻知音难觅，它出自哪篇文言文？', o: ['《伯牙鼓琴》', '《学弈》', '《两小儿辩日》', '《司马光》'], a: '《伯牙鼓琴》', e: '伯牙与锺子期互为知音，子期死后伯牙破琴绝弦。' }],
+    c6b1: [{ t: 'c', q: '《北京的春节》的作者是（  ）。', o: ['老舍', '朱自清', '鲁迅', '沈从文'], a: '老舍', e: '老舍详写了腊八、腊月二十三、除夕、正月初一、元宵节的习俗。' }],
+    c6b2: [{ t: 'i', q: '【古诗填空】粉骨碎身浑不怕，要留（  ）（  ）在人间。', a: ['清白'], e: '于谦《石灰吟》托物言志，表达坚守高洁情操的决心。' }],
+    c6b3: [{ t: 'i', q: '【古诗填空】春风又绿江南岸，明月何时照（  ）（  ）。', a: ['我还'], e: '王安石《泊船瓜洲》，“绿”字生动写出春风吹绿江南的生机。' }]
+  });
+
+  Object.assign(BANK.english, {
+    e1a1: { words: [['hello', '你好'], ['red', '红色'], ['blue', '蓝色'], ['yellow', '黄色'], ['green', '绿色'], ['one', '一'], ['two', '二'], ['three', '三']], sentences: [['Hello!', '你好！'], ['Goodbye!', '再见！'], ['It\'s red.', '它是红色的。']], dialogs: [] },
+    e1b1: { words: [['cat', '猫'], ['dog', '狗'], ['apple', '苹果'], ['banana', '香蕉'], ['pear', '梨'], ['bird', '鸟']], sentences: [['I like apples.', '我喜欢苹果。'], ['It\'s a cat.', '它是一只猫。']], dialogs: [] },
+    e2a1: { words: [['mum', '妈妈'], ['dad', '爸爸'], ['friend', '朋友'], ['panda', '熊猫'], ['duck', '鸭子'], ['fish', '鱼']], sentences: [['Nice to meet you.', '很高兴见到你。'], ['This is my mum.', '这是我的妈妈。']], dialogs: [] },
+    e2b1: { words: [['milk', '牛奶'], ['bread', '面包'], ['ball', '球'], ['kite', '风筝'], ['car', '小汽车'], ['book', '书']], sentences: [['I\'d like some milk.', '我想喝点牛奶。'], ['I have a kite.', '我有一个风筝。']], dialogs: [] },
+    e4a1: { words: [['classroom', '教室'], ['blackboard', '黑板'], ['light', '电灯'], ['window', '窗户'], ['schoolbag', '书包'], ['storybook', '故事书'], ['notebook', '笔记本']], sentences: [['What\'s in the classroom?', '教室里有什么？'], ['What\'s in your schoolbag?', '你的书包里有什么？']], dialogs: [['想问教室里有什么：', 'What\'s in the classroom?', ['Where is the classroom?', 'Who is in the classroom?', 'How is the classroom?']]] },
+    e4a2: { words: [['strong', '强壮的'], ['friendly', '友好的'], ['quiet', '安静的'], ['glasses', '眼镜'], ['bedroom', '卧室'], ['kitchen', '厨房'], ['study', '书房']], sentences: [['He is tall and strong.', '他又高又壮。'], ['Is she in the study?', '她在书房里吗？']], dialogs: [] },
+    e4a3: { words: [['beef', '牛肉'], ['chicken', '鸡肉'], ['noodles', '面条'], ['soup', '汤'], ['doctor', '医生'], ['cook', '厨师'], ['driver', '司机'], ['nurse', '护士']], sentences: [['What would you like for dinner?', '晚饭你想吃什么？'], ['What\'s your father\'s job?', '你爸爸是做什么工作的？']], dialogs: [] },
+    e4b1: { words: [['library', '图书馆'], ['playground', '操场'], ['breakfast', '早餐'], ['lunch', '午餐'], ['dinner', '晚餐'], ['music', '音乐']], sentences: [['Where is the library?', '图书馆在哪里？'], ['It\'s time for English class.', '该上英语课了。']], dialogs: [] },
+    e4b2: { words: [['sunny', '晴朗的'], ['rainy', '下雨的'], ['windy', '有风的'], ['cloudy', '多云的'], ['snowy', '下雪的'], ['tomato', '西红柿'], ['potato', '土豆'], ['horse', '马'], ['sheep', '绵羊']], sentences: [['What\'s the weather like today?', '今天天气怎么样？'], ['Are these carrots?', '这些是胡萝卜吗？']], dialogs: [] },
+    e4b3: { words: [['coat', '外套'], ['shirt', '衬衫'], ['dress', '连衣裙'], ['skirt', '短裙'], ['pants', '裤子'], ['cheap', '便宜的'], ['expensive', '昂贵的']], sentences: [['Whose coat is this?', '这是谁的外套？'], ['How much is this skirt?', '这条短裙多少钱？']], dialogs: [] },
+    e5a1: { words: [['young', '年轻的'], ['funny', '滑稽的'], ['kind', '体贴的'], ['strict', '严格的'], ['polite', '有礼貌的'], ['Monday', '星期一'], ['Friday', '星期五'], ['weekend', '周末']], sentences: [['What\'s your maths teacher like?', '你的数学老师怎么样？'], ['What do you have on Thursdays?', '你星期四有什么课？']], dialogs: [] },
+    e5a2: { words: [['sandwich', '三明治'], ['salad', '沙拉'], ['hamburger', '汉堡包'], ['fresh', '新鲜的'], ['healthy', '健康的'], ['delicious', '美味的'], ['swim', '游泳'], ['dance', '跳舞']], sentences: [['What\'s your favourite food?', '你最喜欢的食物是什么？'], ['What can you do for the party?', '你能为派对做什么？']], dialogs: [] },
+    e5a3: { words: [['clock', '时钟'], ['plant', '植物'], ['bottle', '瓶子'], ['forest', '森林'], ['river', '河流'], ['lake', '湖泊'], ['mountain', '高山'], ['bridge', '桥']], sentences: [['There is a clock on the wall.', '墙上有一个时钟。'], ['Is there a river in the forest?', '森林里有河吗？']], dialogs: [] },
+    e5b1: { words: [['spring', '春天'], ['summer', '夏天'], ['autumn', '秋天'], ['winter', '冬天'], ['picnic', '野餐'], ['snowman', '雪人']], sentences: [['Which season do you like best?', '你最喜欢哪个季节？'], ['When do you get up?', '你什么时候起床？']], dialogs: [] },
+    e5b2: { words: [['January', '一月'], ['March', '三月'], ['May', '五月'], ['June', '六月'], ['first', '第一'], ['second', '第二'], ['third', '第三']], sentences: [['When is Tree Planting Day?', '植树节在什么时候？'], ['It\'s in March.', '它在三月。']], dialogs: [] },
+    e5b3: { words: [['mine', '我的'], ['yours', '你的'], ['climbing', '正在攀爬'], ['eating', '正在吃'], ['jumping', '正在跳'], ['drinking', '正在喝']], sentences: [['Whose dog is it?', '这是谁的狗？'], ['What is the panda doing?', '熊猫正在干什么？']], dialogs: [] },
+    e6a1: { words: [['museum', '博物馆'], ['bookstore', '书店'], ['cinema', '电影院'], ['hospital', '医院'], ['subway', '地铁'], ['plane', '飞机'], ['straight', '笔直地']], sentences: [['How can I get to the bookstore?', '我怎么去书店？'], ['Turn left at the crossing.', '在十字路口左转。']], dialogs: [] },
+    e6a2: { words: [['visit', '拜访'], ['film', '电影'], ['trip', '旅行'], ['supermarket', '超市'], ['dictionary', '词典'], ['hiking', '远足']], sentences: [['What are you going to do tomorrow?', '你明天打算做什么？'], ['What are his hobbies?', '他的爱好是什么？']], dialogs: [] },
+    e6a3: { words: [['postman', '邮递员'], ['businessman', '商人'], ['scientist', '科学家'], ['pilot', '飞行员'], ['angry', '生气的'], ['afraid', '害怕的'], ['worried', '担心的']], sentences: [['What does your father do?', '你爸爸是做什么的？'], ['You should take a deep breath.', '你应该深呼吸。']], dialogs: [] },
+    e6b1: { words: [['younger', '更年轻的'], ['older', '更年长的'], ['taller', '更高的'], ['shorter', '更矮的'], ['cleaned', '打扫了'], ['watched', '观看了']], sentences: [['How tall are you?', '你有多高？'], ['What did you do last weekend?', '你上周末做了什么？']], dialogs: [] },
+    e6b2: { words: [['went', '去了'], ['rode', '骑了'], ['ate', '吃了'], ['took', '拍了/带了'], ['gym', '体育馆'], ['grass', '草坪'], ['ago', '以前']], sentences: [['Where did you go over the holiday?', '假期你去了哪里？'], ['There was no gym twenty years ago.', '二十年前这里没有体育馆。']], dialogs: [] }
+  });
+
+  Object.assign(BANK.science, {
+    s1a1: [{ t: 'j', q: '【判断】植物需要阳光和水分才能健康生长。', a: true, e: '对，植物是有生命的。' }, { t: 'c', q: '下面哪样东西不是有生命的植物？', o: ['塑料花', '向日葵', '小草', '大树'], a: '塑料花', e: '塑料花不会长大、不会开花结果，不是活的植物。' }],
+    s1a2: [{ t: 'j', q: '【判断】比较两支铅笔的长短时，必须把它们的一端对齐。', a: true, e: '对，对齐起点才能准确比较长短。' }],
+    s1b1: [{ t: 'c', q: '把食盐放进水里搅拌，食盐会（  ）。', o: ['溶解在水中看不见了', '沉在水底不化', '浮在水面上', '变成石头'], a: '溶解在水中看不见了', e: '食盐能均匀溶解在水中。' }],
+    s1b2: [{ t: 'c', q: '金鱼在水中是用什么呼吸的？', o: ['鳃', '肺', '翅膀', '尾巴'], a: '鳃', e: '鱼用鳃呼吸，用鳍游泳。' }],
+    s2a1: [{ t: 'c', q: '早晨面向太阳，你的前面是（  ）方。', o: ['东', '西', '南', '北'], a: '东', e: '太阳每天从东方升起，西方落下。' }],
+    s2a2: [{ t: 'c', q: '把一张普通纸折成瓦楞状，它的承重能力会（  ）。', o: ['大大增强', '变弱', '不变', '消失'], a: '大大增强', e: '改变形状（如瓦楞纸）可以显著增强材料的抗弯曲和承重能力。' }],
+    s2b1: [{ t: 'c', q: '两块磁铁的 N 极和 S 极靠近时会（  ）。', o: ['互相吸引', '互相排斥', '没有反应', '发烫'], a: '互相吸引', e: '同极相斥，异极相吸。' }],
+    s2b2: [{ t: 'c', q: '下面哪个器官能帮我们分辨花朵的香味？', o: ['鼻子', '耳朵', '眼睛', '手'], a: '鼻子', e: '鼻子是嗅觉器官。' }],
+    s4a1: [{ t: 'i', q: '【填空】声音是由物体的（  ）产生的。', a: ['振动'], e: '一切发声的物体都在振动，振动停止，发声也停止。' }, { t: 'j', q: '【判断】声音可以在真空中传播。', a: false, e: '错！声音传播需要介质（固体、液体或气体），太空真空中不能传声。' }],
+    s4a2: [{ t: 'c', q: '食物消化和吸收营养的主要器官是（  ）。', o: ['小肠', '食道', '口腔', '气管'], a: '小肠', e: '小肠很长且内壁有绒毛，是消化吸收的主要场所。' }],
+    s4a3: [{ t: 'i', q: '【填空】科学上测量力的大小的工具是弹簧测力计，力的单位是（  ）。', a: ['牛顿', 'N'], e: '力的单位是牛顿，简称牛，符号 N。' }],
+    s4b1: [{ t: 'c', q: '绿色植物进行光合作用制造养料的主要器官是（  ）。', o: ['叶', '根', '花', '果实'], a: '叶', e: '植物的绿叶利用阳光、水和二氧化碳制造养料并释放氧气。' }],
+    s4b2: [{ t: 'c', q: '下面物体中，属于导体（容易导电）的是（  ）。', o: ['铜丝', '塑料尺', '干木头', '橡皮'], a: '铜丝', e: '金属大多是导体；塑料、橡胶、干木头、玻璃是绝缘体。' }],
+    s4b3: [{ t: 'c', q: '花岗岩主要是由哪三种矿物组成的？', o: ['石英、长石、云母', '沙子、泥土、水', '铁、铜、铝', '食盐、白糖、苏打'], a: '石英、长石、云母', e: '花岗岩由石英、长石、云母组成，非常坚硬。' }],
+    s5a1: [{ t: 'i', q: '【填空】光在同种均匀介质中是沿（  ）传播的。', a: ['直线'], e: '影子的形成、小孔成像都证明光沿直线传播。' }, { t: 'c', q: '潜望镜是利用了光的（  ）原理。', o: ['反射', '折射', '色散', '消失'], a: '反射', e: '潜望镜内部装有两块平行的平面镜，利用光的反射看到高处或水面上的物体。' }],
+    s5a2: [{ t: 'c', q: '地球内部结构从外到内依次是（  ）。', o: ['地壳、地幔、地核', '地核、地幔、地壳', '地幔、地壳、地核', '岩石、空气、水'], a: '地壳、地幔、地核', e: '像熟鸡蛋一样：蛋壳=地壳，蛋白=地幔，蛋黄=地核。' }],
+    s5a3: [{ t: 'j', q: '【判断】同一个单摆，摆绳越短，摆动得越快。', a: true, e: '对！单摆快慢与摆绳长度有关，与摆锤轻重无关。' }],
+    s5b1: [{ t: 'c', q: '下面能正确表示一条食物链的是（  ）。', o: ['草 → 兔 → 鹰', '鹰 → 兔 → 草', '太阳 → 草 → 兔', '兔 → 草 → 鹰'], a: '草 → 兔 → 鹰', e: '食物链从绿色植物开始，箭头指向吃它的动物（表示能量流动方向）。' }],
+    s5b2: [{ t: 'j', q: '【判断】热总是从温度较高的物体传向温度较低的物体。', a: true, e: '对，热传递方向永远是从高温到低温。' }],
+    s6a1: [{ t: 'c', q: '地球上产生昼夜交替现象的主要原因是（  ）。', o: ['地球自转', '地球公转', '月球绕地球转', '太阳熄灭'], a: '地球自转', e: '地球自西向东自转一周约 24 小时，形成昼夜交替；公转+地轴倾斜形成四季。' }],
+    s6a2: [{ t: 'j', q: '【判断】增加电磁铁的线圈匝数或串联更多电池，可以增强电磁铁的磁性。', a: true, e: '对！电磁铁磁性强弱与电流大小和线圈匝数有关。' }],
+    s6b1: [{ t: 'c', q: '建造塔台或铁塔时，大量采用（  ）框架结构最稳固。', o: ['三角形', '长方形', '圆形', '平行四边形'], a: '三角形', e: '三角形具有稳定性，不易变形。' }],
+    s6b2: [{ t: 'c', q: '小苏打和白醋混合后会产生大量气泡，这种气体是（  ），属于化学变化。', o: ['二氧化碳', '氧气', '氢气', '水蒸气'], a: '二氧化碳', e: '小苏打与白醋反应产生新物质二氧化碳，能使燃着的火柴熄灭。' }]
+  });
+})();
+
+;
+/* === js\bank\olympiad.js === */
+/* 小学奥数启蒙动态题库（带分幕动态黑板动画脚本 + 同步语音讲解，兼容 iOS 10.3.4） */
+(function () {
+  const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  const uniqOpts = (ans, cands) => {
+    const s = new Set([String(ans)]);
+    (cands || []).forEach(x => { if (Number(x) > 0) s.add(String(x)); });
+    let d = 1;
+    while (s.size < 4) { s.add(String(Number(ans) + d)); d++; }
+    return Array.from(s).slice(0, 4);
+  };
+  const BANK = window.BANK = window.BANK || {};
+
+  function genTree() {
+    const mode = pick(['both', 'one', 'none']);
+    const gaps = rand(4, 7);
+    const dist = pick([3, 4, 5, 6]);
+    const totalLen = gaps * dist;
+    let ans, modeName, formula, rule;
+    if (mode === 'both') {
+      ans = gaps + 1; modeName = '两端都栽'; formula = `${totalLen} ÷ ${dist} + 1 = ${ans}（棵）`;
+      rule = '两端都栽：棵数 = 段数 + 1';
+    } else if (mode === 'one') {
+      ans = gaps; modeName = '只栽一端'; formula = `${totalLen} ÷ ${dist} = ${ans}（棵）`;
+      rule = '只栽一端：棵数 = 段数';
+    } else {
+      ans = gaps - 1; modeName = '两端都不栽'; formula = `${totalLen} ÷ ${dist} - 1 = ${ans}（棵）`;
+      rule = '两端都不栽：棵数 = 段数 - 1';
+    }
+    const opts = uniqOpts(ans, [ans + 1, ans - 1, ans + 2, ans + 3]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '🌳 奥数·植树问题',
+      q: `【奥数·植树问题】一条长 ${totalLen} 米的小路一旁栽树，每隔 ${dist} 米栽 1 棵，如果${modeName}，一共需要栽多少棵树？`,
+      o: opts, a: String(ans),
+      e: `先算段数：${totalLen} ÷ ${dist} = ${gaps}（段）。因为${modeName}，所以 ${formula}。口诀：${rule}。`,
+      anim: {
+        title: '🌳 植树问题 · 画图秒懂',
+        steps: [
+          {
+            visual: 'trees',
+            data: { gaps, dist, mode, showTrees: false },
+            caption: `第一步：先画一条 ${totalLen} 米的路，每 ${dist} 米分成 1 段，共有 ${totalLen} ÷ ${dist} = ${gaps} 段！`,
+            say: `先画一条${totalLen}米的小路，每隔${dist}米分一段，用${totalLen}除以${dist}，正好分成${gaps}段。`
+          },
+          {
+            visual: 'trees',
+            data: { gaps, dist, mode, showTrees: true },
+            caption: `第二步：按「${modeName}」把树种上去，数一数一共有 ${ans} 棵树！`,
+            say: `题目要求${modeName}，我们把小树一棵一棵种到黑板上，数一数正好是${ans}棵树。`
+          },
+          {
+            visual: 'formula',
+            data: { lines: [`总段数：${totalLen} ÷ ${dist} = ${gaps}（段）`, `总棵数：${formula}`], rule: `💡 必背口诀：${rule}` },
+            caption: `第三步：记住口诀「${rule}」，以后遇到植树问题 5 秒出答案！`,
+            say: `列式计算，${formula}。记住口诀：${rule}，以后遇到这类题就能秒杀啦！`
+          }
+        ]
+      }
+    };
+  }
+
+  function genSumDiff() {
+    const small = rand(8, 22);
+    const diff = rand(4, 14);
+    const big = small + diff;
+    const sum = big + small;
+    const askBig = Math.random() < 0.5;
+    const ans = askBig ? big : small;
+    const formula = askBig
+      ? `(${sum} + ${diff}) ÷ 2 = ${big}`
+      : `(${sum} - ${diff}) ÷ 2 = ${small}`;
+    const opts = uniqOpts(ans, [askBig ? small : big, ans + 2, ans - 2, ans + 4]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '📏 奥数·和差问题',
+      q: `【奥数·和差问题】红狼和威龙一共有 ${sum} 枚勋章，红狼比威龙多 ${diff} 枚。请问${askBig ? '红狼' : '威龙'}有多少枚勋章？`,
+      o: opts, a: String(ans),
+      e: `用线段图思考：${formula}（枚）。口诀：大数 = (和 + 差) ÷ 2，小数 = (和 - 差) ÷ 2。`,
+      anim: {
+        title: '📏 和差问题 · 线段图大法',
+        steps: [
+          {
+            visual: 'bars',
+            data: { labelA: '红狼', labelB: '威龙', valA: big, valB: small, diff, sum, phase: 1 },
+            caption: `第一步：画两条线段，红狼比威龙长出 ${diff} 枚，两条合起来一共 ${sum} 枚。`,
+            say: `我们画两条线段，红狼比威龙多出来${diff}枚，两人的勋章合起来一共是${sum}枚。`
+          },
+          {
+            visual: 'bars',
+            data: { labelA: '红狼', labelB: '威龙', valA: big, valB: small, diff, sum, phase: 2, askBig },
+            caption: askBig
+              ? `第二步：给威龙补上 ${diff} 枚，两人就一样多！总数变成 ${sum} + ${diff} = ${sum + diff}。`
+              : `第二步：把红狼多出的 ${diff} 枚先藏起来，两人就一样多！剩下 ${sum} - ${diff} = ${sum - diff}。`,
+            say: askBig
+              ? `给威龙补上${diff}枚，两人就一样多了，总数变成${sum + diff}枚，除以2就是红狼的数量！`
+              : `把红狼多出的${diff}枚先藏起来，两人就一样多了，剩下${sum - diff}枚，除以2就是威龙的数量！`
+          },
+          {
+            visual: 'formula',
+            data: { lines: [`算式：${formula}（枚）`], rule: '💡 必背口诀：大数=(和+差)÷2，小数=(和-差)÷2' },
+            caption: `答案是 ${ans} 枚！牢记和差口诀，一招通杀！`,
+            say: `算出来答案是${ans}枚！记住口诀，大数等于和加差除以二，小数等于和减差除以二。`
+          }
+        ]
+      }
+    };
+  }
+
+  function genChickenRabbit() {
+    const chickens = rand(2, 6);
+    const rabbits = rand(2, 5);
+    const heads = chickens + rabbits;
+    const legs = chickens * 2 + rabbits * 4;
+    const askRabbit = Math.random() < 0.5;
+    const ans = askRabbit ? rabbits : chickens;
+    const allChickenLegs = heads * 2;
+    const extraLegs = legs - allChickenLegs;
+    const opts = uniqOpts(ans, [askRabbit ? chickens : rabbits, ans + 1, ans - 1, ans + 2]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '🐔 奥数·鸡兔同笼',
+      q: `【奥数·鸡兔同笼】笼子里有鸡和兔共 ${heads} 只，数一数一共有 ${legs} 条腿。请问笼子里有几只${askRabbit ? '兔子' : '鸡'}？`,
+      o: opts, a: String(ans),
+      e: `假设全是鸡：${heads}×2=${allChickenLegs} 条腿，少了 ${legs}-${allChickenLegs}=${extraLegs} 条腿。每只兔比鸡多 2 条腿，所以兔有 ${extraLegs}÷2=${rabbits} 只，鸡有 ${heads}-${rabbits}=${chickens} 只。`,
+      anim: {
+        title: '🐔 鸡兔同笼 · 神奇假设法',
+        steps: [
+          {
+            visual: 'chicken_rabbit',
+            data: { heads, legs, allChickenLegs, extraLegs, rabbits, chickens, phase: 1 },
+            caption: `第一步：吹声口哨，假设 ${heads} 只全都是鸡（每只 2 条腿），共有 ${heads} × 2 = ${allChickenLegs} 条腿。`,
+            say: `我们用假设法！假设这${heads}只动物全都是鸡，每只两条腿，一共只有${allChickenLegs}条腿。`
+          },
+          {
+            visual: 'chicken_rabbit',
+            data: { heads, legs, allChickenLegs, extraLegs, rabbits, chickens, phase: 2 },
+            caption: `第二步：实际有 ${legs} 条腿，多出 ${legs} - ${allChickenLegs} = ${extraLegs} 条腿！每把 1 只鸡换成兔就多 2 条腿。`,
+            say: `可是题目说有${legs}条腿，比刚才多出了${extraLegs}条腿！因为每只兔子比鸡多2条腿。`
+          },
+          {
+            visual: 'formula',
+            data: {
+              lines: [`兔子：${extraLegs} ÷ (4 - 2) = ${rabbits}（只）`, `小鸡：${heads} - ${rabbits} = ${chickens}（只）`],
+              rule: '💡 假设法口诀：假设全是鸡，多腿除以二就是兔！'
+            },
+            caption: `所以有 ${rabbits} 只兔、${chickens} 只鸡，答案是 ${ans} 只！`,
+            say: `用多出的${extraLegs}条腿除以2，立刻算出有${rabbits}只兔子，${chickens}只小鸡！记住口诀：假设全是鸡，多腿除以二就是兔！`
+          }
+        ]
+      }
+    };
+  }
+
+  function genCycle() {
+    const colors = [
+      { name: '红', hex: '#ef4444' },
+      { name: '黄', hex: '#eab308' },
+      { name: '蓝', hex: '#3b82f6' },
+      { name: '绿', hex: '#22c55e' }
+    ];
+    const k = pick([3, 4]);
+    const pattern = colors.slice(0, k);
+    const pos = rand(14, 31);
+    const groups = Math.floor(pos / k);
+    const rem = pos % k;
+    const ansObj = rem === 0 ? pattern[k - 1] : pattern[rem - 1];
+    const pText = pattern.map(c => c.name).join('、');
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '🔄 奥数·周期规律',
+      q: `【奥数·周期问题】基地挂了一排彩旗，按「${pText}」的顺序循环排列，请问第 ${pos} 面彩旗是什么颜色？`,
+      o: pattern.map(c => c.name + '色'), a: ansObj.name + '色',
+      e: `每 ${k} 面为 1 组：${pos} ÷ ${k} = ${groups}（组）…… ${rem}（面）。${rem === 0 ? '正好整除，看每组最后 1 个，是' + ansObj.name + '色' : '余数是 ' + rem + '，看每组第 ' + rem + ' 个，是' + ansObj.name + '色'}！`,
+      anim: {
+        title: '🔄 周期规律 · 除法找余数',
+        steps: [
+          {
+            visual: 'cycle',
+            data: { pattern, pos, k, groups, rem, highlight: false },
+            caption: `第一步：找循环周期！每 ${k} 面彩旗（${pText}）重复 1 次，所以周期 = ${k}。`,
+            say: `先找出重复的规律，每${k}面彩旗为一组，依次是${pText}。`
+          },
+          {
+            visual: 'cycle',
+            data: { pattern, pos, k, groups, rem, highlight: true },
+            caption: `第二步：用 ${pos} ÷ ${k} = ${groups} 组 …… 余 ${rem}。${rem === 0 ? '没有余数就看每组最后一个！' : '余数是 ' + rem + ' 就看每组第 ' + rem + ' 个！'}`,
+            say: `用${pos}除以${k}，等于${groups}组余${rem}。${rem === 0 ? '正好整除没有余数，就看每组的最后一个' : '余数是' + rem + '，就看每组的第' + rem + '个'}，是${ansObj.name}色！`
+          },
+          {
+            visual: 'formula',
+            data: {
+              lines: [`${pos} ÷ ${k} = ${groups}（组）…… ${rem}`, `答案：${ansObj.name}色`],
+              rule: '💡 周期口诀：总数除以周期，有余看第几个，无余看最后一个！'
+            },
+            caption: `第 ${pos} 面彩旗是「${ansObj.name}色」！`,
+            say: `记住口诀：总数除以周期，有余数看第几个，没余数看最后一个！`
+          }
+        ]
+      }
+    };
+  }
+
+  function genCleverCalc() {
+    const a = pick([99, 199, 298, 98]);
+    const b = rand(125, 365);
+    const pad = a < 100 ? (100 - a) : (a < 200 ? (200 - a) : (300 - a));
+    const roundA = a + pad;
+    const ans = a + b;
+    const opts = uniqOpts(ans, [ans + pad, ans - pad, ans + 10, ans - 10]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '⚡ 奥数·巧算速算',
+      q: `【奥数·巧算凑整】用最巧妙的方法口算：${a} + ${b} = ?`,
+      o: opts, a: String(ans),
+      e: `把 ${a} 看成整百数 ${roundA} - ${pad}，先算 ${roundA} + ${b} = ${roundA + b}，再减去多加的 ${pad}，得 ${ans}！`,
+      anim: {
+        title: '⚡ 巧算凑整 · 整百变身术',
+        steps: [
+          {
+            visual: 'formula',
+            data: { lines: [`原题：${a} + ${b}`, `发现：${a} 离整百数 ${roundA} 只差 ${pad}！`], rule: '凑整法：多加了多少，最后就要减回来' },
+            caption: `第一步：观察发现 ${a} 非常接近整百数 ${roundA}（只差 ${pad}）。`,
+            say: `硬算容易进位出错！你看${a}离整百数${roundA}只差${pad}。`
+          },
+          {
+            visual: 'formula',
+            data: { lines: [`先凑整：${roundA} + ${b} = ${roundA + b}`, `再还回去：${roundA + b} - ${pad} = ${ans}`], rule: `💡 答案 = ${ans}！多加必减，口算零失误！` },
+            caption: `第二步：先算 ${roundA} + ${b} = ${roundA + b}，再减去多加的 ${pad}，秒出答案 ${ans}！`,
+            say: `先把${a}变成${roundA}加上${b}等于${roundA + b}，再把刚才多加的${pad}减掉，答案就是${ans}！`
+          }
+        ]
+      }
+    };
+  }
+
+  function genReverse() {
+    const start = rand(4, 12);
+    const mul = pick([2, 3]);
+    const add = rand(5, 15);
+    const end = start * mul + add;
+    const opts = uniqOpts(start, [start + 2, start - 2, start + 4, start + 1]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '⏪ 奥数·倒推还原',
+      q: `【奥数·还原问题】有一个神秘数字，先乘 ${mul}，再加上 ${add}，最后结果是 ${end}。这个神秘数字原来是多少？`,
+      o: opts, a: String(start),
+      e: `从结果倒着往回算：加变减、乘变除！先算 ${end} - ${add} = ${end - add}，再算 ${end - add} ÷ ${mul} = ${start}。`,
+      anim: {
+        title: '⏪ 还原问题 · 火车倒着开',
+        steps: [
+          {
+            visual: 'flow',
+            data: { start: '?', mul, add, mid: end - add, end, reverse: false },
+            caption: `第一步：先按题目顺序画“正着开”的火车：？ → ×${mul} → +${add} → ${end}。`,
+            say: `把题目画成一列小火车：神秘数字先乘${mul}，再加${add}，最后开到了${end}。`
+          },
+          {
+            visual: 'flow',
+            data: { start, mul, add, mid: end - add, end, reverse: true },
+            caption: `第二步：让火车倒着开！加变减（${end} - ${add} = ${end - add}），乘变除（${end - add} ÷ ${mul} = ${start}）！`,
+            say: `现在让小火车倒着开回来，加变减，乘变除！${end}减${add}等于${end - add}，再除以${mul}，答案就是${start}！`
+          }
+        ]
+      }
+    };
+  }
+
+  function genAge() {
+    const kid = rand(7, 10);
+    const diff = rand(24, 30);
+    const dad = kid + diff;
+    const years = rand(5, 12);
+    const opts = uniqOpts(diff, [diff + years, diff - years, dad - years, diff + 2]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '🎂 奥数·年龄问题',
+      q: `【奥数·年龄问题】今年小羽 ${kid} 岁，爸爸 ${dad} 岁。请问 ${years} 年以后，爸爸比小羽大多少岁？`,
+      o: opts, a: String(diff),
+      e: `年龄差永远不变！今年爸爸比小羽大 ${dad} - ${kid} = ${diff} 岁，${years} 年后两人都长了 ${years} 岁，还是大 ${diff} 岁！`,
+      anim: {
+        title: '🎂 年龄问题 · 黄金铁律',
+        steps: [
+          {
+            visual: 'bars',
+            data: { labelA: '爸爸', labelB: '小羽', valA: dad, valB: kid, diff: '?', sum: dad + kid, phase: 1 },
+            caption: `第一步：画两条线段表示今年爸爸 ${dad} 岁、小羽 ${kid} 岁，先想想两人今年相差几岁？`,
+            say: `先画出线段图，今年爸爸${dad}岁，小羽${kid}岁。想一想，过了${years}年，爸爸和小羽是不是都同时长大了${years}岁？`
+          },
+          {
+            visual: 'formula',
+            data: {
+              lines: [`${years} 年后：爸爸 ${dad + years} 岁，小羽 ${kid + years} 岁`, `还是相差：${dad + years} - ${kid + years} = ${diff}（岁）`],
+              rule: '💡 黄金铁律：不管过多少年，两人的年龄差永远不变！'
+            },
+            caption: `不管过 ${years} 年还是 50 年，两人都同时长大，年龄差永远是 ${diff} 岁！`,
+            say: `过了${years}年，爸爸和小羽都同时长了${years}岁，所以年龄差永远不变，还是大${diff}岁！`
+          }
+        ]
+      }
+    };
+  }
+
+  function genSegments() {
+    const pts = pick([4, 5, 6]);
+    const ans = pts * (pts - 1) / 2;
+    const sumExpr = Array.from({ length: pts - 1 }, (_, i) => pts - 1 - i).join(' + ');
+    const opts = uniqOpts(ans, [pts - 1, ans + 2, ans - 1, ans + 3]);
+    return {
+      t: 'c', subject: 'math', isOlympiad: true, tag: '📐 奥数·数线段',
+      q: `【奥数·数图形】一条直线上依次标有 ${pts} 个点（A、B、C…），请问这条直线上最多可以数出多少条不同的线段？`,
+      o: opts, a: String(ans),
+      e: `打枪法数线段：从每个点往右连，共有 ${sumExpr} = ${ans}（条）！`,
+      anim: {
+        title: '📐 数线段 · 打枪法绝招',
+        steps: [
+          {
+            visual: 'segments',
+            data: { pts, showArcs: false },
+            caption: `第一步：直线上共有 ${pts} 个点，共有 ${pts - 1} 段基本小线段。`,
+            say: `直线上有${pts}个点，相邻两点之间共有${pts - 1}段基本小线段。`
+          },
+          {
+            visual: 'segments',
+            data: { pts, showArcs: true },
+            caption: `第二步：用“打枪法”！从最左边的点依次往右打，连出 ${sumExpr} = ${ans} 条线段！`,
+            say: `用打枪法从左往右数，第一枪打出${pts - 1}条，依次递减相加，${sumExpr}，一共是${ans}条线段！`
+          },
+          {
+            visual: 'formula',
+            data: { lines: [`算式：${sumExpr} = ${ans}（条）`], rule: '💡 绝招口诀：有 n 个点，就从 (n-1) 一直加到 1！' },
+            caption: `答案是 ${ans} 条！不管是数线段、数角还是数三角形，全用这一招！`,
+            say: `记住口诀：有几个点，就从比它少1的数一直加到1，答案是${ans}条！`
+          }
+        ]
+      }
+    };
+  }
+
+  const GENERATORS = [genTree, genSumDiff, genChickenRabbit, genCycle, genCleverCalc, genReverse, genAge, genSegments];
+
+  BANK.olympiad = function (n) {
+    const count = n || 6;
+    const pool = GENERATORS.slice().sort(() => Math.random() - 0.5);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      out.push(pool[i % pool.length]());
+    }
+    return out;
+  };
+})();
+
+;
+/* === js\questions.js === */
+/* 出题引擎 + 教材进度计算 */
+(function () {
+  const C = window.CURRICULUM;
+  const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  /* ---------------- 教材进度（支持小学 1~6 年级全阶段） ---------------- */
+  const GRADE_NAMES = { 1: '一年级', 2: '二年级', 3: '三年级', 4: '四年级', 5: '五年级', 6: '六年级' };
+  const Course = {
+    grade() {
+      const g = Number(Store.state.profile && Store.state.profile.grade) || 3;
+      return (C.grades && C.grades[g]) ? g : 3;
+    },
+    gradeLabel() { return GRADE_NAMES[Course.grade()] || '三年级'; },
+    gradeObj() { return (C.grades && C.grades[Course.grade()]) || { grade: 3, semesters: C.semesters }; },
+    semesterKey() {
+      const s = Store.state.settings;
+      if (s.semester === 'up' || s.semester === 'down') return s.semester;
+      return Store.today() >= s.downStart ? 'down' : 'up';
+    },
+    semesterId() {
+      const s = Store.state.settings, k = Course.semesterKey();
+      return 'g' + Course.grade() + '-' + k + '-' + (k === 'up' ? s.upStart : s.downStart);
+    },
+    semester() { return Course.gradeObj().semesters[Course.semesterKey()]; },
+    subject(sub) { return Course.semester().subjects[sub]; },
+    enabledSubjects() { return C.subjectOrder.filter(s => Store.state.settings.subjectsOn[s] !== false); },
+    weekNo() {
+      const s = Store.state.settings;
+      const start = new Date((Course.semesterKey() === 'up' ? s.upStart : s.downStart) + 'T00:00:00');
+      const diff = Math.floor((new Date(Store.today() + 'T00:00:00') - start) / 86400000);
+      return Math.max(1, Math.floor(diff / 7) + 1);
+    },
+    unitOverrideKey(sub) { return 'g' + Course.grade() + '-' + Course.semesterKey() + '-' + sub; },
+    /** 当前单元序号：家长手动指定优先，否则按开学周数和每单元周数推算 */
+    unitIndex(sub) {
+      const ovMap = Store.state.settings.unitOverride || {};
+      const key = Course.unitOverrideKey(sub);
+      const ov = ovMap[key] !== undefined ? ovMap[key] : (Course.grade() === 3 ? ovMap[Course.semesterKey() + '-' + sub] : undefined);
+      const units = Course.subject(sub).units;
+      if (ov !== undefined && ov !== null && ov !== '') return Math.min(units.length - 1, Math.max(0, Number(ov)));
+      let w = Course.weekNo(), acc = 0;
+      for (let i = 0; i < units.length; i++) { acc += units[i].weeks || 2; if (w <= acc) return i; }
+      return units.length - 1;
+    },
+    currentUnit(sub) { return Course.subject(sub).units[Course.unitIndex(sub)]; },
+    findUnit(unitId) {
+      const allG = C.grades ? Object.values(C.grades) : [{ semesters: C.semesters }];
+      for (const gObj of allG) for (const sk of Object.keys(gObj.semesters)) for (const sub of C.subjectOrder) {
+        const u = gObj.semesters[sk].subjects[sub].units.find(x => x.id === unitId);
+        if (u) return { unit: u, subject: sub, semester: sk };
+      }
+      return null;
+    }
+  };
+
+  /* ---------------- 题目生成 ---------------- */
+  function finalize(raw, subject, unitId) {
+    const q = Object.assign({ subject, unitId }, raw);
+    q.id = Store.uid();
+    if (q.t === 'j') { q.o = ['对 ✔', '错 ✘']; q.a = raw.a === true ? '对 ✔' : '错 ✘'; q.t = 'c'; }
+    if (q.t === 'c') q.o = shuffle(Array.from(new Set(q.o.concat([q.a]))));
+    return q;
+  }
+
+  function englishQuestion(unitId) {
+    const bank = BANK.english;
+    let data = bank[unitId];
+    const srcIds = data.reviewOf || [unitId];
+    const words = [].concat(...srcIds.map(id => bank[id].words));
+    const sents = [].concat(...srcIds.map(id => bank[id].sentences));
+    const dialogs = [].concat(...srcIds.map(id => bank[id].dialogs || []));
+    const pool = words.length >= 4 ? words : words.concat(...Object.values(bank).map(x => x.words));
+    const others = (w, idx) => shuffle(pool.filter(x => x[idx] !== w[idx])).slice(0, 3).map(x => x[idx]);
+    const type = pick(['cn2en', 'en2cn', 'listen', 'sent', 'dialog', 'spell', 'spell', 'judge_word']);
+    const w = pick(words);
+    if (type === 'cn2en') return { t: 'c', q: `"${w[1]}" 用英语怎么说？`, o: others(w, 0), a: w[0], e: `"${w[1]}" 的英语是 ${w[0]}。跟读三遍：${w[0]}, ${w[0]}, ${w[0]}！`, tts: w[0] };
+    if (type === 'en2cn') return { t: 'c', q: `${w[0]} 是什么意思？`, o: others(w, 1), a: w[1], e: `${w[0]} 的意思是"${w[1]}"。`, tts: w[0] };
+    if (type === 'listen') return { t: 'c', listen: w[0], q: '🔊 点击喇叭听一听，选出你听到的单词', o: others(w, 0), a: w[0], e: `你听到的单词是 ${w[0]}，意思是"${w[1]}"。`, tts: w[0] };
+    if (type === 'judge_word') {
+      const right = Math.random() < 0.5;
+      const shownCn = right ? w[1] : (others(w, 1)[0] || w[1]);
+      return { t: 'j', q: `【判断】英语单词 "${w[0]}" 的中文意思是"${shownCn}"。`, a: shownCn === w[1], e: `${w[0]} 的正确意思是"${w[1]}"。`, tts: w[0] };
+    }
+    if (type === 'sent' && sents.length >= 2) {
+      const s = pick(sents);
+      return { t: 'c', q: `"${s[0]}" 的中文意思是？`, o: shuffle(sents.filter(x => x !== s)).slice(0, 3).map(x => x[1]), a: s[1], e: `${s[0]} —— ${s[1]}`, tts: s[0] };
+    }
+    if (type === 'dialog' && dialogs.length) {
+      const d = pick(dialogs);
+      return { t: 'c', q: d[0], o: d[2], a: d[1], e: `正确答案：${d[1]}`, tts: /[a-z]/i.test(d[1]) ? d[1] : null };
+    }
+    const sw = shuffle(words.filter(x => /^[a-z]+$/i.test(x[0]) && x[0].length >= 3))[0] || w;
+    return { t: 'i', q: `【拼写填空】根据中文写出英语单词：${sw[1]}（首字母 ${sw[0][0]}，共 ${sw[0].length} 个字母）`, a: [sw[0]], e: `${sw[1]} = ${sw[0].split('').join(' - ')}，拼写：${sw[0]}`, tts: sw[0] };
+  }
+
+  function rawQuestion(subject, unitId) {
+    if (subject === 'math') return BANK.math[unitId]();
+    if (subject === 'english') return englishQuestion(unitId);
+    if (subject === 'chinese') {
+      const arr = BANK.chinese[unitId] || [];
+      return (arr.length && Math.random() < 0.8) ? pick(arr) : pick(BANK.chineseCommon);
+    }
+    if (subject === 'science') return pick(BANK.science[unitId]);
+  }
+
+  /** 收集指定学科和单元列表的静态题池（无重复） */
+  function collectStaticPool(subject, unitIds) {
+    const out = [];
+    const seen = new Set();
+    const pushAll = (arr, uid) => {
+      (arr || []).forEach(r => {
+        const key = r.q + '|' + (r.listen || '');
+        if (!seen.has(key)) { seen.add(key); out.push({ raw: r, uid }); }
+      });
+    };
+    unitIds.forEach(uid => pushAll(BANK[subject][uid], uid));
+    return { out, seen, pushAll };
+  }
+
+  const QB = {
+    /** 生成某单元 n 道题（严格不重复！） */
+    make(subject, unitId, n, globalSeen) {
+      const seen = globalSeen || new Set();
+      const out = [];
+
+      // 静态题库（语文、科学）：先从本单元不重复抽取，不足时从同学期其他已学单元及公共经典题库补足，绝不重复！
+      if (subject === 'chinese' || subject === 'science') {
+        const curPool = shuffle((BANK[subject][unitId] || []).map(r => ({ raw: r, uid: unitId })));
+        const units = Course.subject(subject).units;
+        const curIdx = units.findIndex(u => u.id === unitId);
+        const fallbackUnits = shuffle(units.filter((u, i) => u.id !== unitId && i <= Math.max(curIdx, 0)));
+        const extraPool = [];
+        fallbackUnits.forEach(u => (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })));
+        if (subject === 'chinese') (BANK.chineseCommon || []).forEach(r => extraPool.push({ raw: r, uid: unitId }));
+        // 如果还不够，从全册其余单元及同科综合题库补足，确保考卷题量充足不重复
+        units.forEach(u => { if (u.id !== unitId) (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })); });
+        if (subject === 'science') {
+          Object.keys(BANK.science).forEach(k => { if (k !== unitId) (BANK.science[k] || []).forEach(r => extraPool.push({ raw: r, uid: k })); });
+        }
+
+        const combined = curPool.concat(shuffle(extraPool));
+        for (const item of combined) {
+          if (out.length >= n) break;
+          const key = item.raw.q + '|' + (item.raw.listen || '');
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(finalize(item.raw, subject, item.uid));
+        }
+        return out;
+      }
+
+      // 动态题库（数学、英语）：严格去重，绝不强行塞入重复题
+      let tries = 0;
+      const maxTries = Math.max(80, n * 25);
+      while (out.length < n && tries < maxTries) {
+        tries++;
+        const r = rawQuestion(subject, unitId);
+        if (!r) break;
+        const key = r.q + '|' + (r.listen || '');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(finalize(r, subject, unitId));
+      }
+      return out;
+    },
+    /** 每日作业：当前单元为主，约 1/5 复习之前单元，严格不重复 */
+    homework(subject, n) {
+      const units = Course.subject(subject).units, idx = Course.unitIndex(subject);
+      const seen = new Set();
+      const review = idx > 0 ? Math.floor(n / 5) : 0;
+      let qs = QB.make(subject, units[idx].id, n - review, seen);
+      for (let i = 0; i < review; i++) qs = qs.concat(QB.make(subject, units[Math.floor(Math.random() * idx)].id, 1, seen));
+      return qs;
+    },
+    /** 考卷：指定单元列表，跨单元全局严格去重，一张卷子绝无重复题 */
+    exam(subject, unitIds, n) {
+      const seen = new Set();
+      let qs = [];
+      unitIds.forEach((id, i) => {
+        const k = Math.floor(n / unitIds.length) + (i < n % unitIds.length ? 1 : 0);
+        qs = qs.concat(QB.make(subject, id, k, seen));
+      });
+      // 若仍不足 n 题，从同科其余已学单元补齐唯一题目
+      if (qs.length < n) {
+        const allIds = Course.subject(subject).units.map(u => u.id);
+        for (const uid of shuffle(allIds)) {
+          if (qs.length >= n) break;
+          qs = qs.concat(QB.make(subject, uid, n - qs.length, seen));
+        }
+      }
+      return shuffle(qs);
+    },
+    normalize(s) {
+      return String(s == null ? '' : s).trim()
+        .replace(/[\uff01-\uff5e]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+        .replace(/\s+/g, '').replace(/[。．]/g, '.').toLowerCase();
+    },
+    check(q, ans) {
+      if (ans === undefined || ans === null || ans === '') return false;
+      const answers = Array.isArray(q.a) ? q.a : [q.a];
+      const n = QB.normalize(ans);
+      return answers.some(a => {
+        const na = QB.normalize(a);
+        if (n === na) return true;
+        if (/^-?\d+(\.\d+)?$/.test(n) && /^-?\d+(\.\d+)?$/.test(na)) return Math.abs(Number(n) - Number(na)) < 1e-9;
+        return false;
+      });
+    },
+    answerText(q) { return Array.isArray(q.a) ? q.a[0] : q.a; },
+    englishSentences(unitId) {
+      return QB.englishRepeatItems(unitId, 'all').map(x => [x.text, x.cn]);
+    },
+    englishRepeatItems(unitId, filter) {
+      const bank = BANK.english, d = bank[unitId];
+      const ids = d.reviewOf || [unitId];
+      const words = [].concat(...ids.map(id => bank[id].words.filter(w => /^[a-z ]+$/i.test(w[0]))))
+        .map(w => ({ text: w[0], cn: w[1], kind: 'word' }));
+      const sents = [].concat(...ids.map(id => bank[id].sentences))
+        .map(s => ({ text: s[0], cn: s[1], kind: 'sentence' }));
+      if (filter === 'word') return words;
+      if (filter === 'sentence') return sents;
+      return words.concat(sents); // 单词为主，单词排在前面，句子排在后面
+    },
+
+    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本（统一 6-8 题） ---------------- */
+    MAP_MISSIONS: {
+      dam: {
+        conf:   { name: '大坝基础巩固', count: 6, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（6题，≥80%通关）' },
+        secret: { name: '大坝易错提速', count: 6, pass: 85, reward: 0.08, desc: '本单元语/数/英易错变式（6题，≥85%通关）' }
+      },
+      valley: {
+        conf:   { name: '溪谷能力提升', count: 7, pass: 80, reward: 0.08, desc: '语/数/英同步能力提升（7题，≥80%通关）' },
+        secret: { name: '溪谷综合拉练', count: 7, pass: 85, reward: 0.12, desc: '已学多单元综合拉练（7题，≥85%通关）' }
+      },
+      bakkesh: {
+        conf:   { name: '巴克什思维攻坚', count: 7, pass: 85, reward: 0.10, desc: '跨单元综合攻坚训练（7题，≥85%通关）' },
+        secret: { name: '尖塔数科突围', count: 7, pass: 90, reward: 0.15, desc: '数学应用 + 科学探究突围（7题，≥90%通关）' }
+      },
+      space: {
+        conf:   { name: '航天超前侦察', count: 8, pass: 85, reward: 0.15, desc: '含下一单元超纲基础题 + 课本页码秘诀（8题，≥85%通关）' },
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日 1 道精选小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
+      }
+    },
+
+    /** 根据战区与难度（conf 机密 / secret 绝密）生成 6-8 道梯度拓展题 */
+    mapMission(mapId, mode) {
+      const cfg = (QB.MAP_MISSIONS[mapId] && QB.MAP_MISSIONS[mapId][mode]) || QB.MAP_MISSIONS.dam.conf;
+      const subs = Course.enabledSubjects();
+      const hasSub = s => subs.includes(s);
+      const seen = new Set();
+      let qs = [];
+
+      const addFrom = (sub, unitIdx, n, extraMeta) => {
+        if (!hasSub(sub) || n <= 0) return;
+        const units = Course.subject(sub).units;
+        const safeIdx = Math.min(units.length - 1, Math.max(0, unitIdx));
+        const u = units[safeIdx];
+        const batch = QB.make(sub, u.id, n, seen);
+        if (extraMeta) batch.forEach(q => Object.assign(q, extraMeta(u, safeIdx, units.length)));
+        qs = qs.concat(batch);
+      };
+
+      const estPage = (sub, idx, total) => {
+        const bookPages = { chinese: 108, math: 104, english: 72, science: 64 };
+        const maxP = bookPages[sub] || 88;
+        const p1 = Math.max(2, Math.round((idx / Math.max(1, total)) * maxP) + 2);
+        const p2 = Math.min(maxP, p1 + 10);
+        return `第 ${p1}~${p2} 页`;
+      };
+      const subCn = s => ({ chinese: '语文', math: '数学', english: '英语', science: '科学' }[s] || s);
+
+      if (mapId === 'dam' && mode === 'conf') {
+        addFrom('chinese', Course.unitIndex('chinese'), 3);
+        addFrom('math', Course.unitIndex('math'), 3);
+      } else if (mapId === 'dam' && mode === 'secret') {
+        addFrom('chinese', Course.unitIndex('chinese'), 2);
+        addFrom('math', Course.unitIndex('math'), 2);
+        addFrom('english', Course.unitIndex('english'), 2);
+      } else if (mapId === 'valley' && mode === 'conf') {
+        addFrom('english', Course.unitIndex('english'), 3);
+        addFrom('chinese', Course.unitIndex('chinese'), 2);
+        addFrom('math', Course.unitIndex('math'), 2);
+      } else if (mapId === 'valley' && mode === 'secret') {
+        subs.forEach(sub => {
+          const cur = Course.unitIndex(sub);
+          const pickIdx = cur > 0 ? Math.floor(Math.random() * (cur + 1)) : 0;
+          addFrom(sub, pickIdx, 2);
+        });
+      } else if (mapId === 'bakkesh' && mode === 'conf') {
+        subs.forEach(sub => {
+          const cur = Course.unitIndex(sub);
+          const prevIdx = Math.max(0, cur - 1);
+          addFrom(sub, cur, 1);
+          addFrom(sub, prevIdx, 1);
+        });
+      } else if (mapId === 'bakkesh' && mode === 'secret') {
+        addFrom('math', Course.unitIndex('math'), 4);
+        addFrom('science', Course.unitIndex('science'), 3);
+      } else if (mapId === 'space' && mode === 'conf') {
+        // 航天基地 · 机密行动：4 道下一单元超纲基础题（带课本页码通关秘诀） + 4 道当前综合题
+        subs.forEach(sub => {
+          const cur = Course.unitIndex(sub);
+          const units = Course.subject(sub).units;
+          const nextIdx = Math.min(units.length - 1, cur + 1);
+          addFrom(sub, nextIdx, 1, (u, idx, total) => ({
+            isAhead: true,
+            hint: `📖 通关秘诀（超前侦察）：这是一道超纲预习题！翻开《${subCn(sub)}》课本 ${estPage(sub, idx, total)}《${u.title}》就能找到答案线索！`
+          }));
+        });
+        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
+      } else if (mapId === 'space' && mode === 'secret') {
+        // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
+        if (BANK.olympiad) {
+          const oly = BANK.olympiad(1).map(r => finalize(r, 'math', 'olympiad'));
+          qs = qs.concat(oly);
+        }
+      }
+
+      // 精确补齐或裁剪至 cfg.count（防止小单元题库耗尽死循环）
+      let guard = 0;
+      while (qs.length < cfg.count && guard++ < 20) {
+        const sub = pick(subs);
+        addFrom(sub, Course.unitIndex(sub), 1);
+      }
+      return { cfg, questions: shuffle(qs).slice(0, cfg.count) };
+    }
+  };
+
+  window.Course = Course;
+  window.QB = QB;
+  window.shuffle = shuffle;
+})();
+
+;
+/* === js\points.js === */
+/*
+ * 积分系统（1 积分 = 1 元人民币，精确到 0.01 元）
+ * 设计目标：正常完成每日学习任务约赚 1.00 元/天
+ * 严格门槛：
+ *   1. 每日作业完成率必须 > 95% 才发放当日作业积分（<= 95% 为 0 分）
+ *   2. 考卷一次得分必须 > 90 分才发放积分（<= 90 分为 0 分）；91~99 分逐分递增；100 分额外奖励
+ */
+(function () {
+  const round2 = x => Math.round((Number(x) || 0) * 100) / 100;
+  const fmt = x => round2(x).toFixed(2);
+
+  const RULES = {
+    checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（¥0.10）' },
+    streak:          { name: '连续签到奖励', tiers: [[3, 0.20], [7, 0.50], [14, 1.00], [30, 2.00]], desc: '连续签到第 3/7/14/30 天额外奖励' },
+    lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 ¥0.20）' },
+    homeworkPass:    { name: '每日作业达标（>95%）', value: 0.40, desc: '当天开启的科目作业完成率必须高于 95% 才发分，低于或等于 95% 为 0 分' },
+    perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 > 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
+    earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 > 95%）' },
+    weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 > 95%' },
+    examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：≤90 分为 0 分；91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
+    examPerfect:     { name: '考卷 100 分额外奖励', value: 1.00, desc: '首次考卷获得 100 分：基础 2.00 + 额外满分奖励 1.00 = 3.00 元' },
+    examImprove:     { name: '考卷进步奖', value: 0.50, desc: '同科考卷首次得分 > 90 分且比上次提高 10 分及以上' },
+    examRetryPass:   { name: '考卷订正达标', value: 0.20, desc: '首次未达 95 分的考卷，订正重考首次达到 95 分以上（每卷一次）' },
+    repeat:          { name: '英语复读准确率', tiers: [[90, 0.05], [75, 0.03], [60, 0.01]], desc: '每句跟读准确率 90%+/75%+/60%+（每句每天按最高分计）' },
+    repeatCap:       { name: '英语复读每日上限', value: 0.20, desc: '英语复读每天最多获得的积分' },
+    mistakeFix:      { name: '错题订正', value: 0.02, desc: '在错题本中重做并答对一道错题' },
+    mistakeFixCap:   { name: '错题订正每日上限', value: 0.10, desc: '错题订正每天最多获得的积分' },
+    oral:            { name: '口算挑战', tiers: [[15, 0.15], [10, 0.10], [5, 0.05]], desc: '60 秒口算答对 5/10/15 题（照顾平板输入耗时，每天按最高档发一次）' },
+    oralRecord:      { name: '口算新纪录', value: 0.20, desc: '打破自己的口算最高纪录' },
+    recite:          { name: '背诵打卡', value: 0.20, desc: '古诗/课文背诵，家长确认后发放' },
+    schoolHwAll:     { name: '学校钉钉作业全完成', value: 0.30, desc: '当天学校布置的全部作业完成后发放，并解锁课外作业清单' },
+    extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务奖励' },
+    extraHwCap:      { name: '课外拓展每日上限', value: 0.30, desc: '课外拓展作业每天最多获得的积分' },
+    mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 ¥0.05~¥0.20，航天基地绝密为每日 1 题奥数 +¥0.20）' },
+    parent:          { name: '家长奖惩', desc: '家长手动奖励或扣除' },
+    redeem:          { name: '赏金兑换', desc: '在赏金商城兑换零花钱或奖励' }
+  };
+
+  /* 三角洲行动风格军衔体系（按本学期累计积分晋升，新学期自动清零重头开始；兑换零花钱不降军衔） */
+  const LEVELS = [
+    [0,   '🔺 零号列兵'],
+    [3,   '⚔️ 突击下士'],
+    [10,  '🛡️ 战术中士'],
+    [20,  '🎖️ 侦察上士'],
+    [35,  '⭐ 行动少尉'],
+    [55,  '⭐⭐ 尖兵中尉'],
+    [80,  '⭐⭐⭐ 战区上尉'],
+    [110, '🏅 指挥少校'],
+    [150, '👑 三角洲巅峰统帅']
+  ];
+
+  const BADGES = [
+    { id: 'first_checkin', ico: '🎯', name: '首战报到', test: s => s.checkins.length >= 1 },
+    { id: 'streak7',       ico: '🔥', name: '七日连战', test: () => Points.streak() >= 7 },
+    { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', test: () => Points.streak() >= 30 },
+    { id: 'correct100',    ico: '🔫', name: '百发百中(100题)', test: s => s.stats.correct >= 100 },
+    { id: 'correct500',    ico: '🏆', name: '特战神枪手(500题)', test: s => s.stats.correct >= 500 },
+    { id: 'exam100',       ico: '💯', name: 'ACE 满分王', test: s => s.stats.perfectExams >= 1 },
+    { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', test: s => s.stats.perfectExams >= 5 },
+    { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', test: s => s.stats.repeatCount >= 50 },
+    { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', test: s => s.stats.fixed >= 20 },
+    { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', test: s => s.oral.best >= 15 },
+    { id: 'pts100',        ico: '💰', name: '百元赏金猎人', test: s => s.points.total >= 100 },
+    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', test: s => s.stats.allDone >= 1 }
+  ];
+
+  function S() {
+    const s = Store.state;
+    if (!s.stats) s.stats = { correct: 0, perfectExams: 0, repeatCount: 0, fixed: 0, allDone: 0 };
+    return s;
+  }
+  function val(id) {
+    const ov = Store.state.settings.ruleValues[id];
+    return (ov !== undefined && ov !== '' && !isNaN(ov)) ? Number(ov) : RULES[id].value;
+  }
+  function tier(id, x) {
+    for (const [th, p] of RULES[id].tiers) if (x >= th) return p;
+    return 0;
+  }
+  let listeners = [];
+
+  const Points = {
+    RULES, LEVELS, BADGES, val, tier, round2, fmt,
+    onChange(fn) { listeners.push(fn); },
+    seasonPoints() {
+      const s = S(), sid = window.Course ? Course.semesterId() : 'default';
+      if (!s.points.season) {
+        s.points.season = {};
+        s.points.season[sid] = round2(s.points.total || 0);
+      }
+      if (s.points.season[sid] === undefined) {
+        // 兼容旧版未带年级前缀的学期键（如 up-2026-09-01 -> g3-up-2026-09-01）
+        const legacyKey = sid.replace(/^g\d+-/, '');
+        if (legacyKey !== sid && s.points.season[legacyKey] > 0) {
+          s.points.season[sid] = round2(s.points.season[legacyKey]);
+        } else {
+          s.points.season[sid] = 0;
+        }
+      }
+      // 兑换零花钱永不扣减本学期战功：若累计已兑换 + 当前余额高于记录值，自动兜底补齐
+      const redeemedSum = Array.isArray(s.redeemed) ? s.redeemed.reduce((a, r) => a + (Number(r && r.cost) || 0), 0) : 0;
+      const minEarned = round2(redeemedSum + Math.max(0, Number(s.points.balance) || 0));
+      if (minEarned > s.points.season[sid] && s.points.total >= minEarned) {
+        s.points.season[sid] = minEarned;
+      }
+      return round2(s.points.season[sid]);
+    },
+    award(rule, pts, note, silent) {
+      pts = round2(pts);
+      if (!pts) return 0;
+      const s = S();
+      s.points.balance = round2(s.points.balance + pts);
+      if (pts > 0 && rule !== 'redeem') {
+        s.points.total = round2(s.points.total + pts);
+        const sid = window.Course ? Course.semesterId() : 'default';
+        Points.seasonPoints(); // 确保赛季结构已初始化
+        s.points.season[sid] = round2((s.points.season[sid] || 0) + pts);
+      }
+      if (rule === 'parent' && pts < 0) s.points.balance = Math.max(0, s.points.balance);
+      s.points.log.unshift({ t: Date.now(), date: Store.today(), rule, pts, note: note || RULES[rule].name });
+      if (s.points.log.length > 2000) s.points.log.length = 2000;
+      Store.save();
+      if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（¥' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
+      Points.checkBadges();
+      listeners.forEach(f => f());
+      return pts;
+    },
+    todayPoints(rule) {
+      const d = Store.today();
+      return round2(S().points.log.filter(l => l.date === d && (!rule || l.rule === rule) && l.pts > 0).reduce((a, b) => a + b.pts, 0));
+    },
+    level() {
+      const t = Points.seasonPoints(); let cur = LEVELS[0], next = null;
+      for (let i = 0; i < LEVELS.length; i++) { if (t >= LEVELS[i][0]) { cur = LEVELS[i]; next = LEVELS[i + 1] || null; } }
+      return { name: cur[1], min: cur[0], next, seasonPts: t };
+    },
+    streak() {
+      const set = new Set(S().checkins); let n = 0; const d = new Date(Store.today() + 'T00:00:00');
+      // 今天还没签到时，从昨天往前算当前连续报到天数，避免新的一天早上显示 0 天
+      if (!set.has(Store.today(d))) d.setDate(d.getDate() - 1);
+      while (set.has(Store.today(d))) { n++; d.setDate(d.getDate() - 1); }
+      return n;
+    },
+    checkBadges() {
+      const s = S();
+      BADGES.forEach(b => {
+        if (!s.badges[b.id] && b.test(s)) {
+          s.badges[b.id] = Store.today(); Store.save();
+          if (window.UI) UI.toast('🎖️ 解锁特战勋章：' + b.ico + ' ' + b.name);
+        }
+      });
+    },
+
+    /** 考卷首次得分计算：<= 90 为 0；91~99 每分 +examStep；100 分再加 examPerfect */
+    calcExamPoints(score) {
+      if (score <= 90) return { base: 0, bonus: 0, total: 0 };
+      const step = val('examStep');
+      const base = round2((score - 90) * step);
+      const bonus = score === 100 ? val('examPerfect') : 0;
+      return { base, bonus, total: round2(base + bonus) };
+    },
+
+    /** 今日作业完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算，全部交卷为 100% */
+    completionRate(date) {
+      const subs = Course.enabledSubjects();
+      const day = Store.state.daily[date || Store.today()];
+      if (!day || !subs.length) return 0;
+      const per = Store.state.settings.perSubject || 5;
+      let answered = 0, total = subs.length * per;
+      subs.forEach(x => {
+        const h = day.homework[x];
+        if (h && h.submitted) answered += (h.answered != null ? Math.min(h.answered, h.total) : h.total);
+      });
+      return Math.round(answered / total * 100);
+    },
+
+    /* ---------- 各项学习事件 ---------- */
+    checkin() {
+      const s = S(), d = Store.today();
+      if (s.checkins.includes(d)) return false;
+      s.checkins.push(d); Store.save();
+      Points.award('checkin', val('checkin'), '每日签到');
+      const st = Points.streak();
+      let bonus = 0;
+      for (const [n, p] of RULES.streak.tiers) if (st === n) bonus = p;
+      if (st > 30 && st % 30 === 0) bonus = RULES.streak.tiers[3][1];
+      if (bonus) Points.award('streak', bonus, `连续签到 ${st} 天奖励`);
+      return true;
+    },
+    lessonRead(subject) {
+      const day = Store.day(); day.flags.lesson = day.flags.lesson || {};
+      if (day.flags.lesson[subject]) return 0;
+      day.flags.lesson[subject] = true; Store.save();
+      return Points.award('lessonRead', val('lessonRead'), '课本预习：' + CURRICULUM.semesters.up.subjects[subject].name);
+    },
+    homeworkSubmitted(subject, correct, total, answered) {
+      const s = S(), day = Store.day();
+      const prev = day.homework[subject];
+      const firstTime = !prev || !prev.submitted;
+      day.homework[subject] = {
+        submitted: true,
+        correct: firstTime ? correct : prev.correct,
+        total,
+        answered: firstTime ? (answered != null ? answered : total) : prev.answered,
+        time: Date.now()
+      };
+      if (firstTime) s.stats.correct += correct;
+      Store.save();
+      return Points.updateCompletion();
+    },
+    updateCompletion() {
+      const day = Store.day(), rate = Points.completionRate();
+      let got = 0;
+      // 严格门槛：作业完成率必须 > 95% 才发放作业积分和单科全对奖
+      if (rate > 95) {
+        if (!day.flags.hwPassAwarded) {
+          day.flags.hwPassAwarded = true;
+          S().stats.allDone++;
+          Store.save();
+          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日作业完成率 ${rate}%（>95% 达标）`));
+          if (new Date().getHours() < 20) {
+            got = round2(got + Points.award('earlyBird', val('earlyBird'), '晚上 8 点前完成全部作业'));
+          }
+          got = round2(got + Points.checkWeekly());
+        }
+        // 发放所有全对科目的奖励（仅在完成率 > 95% 后生效）
+        day.flags.perfectAwarded = day.flags.perfectAwarded || {};
+        Course.enabledSubjects().forEach(sub => {
+          const h = day.homework[sub];
+          if (h && h.submitted && h.correct === h.total && !day.flags.perfectAwarded[sub]) {
+            day.flags.perfectAwarded[sub] = true;
+            Store.save();
+            const name = CURRICULUM.semesters.up.subjects[sub].name;
+            got = round2(got + Points.award('perfectHomework', val('perfectHomework'), `${name}作业全对`));
+          }
+        });
+      }
+      return got;
+    },
+    checkWeekly() {
+      const now = new Date(Store.today() + 'T00:00:00');
+      const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+      const wk = Store.today(monday);
+      let n = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday); d.setDate(monday.getDate() + i);
+        const x = Store.state.daily[Store.today(d)];
+        if (x && x.flags && x.flags.hwPassAwarded) n++;
+      }
+      Store.state.weeklyAwarded = Store.state.weeklyAwarded || {};
+      if (n >= 5 && !Store.state.weeklyAwarded[wk]) {
+        Store.state.weeklyAwarded[wk] = true; Store.save();
+        return Points.award('weeklyFull', val('weeklyFull'), '全勤周奖励（5 天作业达标）');
+      }
+      return 0;
+    },
+    examSubmitted(paperId, subject, score, title) {
+      const s = S(); const rec = s.exams[paperId];
+      let got = 0;
+      if (!rec) {
+        s.exams[paperId] = { first: score, best: score, attempts: 1, date: Store.today(), subject, title };
+        const calc = Points.calcExamPoints(score);
+        if (calc.base > 0) {
+          got = round2(got + Points.award('examStep', calc.base, `考卷一次得分 ${score} 分：${title}`));
+        }
+        if (calc.bonus > 0) {
+          s.stats.perfectExams++;
+          got = round2(got + Points.award('examPerfect', calc.bonus, `🏆 ACE 满分额外奖励：${title}`));
+        }
+        const last = s.lastExamBySubject[subject];
+        if (score > 90 && last !== undefined && score - last >= 10) {
+          got = round2(got + Points.award('examImprove', val('examImprove'), `考卷进步 ${score - last} 分`));
+        }
+        s.lastExamBySubject[subject] = score;
+      } else {
+        rec.attempts++;
+        if (score >= 95 && rec.best < 95 && !rec.retryAwarded) {
+          rec.retryAwarded = true;
+          got = round2(got + Points.award('examRetryPass', val('examRetryPass'), '订正重考达到 95 分以上'));
+        }
+        rec.best = Math.max(rec.best, score);
+      }
+      Store.save(); Points.checkBadges();
+      return got;
+    },
+    repeatScored(sentence, acc) {
+      const s = S(), d = Store.today();
+      s.repeatStats[d] = s.repeatStats[d] || { count: 0, sumAcc: 0, done: {} };
+      const r = s.repeatStats[d];
+      r.count++; r.sumAcc += acc; s.stats.repeatCount++;
+      let pts = tier('repeat', acc);
+      const prevForSentence = r.done[sentence] || 0;
+      pts = round2(Math.max(0, pts - prevForSentence));
+      const left = round2(val('repeatCap') - Points.todayPoints('repeat'));
+      pts = round2(Math.min(pts, Math.max(0, left)));
+      if (pts > 0) r.done[sentence] = round2(prevForSentence + pts);
+      Store.save();
+      return pts ? Points.award('repeat', pts, `英语跟读准确率 ${acc}%`) : 0;
+    },
+    mistakeFixed() {
+      const s = S(); s.stats.fixed++; Store.save();
+      const left = round2(val('mistakeFixCap') - Points.todayPoints('mistakeFix'));
+      if (left <= 0) { Points.checkBadges(); return 0; }
+      return Points.award('mistakeFix', Math.min(val('mistakeFix'), left), '错题订正成功');
+    },
+    oralDone(count) {
+      const s = S(), day = Store.day(); let got = 0;
+      const should = tier('oral', count), had = day.flags.oralPts || 0;
+      if (should > had) {
+        day.flags.oralPts = should;
+        got = round2(got + Points.award('oral', round2(should - had), `口算挑战答对 ${count} 题`));
+      }
+      if (count > (s.oral.best || 0)) {
+        const old = s.oral.best || 0; s.oral.best = count;
+        if (old > 0) got = round2(got + Points.award('oralRecord', val('oralRecord'), `打破口算纪录：${count} 题`));
+      }
+      Store.save(); Points.checkBadges();
+      return got;
+    },
+    checkSchoolPlan(date) {
+      const p = Store.plan(date);
+      if (!p.school.length) return 0;
+      const allDone = p.school.every(x => x.done);
+      if (allDone && !p.schoolAwarded) {
+        p.schoolAwarded = true;
+        Store.save();
+        return Points.award('schoolHwAll', val('schoolHwAll'), '🏫 完成今日全部学校作业，解锁课外拓展清单');
+      }
+      return 0;
+    },
+    extraTaskDone(date, itemId, label) {
+      const p = Store.plan(date);
+      if (p.school.length && !p.school.every(x => x.done)) return 0; // 必须先完成学校作业
+      p.extraAwarded = p.extraAwarded || {};
+      if (p.extraAwarded[itemId]) return 0;
+      const left = round2(val('extraHwCap') - Points.todayPoints('extraHwItem'));
+      if (left <= 0) return 0;
+      const pts = round2(Math.min(val('extraHwItem'), left));
+      p.extraAwarded[itemId] = true;
+      Store.save();
+      return Points.award('extraHwItem', pts, '🚀 课外拓展完成：' + (label || '').slice(0, 18));
+    },
+    mapMissionDone(missionKey, title, reward, passed) {
+      const day = Store.day();
+      day.flags.mapOps = day.flags.mapOps || {};
+      if (!passed) return 0;
+      if (day.flags.mapOps[missionKey]) return 0;
+      day.flags.mapOps[missionKey] = true;
+      Store.save();
+      return Points.award('mapOp', round2(reward || 0.08), '🗺️ 战区行动通关：' + title);
+    },
+    redeem(reward) {
+      const s = S();
+      if (s.points.balance < reward.cost) return false;
+      s.redeemed.unshift({ t: Date.now(), date: Store.today(), name: reward.name, cost: reward.cost });
+      Points.award('redeem', -reward.cost, '兑换：' + reward.name);
+      return true;
+    }
+  };
+  window.Points = Points;
+})();
+
+;
+/* === js\speech.js === */
+/* 语音：标准真人英语发音（有道标准美音/英音，零中式口音）+ 中文朗读 + 本地录音回放 */
+(function () {
+  const synth = window.speechSynthesis;
+  let voices = [];
+  function loadVoices() { voices = synth ? synth.getVoices() : []; }
+  if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+
+  function voiceFor(lang) {
+    if (lang.startsWith('en')) {
+      for (const p of ['en-US', 'en-GB', 'en']) {
+        const v = voices.find(v => v.lang && v.lang.replace('_', '-').startsWith(p));
+        if (v) return v;
+      }
+      return null;
+    }
+    // 中文优先选择柔和自然的女声（如晓晓/晓伊/瑶瑶/婷婷）
+    const zhVoices = voices.filter(v => v.lang && v.lang.replace('_', '-').startsWith('zh'));
+    const softFemale = zhVoices.find(v => /Xiaoxiao|Xiaoyi|Yaoyao|Yunxi|Ting-Ting|Meijia|Sin-ji|Female|女/i.test(v.name));
+    return softFemale || zhVoices[0] || null;
+  }
+
+  let activeRec = null;
+  let activeAudio = null;
+  let activeWatchdog = null;
+  let playToken = 0;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let lastAudioUrl = null;
+  let accent = localStorage.getItem('tbxx_en_accent') || 'us'; // 'us' (type=2) | 'uk' (type=1)
+
+  function stripEmojiSafe(str) {
+    return String(str || '')
+      .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+      .replace(/[\uD800-\uDFFF\u2600-\u27BF\uFE0F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function clearWatchdog() {
+    if (activeWatchdog) { clearTimeout(activeWatchdog); activeWatchdog = null; }
+  }
+  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail) {
+    let idx = 0;
+    const playStep = (altIdx) => {
+      if (token !== playToken || idx >= urlsList.length) return;
+      clearWatchdog();
+      const candidates = urlsList[idx];
+      const url = candidates[altIdx];
+      if (!url) {
+        if (onAllFail) onAllFail(idx);
+        return;
+      }
+      let settled = false;
+      const markAlive = () => {
+        if (token !== playToken) return;
+        settled = true;
+        clearWatchdog();
+        if (rate && rate < 0.95) { try { audio.playbackRate = rate; } catch (e) {} }
+      };
+      const failNext = () => {
+        if (settled || token !== playToken) return;
+        settled = true;
+        clearWatchdog();
+        if (altIdx + 1 < candidates.length) {
+          playStep(altIdx + 1);
+        } else if (onAllFail) {
+          onAllFail(idx);
+        }
+      };
+      audio.onplaying = markAlive;
+      audio.ontimeupdate = () => { if (!settled && audio.currentTime > 0) markAlive(); };
+      audio.onloadedmetadata = () => { if (rate && rate < 0.95) { try { audio.playbackRate = rate; } catch (e) {} } };
+      audio.onended = () => {
+        clearWatchdog();
+        if (token !== playToken) return;
+        idx++;
+        if (idx < urlsList.length) playStep(0);
+      };
+      audio.onerror = failNext;
+      // 4.5 秒防卡死看门狗（避免老 iPad 冷启动建连慢被误杀），超时自动切换备用源
+      activeWatchdog = setTimeout(failNext, 4500);
+      try {
+        audio.src = url;
+        const p = audio.play();
+        if (p && p.catch) p.catch(failNext);
+      } catch (e) {
+        failNext();
+      }
+    };
+    playStep(0);
+  }
+
+  function speakSystem(text, lang, rate) {
+    if (window.AndroidBridge && window.AndroidBridge.speak) {
+      try { if (window.AndroidBridge.speak(String(text), lang, Number(rate))) return; } catch (e) {}
+    }
+    if (synth) {
+      const doSpeak = () => {
+        try {
+          const u = new SpeechSynthesisUtterance(String(text));
+          u.lang = lang;
+          u.rate = lang.startsWith('zh') ? Math.min(rate || 1.0, 0.92) : rate;
+          if (lang.startsWith('zh')) u.pitch = 1.05;
+          const v = voiceFor(lang); if (v) u.voice = v;
+          synth.speak(u);
+        } catch (e) {}
+      };
+      // iOS 10 Safari 著名 Bug：未在朗读时调用 cancel() 再立刻 speak() 会静默吞掉语音
+      if (synth.speaking || synth.pending) {
+        try { synth.cancel(); } catch (e) {}
+        setTimeout(doSpeak, 80);
+      } else {
+        doSpeak();
+      }
+    }
+  }
+
+  const Speech = {
+    canSpeak: true,
+    canListen: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+    canRecord: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder),
+    getAccent() { return accent; },
+    setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
+
+    /** 英语播放有道真人发音，中文优先播放柔和自然的女声真人级合成音频，断网自动回退本地语音 */
+    speak(text, lang, rate) {
+      if (!text) return;
+      Speech.stopAudio();
+      const token = ++playToken;
+      lang = lang || (/[\u4e00-\u9fa5]/.test(text) ? 'zh-CN' : 'en-US');
+      rate = rate || 1.0;
+
+      // 每次新点击新建独立 Audio（不提前设 preload/playbackRate，避免 iOS 10.3.4 静音 Bug）
+      const audio = new Audio();
+      activeAudio = audio;
+
+      if (lang.startsWith('en')) {
+        const cleanEn = stripEmojiSafe(text).replace(/[’‘]/g, "'");
+        if (!cleanEn) return;
+        const type = accent === 'uk' ? 1 : 2;
+        const spdEn = rate < 0.75 ? 2 : 3;
+        const expanded = cleanEn
+          .replace(/\bIt's\b/gi, 'It is').replace(/\bI'm\b/gi, 'I am')
+          .replace(/\bWhat's\b/gi, 'What is').replace(/\bWho's\b/gi, 'Who is')
+          .replace(/\bLet's\b/gi, 'Let us').replace(/\bThat's\b/gi, 'That is')
+          .replace(/\bHe's\b/gi, 'He is').replace(/\bShe's\b/gi, 'She is')
+          .replace(/\bDon't\b/gi, 'Do not').replace(/\bCan't\b/gi, 'Can not')
+          .replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const plus = encodeURIComponent(expanded || cleanEn).replace(/%20/g, '+');
+        const ydType = 'https://dict.youdao.com/dictvoice?audio=' + plus + '&type=' + type;
+        const ydEng = 'https://dict.youdao.com/dictvoice?audio=' + plus + '&le=eng';
+        const bdEn = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
+        // 1. 有道标准美/英音 → 2. 有道句子引擎(le=eng) → 3. 百度英语(保底绝不哑火) → 4. 系统语音
+        try {
+          playChunksOnAudio(audio, [[ydType, ydEng, bdEn]], rate < 0.75 ? 0.78 : 1.0, token, () => {
+            speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
+          });
+          return;
+        } catch (e) {
+          speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
+          return;
+        }
+      }
+
+      // 中文：首选百度柔和女声（带 503 自动重试），次选有道去标点中文女声，断网兜底本地语音
+      const clean = stripEmojiSafe(text);
+      const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
+      const chunks = [];
+      let buf = '';
+      rawParts.forEach(part => {
+        if (part.length > 60) {
+          if (buf) { chunks.push(buf); buf = ''; }
+          for (let i = 0; i < part.length; i += 60) chunks.push(part.slice(i, i + 60));
+        } else if ((buf + part).length <= 60) {
+          buf += part;
+        } else {
+          if (buf) chunks.push(buf);
+          buf = part;
+        }
+      });
+      if (buf) chunks.push(buf);
+      if (!chunks.length) return;
+      const spd = rate < 0.8 ? 3 : 4;
+      const urlsList = chunks.map((ch, ci) => {
+        const enc = encodeURIComponent(ch);
+        const plainZh = ch.replace(/[，。！？、：；《》“”‘’·.,!?;:'"()（）\s]+/g, '');
+        return [
+          'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=web',
+          'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=wise&r=' + ci,
+          'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(plainZh || ch) + '&le=zh'
+        ];
+      });
+      playChunksOnAudio(audio, urlsList, rate < 0.8 ? 0.85 : 1.0, token, fromIdx => {
+        speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
+      });
+    },
+
+    stopAudio() {
+      playToken++;
+      clearWatchdog();
+      if (activeAudio) {
+        try {
+          activeAudio.onplaying = activeAudio.ontimeupdate = activeAudio.onloadedmetadata = activeAudio.onended = activeAudio.onerror = null;
+          activeAudio.pause();
+        } catch (e) {}
+        activeAudio = null;
+      }
+      if (synth && (synth.speaking || synth.pending)) { try { synth.cancel(); } catch (e) {} }
+    },
+
+    stop() {
+      Speech.stopAudio();
+      if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
+      Speech.stopRecord();
+    },
+
+    /** 本地录音（离线可用），供孩子录下自己的发音并回放对比原音 */
+    async startRecord(onStop, onError) {
+      if (!Speech.canRecord) { onError && onError('当前浏览器不支持本地录音'); return false; }
+      Speech.stopRecord();
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(mediaStream);
+        mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
+          if (audioChunks.length) {
+            if (lastAudioUrl) URL.revokeObjectURL(lastAudioUrl);
+            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            lastAudioUrl = URL.createObjectURL(blob);
+            onStop && onStop(lastAudioUrl);
+          } else {
+            onStop && onStop(null);
+          }
+          mediaRecorder = null;
+        };
+        mediaRecorder.start();
+        return true;
+      } catch (err) {
+        onError && onError('无法访问麦克风，请检查设备权限。');
+        return false;
+      }
+    },
+    stopRecord() {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        try { mediaRecorder.stop(); } catch (e) {}
+      } else if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+    },
+    isRecording() { return !!(mediaRecorder && mediaRecorder.state === 'recording'); },
+
+    listen(onResult, onError, onEnd) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { onError && onError('当前浏览器不支持在线语音识别，请使用“录音对比”和下方评分。'); return null; }
+      if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
+      const rec = new SR();
+      activeRec = rec;
+      rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
+      let got = false;
+      rec.onresult = e => {
+        got = true;
+        const alts = Array.from(e.results[0]).map(a => a.transcript);
+        onResult && onResult(alts);
+      };
+      rec.onerror = e => {
+        const map = {
+          'not-allowed': '没有麦克风权限，请在浏览器/系统设置中允许使用麦克风。',
+          'no-speech': '没有听到声音，请靠近麦克风大声读。',
+          'network': '在线识别服务连不上，请直接使用【本地录音对比】+ 评分。',
+          'aborted': '浏览器在线语音识别被中断，请直接使用【本地录音对比】+ 评分！',
+          'audio-capture': '没有检测到麦克风设备。'
+        };
+        onError && onError(map[e.error] || ('识别出错：' + e.error));
+      };
+      rec.onend = () => { if (activeRec === rec) activeRec = null; onEnd && onEnd(got); };
+      try { rec.start(); } catch (err) { onError && onError(String(err)); }
+      return rec;
+    },
+
+    score(target, spoken) {
+      const homophones = {
+        read: 'red', blew: 'blue', to: 'two', too: 'two', '2': 'two',
+        '1': 'one', won: 'one', '3': 'three', '4': 'four', 'for': 'four',
+        '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', ate: 'eight',
+        '9': 'nine', '10': 'ten', sea: 'see', c: 'see', u: 'you', r: 'are',
+        i: 'eye', know: 'no', bye: 'by', buy: 'by', son: 'sun', hear: 'here',
+        write: 'right', knew: 'new', wear: 'where', their: 'there', meet: 'meat',
+        week: 'weak', our: 'hour', flour: 'flower', bear: 'bare', pear: 'pair',
+        hi: 'high', tail: 'tale', dear: 'deer', wait: 'weight', mail: 'male'
+      };
+      const canon = w => homophones[w] || w;
+      const norm = s => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9' ]/g, ' ')
+        .replace(/\bi'm\b/g, 'i am').replace(/\bit's\b/g, 'it is').replace(/\bwhat's\b/g, 'what is').replace(/\bwho's\b/g, 'who is')
+        .replace(/\blet's\b/g, 'let us').replace(/\bshe's\b/g, 'she is').replace(/\bhe's\b/g, 'he is').replace(/\bi'd\b/g, 'i would')
+        .replace(/\bdon't\b/g, 'do not').replace(/\bcolor\b/g, 'colour')
+        .split(/\s+/).filter(Boolean);
+      const t = norm(target), s = norm(spoken);
+      const tc = t.map(canon), sc = s.map(canon);
+      const dp = Array.from({ length: t.length + 1 }, () => new Array(s.length + 1).fill(0));
+      for (let i = 1; i <= t.length; i++) for (let j = 1; j <= s.length; j++)
+        dp[i][j] = tc[i - 1] === sc[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+      const okSet = new Set(); let i = t.length, j = s.length;
+      while (i > 0 && j > 0) { if (tc[i - 1] === sc[j - 1]) { okSet.add(i - 1); i--; j--; } else if (dp[i - 1][j] >= dp[i][j - 1]) i--; else j--; }
+      const lcs = dp[t.length][s.length];
+      const extra = Math.max(0, s.length - lcs);
+      const acc = t.length ? Math.max(0, Math.round((lcs - extra * 0.25) / t.length * 100)) : 0;
+      return { acc: Math.min(100, acc), marks: t.map((w, k) => ({ w, ok: okSet.has(k) })) };
+    }
+  };
+  window.Speech = Speech;
+
+  /* ================= 三角洲真实游戏音效引擎（本地真实游戏 MP3 + Web Audio 兜底，支持 iOS 10+ / 安卓 / 电脑） ================= */
+  let audioCtx = null;
+  function getCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      try { audioCtx.resume(); } catch (e) {}
+    }
+    return audioCtx;
+  }
+  if (typeof document !== 'undefined') {
+    const unlock = () => { getCtx(); };
+    document.addEventListener('touchstart', unlock, { passive: true, once: true });
+    document.addEventListener('click', unlock, { passive: true, once: true });
+  }
+  function tone(ctx, freq, startOffset, dur, type, vol) {
+    const t = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'triangle';
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.16, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+  function playMp3(src, vol, fallbackFn) {
+    try {
+      const a = new Audio(src);
+      a.volume = vol != null ? vol : 0.9;
+      a.onerror = () => { if (fallbackFn) fallbackFn(); };
+      const p = a.play();
+      if (p && p.catch) p.catch(() => { if (fallbackFn) fallbackFn(); });
+    } catch (e) {
+      if (fallbackFn) fallbackFn();
+    }
+  }
+  function fallbackSuccess() {
+    try {
+      const ctx = getCtx();
+      if (!ctx) return;
+      tone(ctx, 1046.50, 0.00, 0.12, 'triangle', 0.16);
+      tone(ctx, 1567.98, 0.09, 0.18, 'triangle', 0.18);
+      tone(ctx, 2093.00, 0.18, 0.28, 'sine', 0.20);
+    } catch (e) {}
+  }
+  function fallbackFanfare() {
+    try {
+      const ctx = getCtx();
+      if (!ctx) return;
+      tone(ctx, 523.25, 0.00, 0.18, 'triangle', 0.18);
+      tone(ctx, 659.25, 0.12, 0.18, 'triangle', 0.18);
+      tone(ctx, 783.99, 0.24, 0.20, 'triangle', 0.20);
+      tone(ctx, 1046.50, 0.36, 0.45, 'triangle', 0.24);
+    } catch (e) {}
+  }
+  window.SoundFX = {
+    success() {
+      playMp3('assets/sfx/hit_confirm.mp3', 0.85, fallbackSuccess);
+    },
+    rankUp() {
+      playMp3('assets/sfx/rank_up.mp3', 0.95, fallbackFanfare);
+    },
+    gunUnlock() {
+      // 真实步枪上膛机械音 + 史诗军械库掉宝解锁音效
+      playMp3('assets/sfx/gun_cock.mp3', 0.95, fallbackSuccess);
+      setTimeout(() => playMp3('assets/sfx/gun_loot.mp3', 0.95, fallbackFanfare), 320);
+    },
+    extractWin() {
+      playMp3('assets/sfx/extract_win.mp3', 0.95, fallbackFanfare);
+    },
+    fanfare() {
+      playMp3('assets/sfx/rank_up.mp3', 0.95, fallbackFanfare);
+    }
+  };
+})();
+
+;
+/* === js\ai.js === */
+/*
+ * AI 视觉与文字引擎（支持多张照片同时识别！）：
+ * 1. 识别多张钉钉作业截图 / 家校本照片（或文字）-> 自动生成【学校当天作业清单】+【课外拓展作业清单】
+ * 2. 孩子拍 1~多张纸质作业照片 -> AI 自动检查对错，并用适合三年级孩子的语气逐步指导错题
+ * 注意：浏览器/iPhone 直接调用需要服务商支持 CORS 跨域，推荐【阿里通义千问】或【硅基流动】！
+ */
+(function () {
+  const PRESETS = {
+    modelscope:  { name: '🏆 魔搭社区 ModelScope（每天2000次长期免费 · 自动优选视觉模型）', baseUrl: 'https://api-inference.modelscope.cn/v1', model: 'Qwen/Qwen4-35B-A3B' },
+    siliconflow: { name: '硅基流动（GLM-4.1V-9B · 永久免费视觉模型）', baseUrl: 'https://api.siliconflow.cn/v1', model: 'THUDM/GLM-4.1V-9B-Thinking' },
+    qwen:        { name: '阿里百炼通义千问（Qwen-VL-Plus）', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-plus' },
+    custom:      { name: '自定义 OpenAI 兼容接口（需支持跨域）', baseUrl: '', model: '' }
+  };
+
+  // 实时对齐魔搭社区 API-Inference 在线 image-text-to-text 视觉多模态模型
+  const MODELSCOPE_VL_FALLBACKS = [
+    'Qwen/Qwen4-35B-A3B',
+    'Qwen/Qwen3.8-27B',
+    'Qwen/Qwen3.8-Flash-Next',
+    'ZhipuAI/GLM-5.3-Flash',
+    'deepseek-ai/DeepSeek-V4-Flash-Vision-Exp',
+    'Qwen/Qwen3.5-35B-A3B',
+    'OpenBMB/MiniCPM-V-4.7-35B-A3B',
+    'moonshotai/Kimi-K3.1-Pro'
+  ];
+
+  function getConfig() {
+    const c = (Store.state.settings && Store.state.settings.aiConfig) || {};
+    const prov = PRESETS[c.provider] ? c.provider : 'modelscope';
+    return {
+      provider: prov,
+      baseUrl: (c.baseUrl || PRESETS[prov].baseUrl).replace(/\/+$/, ''),
+      model: c.model || PRESETS[prov].model,
+      apiKey: (c.apiKey || '').trim()
+    };
+  }
+
+  /** 将图片 File 压缩为合适大小的 base64 DataURL */
+  function compressImage(file, maxSide, quality) {
+    maxSide = maxSide || 1200;
+    quality = quality || 0.8;
+    return new Promise((resolve, reject) => {
+      const rd = new FileReader();
+      rd.onerror = () => reject(new Error('读取图片失败'));
+      rd.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('图片格式无法解析'));
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+            else { w = Math.round(w * maxSide / h); h = maxSide; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    });
+  }
+
+  /** 将 DataURL 按字节预算压缩到云网关上限以内（< 70 KB，清晰度足够 OCR/批改） */
+  function fitDataUrl(dataUrl, maxChars) {
+    maxChars = maxChars || 70000;
+    if (!dataUrl || dataUrl.length <= maxChars) return Promise.resolve(dataUrl);
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        let maxSide = 960, q = 0.68, out = dataUrl;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        for (let step = 0; step < 5; step++) {
+          let w = img.width, h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+            else { w = Math.round(w * maxSide / h); h = maxSide; }
+          }
+          canvas.width = w; canvas.height = h;
+          ctx.drawImage(img, 0, 0, w, h);
+          out = canvas.toDataURL('image/jpeg', q);
+          if (out.length <= maxChars) break;
+          q = Math.max(0.42, q - 0.1);
+          maxSide = Math.round(maxSide * 0.82);
+        }
+        resolve(out);
+      };
+      img.src = dataUrl;
+    });
+  }
+
+  /** 调用 OpenAI 兼容多模态接口（未填本地 Key 时自动走腾讯云免 Key AI 代理，自动分片防 413！） */
+  async function callVision(prompt, images) {
+    const cfg = getConfig();
+    const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
+
+    // 魔搭接口在浏览器端会触发 CORS 跨域拦截，因此未填 Key 或使用默认魔搭时统一走腾讯云免 Key 代理
+    if (!cfg.apiKey || cfg.provider === 'modelscope' || /modelscope\.cn/i.test(cfg.baseUrl)) {
+      const CB_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+      const fitted = [];
+      const perBudget = list.length <= 1 ? 62000 : 52000;
+      for (let i = 0; i < list.length; i++) fitted.push(await fitDataUrl(list[i], perBudget));
+      let bodyObj;
+      if (fitted.length <= 1 && JSON.stringify({ action: 'vision', prompt, images: fitted }).length < 85000) {
+        bodyObj = { action: 'vision', prompt, images: fitted };
+      } else {
+        const jobId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        for (let i = 0; i < fitted.length; i++) {
+          const cr = await fetch(CB_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'chunk', jobId, idx: i, img: fitted[i] })
+          }).catch(e => { throw new Error('上传图片分片失败：' + (e.message || '网络异常')); });
+          if (!cr.ok) throw new Error('上传图片失败（HTTP ' + cr.status + '）');
+        }
+        bodyObj = { action: 'vision', jobId, count: fitted.length, prompt };
+      }
+      let res, lastNetErr = '';
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          res = await fetch(CB_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyObj)
+          });
+          if (res.ok || res.status < 500) break;
+          lastNetErr = 'HTTP ' + res.status;
+        } catch (e) {
+          lastNetErr = e.message || '网络异常';
+          res = null;
+        }
+      }
+      if (!res) throw new Error('云端免 Key AI 暂不可达（' + lastNetErr + '），请稍候重试。');
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.content) return data.content;
+      throw new Error(data.msg || ('云端 AI 接口返回错误（HTTP ' + res.status + '）'));
+    }
+
+    if (/bigmodel\.cn/i.test(cfg.baseUrl)) {
+      throw new Error('智谱官网接口(open.bigmodel.cn)禁止手机/浏览器直接跨域访问，请在下方切换为【魔搭社区】或留空使用默认免 Key AI！');
+    }
+
+    const content = [{ type: 'text', text: prompt }];
+    list.forEach(url => content.push({ type: 'image_url', image_url: { url } }));
+
+    // 魔搭社区模型列表会定期升级，如果当前模型报 no provider supported，自动轮换尝试下一个可用视觉模型并记住！
+    const candidates = [cfg.model];
+    if (/modelscope\.cn/i.test(cfg.baseUrl)) {
+      MODELSCOPE_VL_FALLBACKS.forEach(m => { if (!candidates.includes(m)) candidates.push(m); });
+    }
+
+    let lastErr = '';
+    for (let i = 0; i < candidates.length; i++) {
+      const modelId = candidates[i];
+      let res;
+      try {
+        res = await fetch(cfg.baseUrl + '/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.apiKey },
+          body: JSON.stringify({
+            model: modelId,
+            temperature: 0.2,
+            messages: [{ role: 'user', content }]
+          })
+        });
+      } catch (e) {
+        throw new Error('网络或跨域请求被拦截（' + (e.message || 'Load failed') + '）。请检查手机网络是否正常。');
+      }
+
+      if (res.ok) {
+        // 如果自动回退到了新的可用模型，自动保存下来，以后直接命中不再试错
+        if (modelId !== cfg.model && Store.state.settings && Store.state.settings.aiConfig) {
+          Store.state.settings.aiConfig.model = modelId;
+          Store.save();
+        }
+        const data = await res.json();
+        const msg = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (!msg) throw new Error('AI 未返回有效内容');
+        return typeof msg === 'string' ? msg : JSON.stringify(msg);
+      }
+
+      const txt = await res.text().catch(() => '');
+      lastErr = 'AI 接口返回错误（HTTP ' + res.status + '）：' + txt.slice(0, 140);
+      // 当模型下线、不支持或限流拥堵(429/503)时自动尝试下一个候选模型
+      if (res.status === 429 || res.status === 503 || ((res.status === 400 || res.status === 404 || res.status === 422) && /no provider supported|Invalid model|not found|not support|vision|image|multimodal/i.test(txt))) {
+        continue;
+      }
+      throw new Error(lastErr);
+    }
+    throw new Error(lastErr || '没有找到可用的视觉模型，请在魔搭模型库复制一个支持 API-Inference 的 VL 模型 ID');
+  }
+
+  /** 本地免 Key 智能拆单 */
+  function parseTextLocal(rawText) {
+    const lines = String(rawText || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const school = [];
+    let curSub = 'chinese';
+    const detectSub = s => {
+      if (/语文|生字|课文|古诗|背诵|默写|习作|日记|阅读/.test(s)) return 'chinese';
+      if (/数学|口算|竖式|脱式|计算|练习册|应用题|算式/.test(s)) return 'math';
+      if (/英语|单词|字母|跟读|听写|unit|pep|english/i.test(s)) return 'english';
+      if (/科学|实验|观察|天气|蚕|水|空气/.test(s)) return 'science';
+      return null;
+    };
+    lines.forEach(line => {
+      const subHit = detectSub(line);
+      if (subHit) curSub = subHit;
+      const cleaned = line.replace(/^【?([语数英科][文学语]?|今日|家庭|书面)?作业】?[:：]?\s*/, '').trim();
+      if (!cleaned || /^(今天|今日|各位家长|大家好|同学们|收到请回复|请家长)/.test(cleaned)) return;
+      const parts = cleaned.split(/(?=(?:^|\s)(?:[1-9]\.|[①②③④⑤⑥⑦⑧⑨]|（[1-9]）|\([1-9]\)))/).map(x => x.trim()).filter(Boolean);
+      parts.forEach(p => {
+        const text = p.replace(/^(?:[1-9][\.、]|[①②③④⑤⑥⑦⑧⑨]|（[1-9]）|\([1-9]\))\s*/, '').trim();
+        if (text.length >= 2) {
+          school.push({ id: Store.uid(), subject: detectSub(text) || curSub, text, done: false, feedback: '' });
+        }
+      });
+    });
+
+    const extra = [
+      { id: Store.uid(), subject: 'math', text: '在软件里完成 1 局【⚡ 极速口算靶场】锻炼计算速度', action: 'oral', done: false },
+      { id: Store.uid(), subject: 'english', text: '在软件里跟读 5 个本单元英语单词（【🎧 英语无线电复读】）', action: 'repeat', done: false },
+      { id: Store.uid(), subject: 'chinese', text: '课外自主阅读 20 分钟，并向爸爸妈妈复述一个有趣的情节', action: '', done: false }
+    ];
+    if (school.some(x => x.subject === 'science')) {
+      extra.push({ id: Store.uid(), subject: 'science', text: '在软件【📖 课本同步】中做 10 道本单元科学拓展练习题', action: 'learn', done: false });
+    }
+    return { school, extra };
+  }
+
+  /** 强制把合并在一起的编号/分号作业（如 "1.xxx 2.yyy 3.zzz" 或 "a; b; c"）拆成独立逐条任务（兼容 iOS 10，不使用正则后行断言） */
+  function splitAtomicTasks(text) {
+    let s = String(text || '').replace(/\r/g, '\n').trim();
+    if (!s) return [];
+    // 在编号前插入统一分隔符（跳过小数/页码如 p56、2-3、3.5）
+    s = s.replace(/(^|[\s。；;，,！!\n])([1-9]\d?\s*[\.、\)）]|[①②③④⑤⑥⑦⑧⑨⑩]|[\(（][1-9]\d?[\)）])/g, '\n$2');
+    // 分号也作为独立任务分隔符
+    s = s.replace(/[;；]+/g, '\n');
+    const rawParts = s.split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const out = [];
+    rawParts.forEach(p => {
+      const cleaned = p
+        .replace(/^([1-9]\d?\s*[\.、\)）]|[①②③④⑤⑥⑦⑧⑨⑩]|[\(（][1-9]\d?[\)）])\s*/, '')
+        .replace(/^[。，、；;：:\-—\s]+/, '')
+        .trim();
+      if (cleaned.length >= 2) out.push(cleaned);
+    });
+    return out.length ? out : [String(text || '').trim()];
+  }
+
+  /** AI 识别多张钉钉作业截图/家校本照片或文字 -> 返回 { school, extra } */
+  async function parseDingTalkHomework(images, rawText) {
+    const list = Array.isArray(images) ? images.filter(Boolean) : (images ? [images] : []);
+    const cfg = getConfig();
+    if (!list.length && rawText && !cfg.apiKey) {
+      return parseTextLocal(rawText);
+    }
+    const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const buildPrompt = (imgCount, extraTxt) => `你是一位严谨的小学${gl}班主任助手。请仔细阅读${imgCount ? `这 ${imgCount} 张老师布置作业的截图/手写家校本照片` : '以下老师布置的作业文字'}，提取出所有学校作业并严格按下面 JSON 格式返回（不要输出任何 markdown 代码块之外的多余解释）：
+{
+  "school": [
+    { "subject": "chinese|math|english|science|other", "text": "单条具体作业要求（去掉开头1.2.序号，保留页码和题号）" }
+  ]
+}
+严格要求（必须遵守）：
+1. 【逐条拆分铁律】：哪怕同一科目下面有 1. 2. 3. 多项作业，也**必须拆成多条独立的 JSON 对象**，绝不允许把两项及以上作业合并在同一条 text 里！
+   例如语文老师发了“1.完成励耘天天练第21课 2.词语表第21课抄2遍 3.背诵第21课第2自然段上传视频”，必须输出 3 条独立对象：
+   - {"subject":"chinese","text":"完成励耘天天练第21课"}
+   - {"subject":"chinese","text":"词语表第21课的词语各抄写2遍"}
+   - {"subject":"chinese","text":"背诵第21课第2自然段并上传视频"}
+2. 钉钉里老师发完文字后常附带绿色“家校本”卡片重复其中某一条，请自动去重，不遗漏也不重复。
+3. 跳过“语回/数回/英回”标题、成绩统计、已完成人数、截止时间、通知寒暄等非作业内容。
+${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
+
+    const rawSchool = [];
+    const parseOneReply = reply => {
+      const m = String(reply || '').match(/\{[\s\S]*\}/);
+      if (!m) return [];
+      try {
+        const obj = JSON.parse(m[0]);
+        return Array.isArray(obj.school) ? obj.school : [];
+      } catch (e) { return []; }
+    };
+
+    // 多张截图并发逐张识图（每张 4~6 秒，彻底避免 4 张图塞在一次请求里超过云函数 30 秒超时报 Load failed！）
+    if (list.length > 1) {
+      const tasks = list.map((img, idx) =>
+        callVision(buildPrompt(1, idx === 0 ? rawText : ''), [img])
+          .then(parseOneReply)
+          .catch(() => [])
+      );
+      const settled = await Promise.all(tasks);
+      settled.forEach(arr => arr.forEach(x => rawSchool.push(x)));
+      if (!rawSchool.length) throw new Error('多张照片识别均超时，请稍候重试或每次上传 1~2 张');
+    } else {
+      const reply = await callVision(buildPrompt(list.length, rawText), list);
+      const items = parseOneReply(reply);
+      if (!items.length && !rawText) throw new Error('AI 返回格式无法解析，请重试');
+      items.forEach(x => rawSchool.push(x));
+    }
+
+    const school = [];
+    const seenKeys = [];
+    rawSchool.forEach(x => {
+      const sub = ['chinese', 'math', 'english', 'science', 'other'].includes(x.subject) ? x.subject : 'other';
+      const parts = splitAtomicTasks(x.text);
+      parts.forEach(part => {
+        const key = sub + '|' + part.replace(/[\s。，、；;：:!！?？]/g, '');
+        if (!part || seenKeys.includes(key)) return;
+        seenKeys.push(key);
+        school.push({ id: Store.uid(), subject: sub, text: part, action: '', done: false, feedback: '' });
+      });
+    });
+    const extra = (window.Store && Store.defaultExtra) ? Store.defaultExtra() : [];
+    if (!school.length && rawText) return parseTextLocal(rawText);
+    return { school, extra };
+  }
+
+  /** AI 拍照检查孩子的纸质作业（支持 1~多张照片），先严格核对科目与内容是否相符，再批改并分步指导错题 */
+  async function checkHomeworkPhoto(taskText, subjectName, photos) {
+    const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
+    const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const prompt = `你是一位严谨、温柔、专业的小学${gl}辅导老师（三角洲特训营教官）。
+本项待检查作业为：【${subjectName}】${taskText}。孩子上传了 ${list.length} 张照片。
+
+【第一步·严格核验真伪与科目（最优先，必须严格执行）】：
+请先判断照片里的实际内容是否与要求科目【${subjectName}】及任务【${taskText}】相符：
+- 如果传错了科目（例如要求数学作业但拍了语文生字/英语单词，或要求语文作业但拍了数学算式）；
+- 或者拍了无关照片（桌面、玩具、人脸、糊到看不清）、空白未写作业、明显未完成；
+则**严禁判为全对**！结论必须写【🚫 照片不符】（正文中不要出现“全对/全部正确”字样），并在点评中明确指出“照片实际是XX，请重新拍摄【${subjectName}】作业”。
+
+【第二步·若科目与内容相符，再批改对错】：
+请用**简短点睛**的方式输出（总字数控制在 120 字以内），严格按下面 3 行格式：
+1. 结论：开头必须且只能四选一：【✅ 全对】、【⚠️ 部分错误】、【❌ 错题较多】或【🚫 照片不符】。
+2. 点评：
+   - 若【🚫 照片不符】：1句话指出实际拍成了什么，提醒重拍正确科目作业；
+   - 若【✅ 全对】：只用 1~2 句具体表扬亮点；
+   - 若有错题：只用 1~2 句简要点出第几题错在哪里并给思路提示（不要直接甩答案）。
+3. 🌟 鼓励：写 1 句温暖鼓励或提醒${gl}孩子的话（会用语音朗读给孩子听）。`;
+
+    return await callVision(prompt, list);
+  }
+
+  window.AIHelper = {
+    PRESETS,
+    getConfig,
+    hasKey() { return !!getConfig().apiKey; },
+    compressImage,
+    askText(prompt) { return callVision(prompt, []); },
+    parseTextLocal,
+    parseDingTalkHomework,
+    checkHomeworkPhoto
+  };
+})();
+
+;
+/* === js\maic.js === */
+/*
+ * 三角洲小队多角色互动白板课堂（移植自清华 OpenMAIC 核心多智能体互动教学引擎）
+ * 角色：威龙教官（主讲画图） + 红狼（战友提问/排坑） + 蜂医（口诀总结）
+ * 支持：
+ *   1. 任意错题 / 考卷复盘 / 奥数题 → AI 即时生成 4 幕多角色互动白板微课（带随堂点选互动 + 语音朗读）
+ *   2. 课本同步预习 → 2 分钟三角洲小队互动微课（自动按单元缓存）
+ *   3. 100% 兼容老款 iPad 4 (iOS 10.3.4)，网络异常时自动平滑降级本地多角色剧本，永不白屏
+ */
+(function () {
+  const CACHE_KEY = 'df_maic_cache_v1';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const ROLES = {
+    weilong: { id: 'weilong', name: '威龙教官', tag: '主讲教官', img: 'assets/delta/op_weilong.jpg', color: '#34d399' },
+    wolf:    { id: 'wolf',    name: '红狼',     tag: '提问战友', img: 'assets/delta/op_wolf.jpg',    color: '#f59e0b' },
+    stinger: { id: 'stinger', name: '蜂医',     tag: '口诀总结', img: 'assets/delta/op_stinger.jpg', color: '#38bdf8' }
+  };
+
+  function loadCache() {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveCache(key, script) {
+    try {
+      const db = loadCache();
+      db[key] = { t: Date.now(), script };
+      const keys = Object.keys(db);
+      if (keys.length > 24) {
+        keys.sort((a, b) => (db[a].t || 0) - (db[b].t || 0));
+        keys.slice(0, keys.length - 24).forEach(k => delete db[k]);
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify(db));
+    } catch (e) {}
+  }
+  function getCache(key) {
+    const db = loadCache();
+    return (db[key] && db[key].script) ? db[key].script : null;
+  }
+
+  function extractJson(txt) {
+    if (!txt) return null;
+    const s = String(txt).trim();
+    const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const body = fence ? fence[1].trim() : s;
+    const i = body.indexOf('{'), j = body.lastIndexOf('}');
+    if (i < 0 || j <= i) return null;
+    try { return JSON.parse(body.slice(i, j + 1)); } catch (e) { return null; }
+  }
+
+  /** 将奥数内置矢量动画自动升级为 OpenMAIC 三角洲 3 角色互动课堂 */
+  function enrichBuiltInAnim(q, hintOnly) {
+    const raw = (q.anim && Array.isArray(q.anim.steps)) ? q.anim.steps : [];
+    const ansText = window.QB ? QB.answerText(q) : String(q.a || '');
+    if (hintOnly) {
+      return {
+        title: (q.anim && q.anim.title) || '🧑‍🏫 教官黑板思路提示',
+        source: 'builtin',
+        steps: [
+          Object.assign({}, raw[0] || { visual: 'formula', data: { lines: [String(q.q || '').slice(0, 72)], rule: '先圈出题目里的关键条件！' }, caption: '第一步：先画出题意图示。', say: '我们先画图把题目条件看清楚！' }, { speaker: 'weilong' }),
+          {
+            speaker: 'wolf',
+            visual: 'formula',
+            data: {
+              lines: ['🦊 红狼提醒：我已经看懂教官画的图啦！', '✏️ 现在轮到特种兵自己动脑算一算最终答案～'],
+              rule: '💡 不剧透提示：关掉黑板选出你的答案，交卷后还能看小队完整讲解与必背口诀！'
+            },
+            caption: '红狼：教官的图画得太清楚了！特种兵快去选答案吧，交卷后我们再揭晓完整算式！',
+            say: '教官的图画得太清楚了！特种兵快去算一算选出答案吧，交卷后我们再揭晓完整算式！'
+          }
+        ]
+      };
+    }
+    const out = [];
+    raw.forEach((st, idx) => {
+      const sp = idx === 0 ? 'weilong' : (idx === raw.length - 1 ? 'stinger' : 'wolf');
+      const copy = Object.assign({}, st, { speaker: sp });
+      // 在第 2 幕自动插入一道轻量随堂互动，增强参与感
+      if (idx === 1 && q.o && q.o.length >= 2) {
+        const wrongOpt = q.o.find(x => String(x) !== String(ansText)) || q.o[0];
+        const two = Math.random() < 0.5 ? [String(ansText), String(wrongOpt)] : [String(wrongOpt), String(ansText)];
+        copy.quiz = {
+          q: '🎯 威龙教官随堂点名：根据黑板上的图，你觉得正确答案更可能是哪一个？',
+          opts: two,
+          ans: two.indexOf(String(ansText)),
+          rightSay: '漂亮！特种兵一下就看穿了规律，太强了！',
+          wrongSay: '别急，红狼刚才也差点选错，再仔细看看黑板上的图和数量关系，再选一次！'
+        };
+      }
+      out.push(copy);
+    });
+    return { title: (q.anim && q.anim.title) || '🎬 三角洲小队互动微课', source: 'builtin', steps: out };
+  }
+
+  /** 离线/兜底本地多角色剧本（零网络也能 100% 开课） */
+  function fallbackQuestionScript(q) {
+    const ansText = window.QB ? QB.answerText(q) : String(q.a || '');
+    const stem = String(q.q || '').replace(/\s+/g, ' ').slice(0, 90);
+    const exp = String(q.e || '按步骤仔细检查关键条件，就能稳稳做对！');
+    const wrongOpt = (q.o && q.o.find(x => String(x) !== String(ansText))) || '再想想看';
+    const opts = [String(ansText), String(wrongOpt)];
+    if (Math.random() < 0.5) opts.reverse();
+    return {
+      title: '🎬 三角洲小队错题精讲',
+      source: 'local',
+      steps: [
+        {
+          speaker: 'weilong',
+          visual: 'steps',
+          data: { items: ['① 读清题干：' + stem, '② 锁定考点：圈出关键词、数字或单位', '③ 稳扎稳打推导，不凭感觉瞎猜'] },
+          caption: '威龙教官：全队集合！咱们先一起审题，把这道题的关键条件圈出来。',
+          say: '全队集合！我们先一起审题，把题目里的关键数字和条件圈出来。'
+        },
+        {
+          speaker: 'wolf',
+          visual: 'compare',
+          data: { bad: '容易踩坑：看漏关键词或直接凭直觉蒙一个', good: '正确突破口：' + exp.slice(0, 56) },
+          caption: '红狼：教官等等！我刚才也差点掉坑里了，原来关键在这里！特种兵来帮我选一下？',
+          say: '教官等等！我刚才也差点掉坑里了！特种兵，你先帮我选一下正确答案是哪一个？',
+          quiz: {
+            q: '🎯 随堂小提问：结合刚才的突破口，这道题的正确答案是？',
+            opts,
+            ans: opts.indexOf(String(ansText)),
+            rightSay: '太棒了！红狼给你点赞，完全选对了！',
+            wrongSay: '再看一下绿色框里的正确突破口，换一个选项试试！'
+          }
+        },
+        {
+          speaker: 'stinger',
+          visual: 'formula',
+          data: { lines: ['✅ 正确答案：' + ansText, '💡 核心解析：' + exp], rule: '🩺 蜂医通关口诀：先圈关键词，再对照条件验证，绝不丢冤枉分！' },
+          caption: '蜂医：漂亮通关！记住这句解析，下次遇到同类题直接一枪秒杀！',
+          say: '正确答案是：' + ansText + '。' + exp.replace(/[×]/g, '乘').replace(/÷/g, '除以')
+        }
+      ]
+    };
+  }
+
+  function fallbackLessonScript(subName, unit) {
+    const pts = (unit.keypoints || unit.points || []).slice(0, 4);
+    const lessons = (unit.lessons || []).slice(0, 4);
+    const firstPt = pts[0] || '先抓住本单元的核心主题与重点';
+    return {
+      title: `🎬 小队预习微课 · ${unit.title}`,
+      source: 'local',
+      steps: [
+        {
+          speaker: 'weilong',
+          visual: 'steps',
+          data: { items: pts.length ? pts.map((p, i) => `考点 ${i + 1}：${p}`) : ['通读本单元标题与核心目标', '圈出重点概念、字词或公式'] },
+          caption: `欢迎来到《${subName}》${unit.title}！今天咱们用 2 分钟把核心考点拿下。`,
+          say: `欢迎来到${subName}，${unit.title}！今天威龙教官带你用两分钟把核心考点全部拿下。`
+        },
+        {
+          speaker: 'wolf',
+          visual: 'table',
+          data: {
+            headers: ['本单元课文 / 专题', '预习要求'],
+            rows: lessons.length
+              ? lessons.map(w => [String(w), '读熟核心概念与例题'])
+              : pts.slice(0, 3).map((p, i) => ['必会要点 ' + (i + 1), p])
+          },
+          caption: '教官，本单元的重点目录我整理成表格了！先考考特种兵记住核心要点了吗？',
+          say: '教官，我已经把本单元最容易考的重点整理到白板表格里了！先来回答一个小问题吧！',
+          quiz: {
+            q: '🎯 随堂小检测：学习本单元时，下面哪一项是我们的重点目标？',
+            opts: [firstPt.slice(0, 26), '不用看课本，直接凭感觉猜答案'],
+            ans: 0,
+            rightSay: '完全正确！红狼给你点赞，抓准重点就能稳稳通关！',
+            wrongSay: '哈哈，可不能凭感觉瞎猜哦，看看上面第一项再选一次！'
+          }
+        },
+        {
+          speaker: 'stinger',
+          visual: 'formula',
+          data: {
+            lines: ['📘 本课目标：' + unit.title, '🎯 下一步：马上挑战 5 道预习闯关题（+¥0.05）'],
+            rule: '🩺 蜂医口诀：先看白板抓主干，再做 5 题稳通关！'
+          },
+          caption: '预习侦察完成！现在关掉黑板去完成 5 道预习题，直接拿赏金并解锁同步作战！',
+          say: '预习侦察完成！现在去挑战5道预习题，轻松拿赏金！'
+        }
+      ]
+    };
+  }
+
+  /** 调用现有腾讯云免费大模型即时生成 OpenMAIC 4 幕多角色互动剧本 */
+  async function generateQuestionScriptAI(q) {
+    const gl = window.Course ? Course.gradeLabel() : '三年级';
+    const ansText = window.QB ? QB.answerText(q) : String(q.a || '');
+    const prompt = `你是小学${gl}《三角洲特训营》多角色互动微课导演。请把下面这道题编排成 4 幕“威龙教官(weilong) + 红狼战友(wolf) + 蜂医总结官(stinger)”的互动白板小课堂，必须严格只输出纯 JSON（不要任何额外解释文字）：
+
+题目：${String(q.q || '')}
+正确答案：${ansText}
+参考解析：${String(q.e || '')}
+
+要求：
+1. 语言亲切、生动、像老师和同学对话，适合小学${gl}孩子，每幕 say 语音控制在 25~50 字（口语化，不要出现英文符号或×÷，乘号写“乘”，除号写“除以”）。
+2. 第 1 幕 speaker="weilong"（审题拆条件，visual="steps"）；
+3. 第 2 幕 speaker="wolf"（红狼提出孩子最容易犯的典型错误/疑问，visual="compare"，并必须带一个 quiz 随堂2选1小互动让孩子点选）；
+4. 第 3 幕 speaker="weilong"（分步正解板书，visual="formula"）；
+5. 第 4 幕 speaker="stinger"（蜂医给1句必背口诀+夸奖，visual="formula"）。
+
+JSON 严格格式：
+{
+  "title": "🎬 简短有趣的6~12字课题名",
+  "steps": [
+    {
+      "speaker": "weilong",
+      "visual": "steps",
+      "data": { "items": ["① ...", "② ...", "③ ..."] },
+      "caption": "黑板底部简短字幕",
+      "say": "威龙教官口语配音"
+    },
+    {
+      "speaker": "wolf",
+      "visual": "compare",
+      "data": { "bad": "红狼常见错法", "good": "正确思路提示" },
+      "caption": "红狼提问字幕",
+      "say": "红狼口语配音",
+      "quiz": {
+        "q": "随堂小问题？",
+        "opts": ["选项A", "选项B"],
+        "ans": 0,
+        "rightSay": "答对时的夸奖配音",
+        "wrongSay": "答错时的温柔提示配音"
+      }
+    },
+    {
+      "speaker": "weilong",
+      "visual": "formula",
+      "data": { "lines": ["步骤1...", "步骤2...", "✅ 答案：${ansText}"], "rule": "核心方法总结" },
+      "caption": "正解字幕",
+      "say": "威龙正解配音"
+    },
+    {
+      "speaker": "stinger",
+      "visual": "formula",
+      "data": { "lines": ["🏆 通关秘诀：..."], "rule": "💡 必背口诀：..." },
+      "caption": "蜂医口诀字幕",
+      "say": "蜂医口诀配音"
+    }
+  ]
+}`;
+    const raw = await Promise.race([
+      AIHelper.askText(prompt),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
+    ]);
+    const parsed = extractJson(raw);
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('剧本解析失败');
+    parsed.source = 'ai';
+    return parsed;
+  }
+
+  async function generateLessonScriptAI(subName, unit) {
+    const gl = window.Course ? Course.gradeLabel() : '三年级';
+    const pts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
+    const lessons = (unit.lessons || []).join('、').slice(0, 120);
+    const prompt = `你是小学${gl}《三角洲特训营》多角色互动微课导演。请为《${subName}》${unit.title} 编写 1 节 2 分钟、共 4 幕的“威龙教官(weilong) + 红狼战友(wolf) + 蜂医总结官(stinger)”互动白板预习微课，严格只输出纯 JSON：
+
+单元：${unit.title}
+课文/专题：${lessons || '本单元核心内容'}
+核心要点：${pts || '本单元重点基础概念与应用'}
+
+要求：
+1. 适合小学${gl}孩子，每幕 say 口语配音 25~50 字，生动有趣；
+2. 第 1 幕 weilong（visual="steps"，列出本课2~3个核心目标）；
+3. 第 2 幕 wolf（visual="compare"，红狼提出本课最容易搞混的易错点，并带 1 道超简单的 2 选 1 随堂 quiz 互动）；
+4. 第 3 幕 weilong（visual="table"，headers 2列 + rows 3行，汇总重点知识/例题/字词）；
+5. 第 4 幕 stinger（visual="formula"，给出 1 句预习必背口诀）。
+
+JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger", "visual": "steps|compare|table|formula", "data": {...}, "caption": "...", "say": "...", "quiz": ... } ] }`;
+    const raw = await Promise.race([
+      AIHelper.askText(prompt),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
+    ]);
+    const parsed = extractJson(raw);
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('微课解析失败');
+    parsed.source = 'ai';
+    return parsed;
+  }
+
+  /** 渲染白板画面（同时兼容 OpenMAIC 5 类新画布 + 6 类奥数原生 SVG 动画，100% iOS 10 安全） */
+  function renderVisual(st) {
+    const d = st.data || {};
+    if (st.visual === 'steps') {
+      const items = Array.isArray(d.items) ? d.items : [];
+      return `<div class="maic-steps">${items.map((txt, i) => `
+        <div class="maic-step-row">
+          <span class="maic-step-num">${i + 1}</span>
+          <span class="maic-step-txt">${esc(txt)}</span>
+        </div>`).join('')}</div>`;
+    }
+    if (st.visual === 'compare') {
+      return `<div class="maic-cmp">
+        <div class="maic-cmp-box bad"><div class="maic-cmp-hd">❌ 红狼常见误区</div><div class="maic-cmp-bd">${esc(d.bad || '')}</div></div>
+        <div class="maic-cmp-box good"><div class="maic-cmp-hd">✅ 威龙正确思路</div><div class="maic-cmp-bd">${esc(d.good || '')}</div></div>
+      </div>`;
+    }
+    if (st.visual === 'table') {
+      const h = Array.isArray(d.headers) ? d.headers : ['重点', '要点'];
+      const rows = Array.isArray(d.rows) ? d.rows : [];
+      return `<table class="maic-tbl">
+        <tr>${h.map(x => `<th>${esc(x)}</th>`).join('')}</tr>
+        ${rows.map(r => `<tr>${(Array.isArray(r) ? r : [r, '']).map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}
+      </table>`;
+    }
+    if (st.visual === 'trees') {
+      const n = d.gaps || 5, stepX = 300 / n;
+      let svg = `<svg viewBox="0 0 360 120" style="width:100%;max-width:360px;height:125px"><line x1="30" y1="88" x2="330" y2="88" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>`;
+      for (let i = 0; i < n; i++) {
+        const x1 = 30 + i * stepX, x2 = x1 + stepX;
+        svg += `<line x1="${x1}" y1="82" x2="${x1}" y2="94" stroke="#94a3b8" stroke-width="2"/><text x="${(x1 + x2) / 2}" y="108" fill="#a7f3d0" font-size="11" text-anchor="middle">${d.dist}m</text>`;
+      }
+      svg += `<line x1="330" y1="82" x2="330" y2="94" stroke="#94a3b8" stroke-width="2"/>`;
+      if (d.showTrees) {
+        const startI = d.mode === 'none' ? 1 : 0;
+        const endI = d.mode === 'both' ? n : n - 1;
+        for (let i = startI; i <= endI; i++) svg += `<text x="${30 + i * stepX}" y="68" font-size="24" text-anchor="middle">🌳</text>`;
+      }
+      return svg + `</svg>`;
+    }
+    if (st.visual === 'bars') {
+      const wA = 220, wB = Math.max(70, Math.round(220 * ((d.valB || 1) / Math.max(1, d.valA || 2))));
+      return `<svg viewBox="0 0 360 130" style="width:100%;max-width:360px;height:130px">
+        <text x="14" y="42" fill="#fde047" font-size="14" font-weight="bold">${esc(d.labelA || '甲')}</text>
+        <rect x="65" y="24" width="${wB}" height="24" rx="6" fill="#34d399"/>
+        <rect x="${65 + wB}" y="24" width="${wA - wB}" height="24" rx="6" fill="${d.phase === 2 && !d.askBig ? '#ef4444' : '#f59e0b'}"/>
+        <text x="${65 + wB + (wA - wB) / 2}" y="40" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">+${esc(d.diff)}</text>
+        <text x="14" y="92" fill="#93c5fd" font-size="14" font-weight="bold">${esc(d.labelB || '乙')}</text>
+        <rect x="65" y="74" width="${wB}" height="24" rx="6" fill="#38bdf8"/>
+        ${d.phase === 2 && d.askBig ? `<rect x="${65 + wB}" y="74" width="${wA - wB}" height="24" rx="6" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="4,3"/><text x="${65 + wB + (wA - wB) / 2}" y="90" fill="#fde047" font-size="11" text-anchor="middle">补${esc(d.diff)}</text>` : ''}
+        <text x="300" y="64" fill="#fef08a" font-size="13" font-weight="bold">共 ${esc(d.sum)}</text>
+      </svg>`;
+    }
+    if (st.visual === 'chicken_rabbit') {
+      let row = '';
+      const cnt = Math.min(10, d.heads || 6);
+      for (let i = 0; i < cnt; i++) {
+        const isRab = d.phase === 2 && i < (d.rabbits || 0);
+        row += `<div style="display:inline-block;margin:4px 6px;text-align:center"><div style="font-size:28px">${isRab ? '🐰' : '🐔'}</div><div style="font-size:11px;color:${isRab ? '#fde047' : '#a7f3d0'}">${isRab ? '4条腿(+2)' : '2条腿'}</div></div>`;
+      }
+      return `<div style="text-align:center">${row}<div style="margin-top:8px;font-size:13px;color:#fde047;font-weight:bold">${d.phase === 1 ? `全当成鸡：${d.heads}×2 = ${d.allChickenLegs} 条腿` : `多出 ${d.extraLegs} 条腿 → 换出 ${d.rabbits} 只兔子！`}</div></div>`;
+    }
+    if (st.visual === 'cycle') {
+      const pat = d.pattern || [];
+      const targetIdx = d.rem === 0 ? pat.length - 1 : d.rem - 1;
+      const balls = pat.map((c, idx) => `<div style="display:inline-block;margin:0 8px;text-align:center">
+        <div style="width:40px;height:40px;line-height:36px;border-radius:50%;background:${c.hex};border:${d.highlight && idx === targetIdx ? '4px solid #fde047' : '2px solid #fff'};font-weight:900;color:#fff;font-size:15px">${esc(c.name)}</div>
+        <div style="font-size:11px;color:#cbd5e1;margin-top:4px">第${idx + 1}个</div>
+      </div>`).join('');
+      return `<div style="text-align:center"><div style="font-size:12px;color:#a7f3d0;margin-bottom:10px">循环周期 = ${d.k}</div><div>${balls}</div>${d.highlight ? `<div style="margin-top:10px;font-size:14px;color:#fde047;font-weight:bold">${d.pos} ÷ ${d.k} = ${d.groups} 组 …… 余 ${d.rem}</div>` : ''}</div>`;
+    }
+    if (st.visual === 'flow') {
+      const arrow = d.reverse ? '⬅' : '➡';
+      return `<div style="text-align:center;font-size:15px;font-weight:bold;line-height:2.2">
+        <div style="color:${d.reverse ? '#fde047' : '#a7f3d0'}">${d.reverse ? '⏪ 火车倒着开（加变减，乘变除）' : '⏩ 按题意正着画'}</div>
+        <div style="font-size:17px;margin-top:6px">
+          <span style="padding:4px 10px;border-radius:8px;background:#1e3a2f;border:1px solid #34d399">${esc(d.start)}</span>
+          <span style="margin:0 5px;color:#fde047">${arrow} ${d.reverse ? '÷' + d.mul : '×' + d.mul}</span>
+          <span style="padding:4px 10px;border-radius:8px;background:#1e3a2f;border:1px solid #34d399">${d.reverse ? esc(d.mid) : '?'}</span>
+          <span style="margin:0 5px;color:#fde047">${arrow} ${d.reverse ? '-' + d.add : '+' + d.add}</span>
+          <span style="padding:4px 10px;border-radius:8px;background:#3b2414;border:1px solid #fbbf24;color:#fde047">${esc(d.end)}</span>
+        </div>
+      </div>`;
+    }
+    if (st.visual === 'segments') {
+      const n = d.pts || 4, gap = 280 / (n - 1), names = 'ABCDEFG';
+      let svg = `<svg viewBox="0 0 340 120" style="width:100%;max-width:340px;height:125px"><line x1="30" y1="88" x2="310" y2="88" stroke="#fde047" stroke-width="3"/>`;
+      if (d.showArcs) {
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          const x1 = 30 + i * gap, x2 = 30 + j * gap, h = 16 + (j - i) * 14;
+          svg += `<path d="M ${x1} 86 Q ${(x1 + x2) / 2} ${86 - h} ${x2} 86" fill="none" stroke="${i === 0 ? '#34d399' : '#38bdf8'}" stroke-width="1.8" opacity="0.85"/>`;
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const x = 30 + i * gap;
+        svg += `<circle cx="${x}" cy="88" r="5" fill="#fff"/><text x="${x}" y="108" fill="#fde047" font-size="13" font-weight="bold" text-anchor="middle">${names[i]}</text>`;
+      }
+      return svg + `</svg>`;
+    }
+    return `<div style="width:100%;text-align:left;padding:4px 8px">
+      ${(d.lines || []).map(l => `<div style="font-size:16px;font-weight:800;color:#fef08a;margin:7px 0;line-height:1.5">${esc(l)}</div>`).join('')}
+      ${d.rule ? `<div style="margin-top:10px;padding:8px 12px;border-radius:9px;background:rgba(52,211,153,0.18);border:1px solid #34d399;color:#a7f3d0;font-size:13.5px;font-weight:bold">${esc(d.rule)}</div>` : ''}
+    </div>`;
+  }
+
+  let timer = null;
+  function ensureOverlay() {
+    let ov = document.getElementById('chalkOverlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'chalkOverlay';
+      ov.addEventListener('click', e => { if (e.target === ov) MAIC.close(); });
+      document.body.appendChild(ov);
+    }
+    ov.classList.remove('hidden');
+    return ov;
+  }
+
+  function showLoading(title) {
+    const ov = ensureOverlay();
+    ov.innerHTML = `<div class="chalk-box">
+      <div class="chalk-head">
+        <div class="chalk-title">${esc(title || '📡 三角洲小队备课中…')}</div>
+        <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 取消</button>
+      </div>
+      <div class="maic-squad-bar">
+        ${['weilong', 'wolf', 'stinger'].map(id => `<div class="maic-agent active"><img src="${ROLES[id].img}" alt="${ROLES[id].name}"><span>${ROLES[id].name}</span></div>`).join('')}
+      </div>
+      <div class="chalk-stage" style="flex-direction:column;text-align:center;min-height:170px">
+        <div style="font-size:34px;margin-bottom:10px">🎬</div>
+        <div style="font-size:16px;font-weight:800;color:#fef08a">威龙教官 + 红狼 + 蜂医 正在联手绘制白板剧本…</div>
+        <div style="font-size:12.5px;color:#94a3b8;margin-top:6px">约需 3~6 秒，备课完成后自动开讲并同步语音</div>
+      </div>
+    </div>`;
+    const btn = document.getElementById('chalkClose');
+    if (btn) btn.onclick = () => MAIC.close();
+  }
+
+  function playScript(script) {
+    const steps = (script && Array.isArray(script.steps)) ? script.steps : [];
+    if (!steps.length) return;
+    const ov = ensureOverlay();
+    let idx = 0;
+    const quizPassed = {};
+
+    const drawStep = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      const st = steps[idx];
+      const sp = ROLES[st.speaker] || ROLES.weilong;
+      const pct = Math.round(((idx + 1) / steps.length) * 100);
+      const hasQuiz = st.quiz && Array.isArray(st.quiz.opts) && st.quiz.opts.length >= 2;
+      const needQuiz = hasQuiz && !quizPassed[idx];
+      const srcBadge = script.source === 'ai' ? '✨ AI 实时课堂' : (script.source === 'builtin' ? '🎬 矢量精讲' : '📚 小队精讲');
+      const cleanCap = String(st.caption || st.say || '').replace(/^(威龙教官|红狼|蜂医)[：:]\s*/, '');
+
+      ov.innerHTML = `<div class="chalk-box">
+        <div class="chalk-head">
+          <div class="chalk-title">${esc(script.title || '🎬 三角洲小队互动课堂')} <span class="maic-src-tag">${srcBadge} · ${idx + 1}/${steps.length}</span></div>
+          <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 关闭</button>
+        </div>
+        <div class="chalk-prog"><div style="width:${pct}%"></div></div>
+        <div class="maic-squad-bar">
+          ${['weilong', 'wolf', 'stinger'].map(id => {
+            const r = ROLES[id], on = r.id === sp.id;
+            return `<div class="maic-agent ${on ? 'active' : ''}" style="${on ? 'border-color:' + r.color : ''}">
+              <img src="${r.img}" alt="${r.name}">
+              <div><div class="maic-ag-name">${r.name}</div><div class="maic-ag-tag" style="color:${on ? r.color : '#94a3b8'}">${on ? '🎙 发言中' : r.tag}</div></div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div class="chalk-stage">${renderVisual(st)}</div>
+        <div class="maic-dialogue" style="border-left:4px solid ${sp.color}">
+          <b style="color:${sp.color}">${sp.name}：</b>${esc(cleanCap)}
+        </div>
+        ${hasQuiz ? `<div class="maic-quiz-box">
+          <div class="maic-quiz-q">${esc(st.quiz.q)}</div>
+          <div class="maic-quiz-opts">${st.quiz.opts.map((opt, oi) => `<button type="button" class="maic-qbtn ${quizPassed[idx] && oi === st.quiz.ans ? 'ok' : ''}" data-mq="${oi}">${'ABCD'[oi]}. ${esc(opt)}</button>`).join('')}</div>
+          <div class="maic-quiz-fb" id="maicQuizFb">${quizPassed[idx] ? '✅ 互动过关！点下方「下一幕」继续听讲' : '👆 请先点选答案解锁下一幕'}</div>
+        </div>` : ''}
+        <div class="chalk-ctrl">
+          <div>
+            <button type="button" class="btn small ghost" id="chalkPrev" style="background:#334155;color:#fff;border:none" ${idx === 0 ? 'disabled' : ''}>⏮ 上一幕</button>
+            <button type="button" class="btn small green" id="chalkReplay">🔊 重听</button>
+            <button type="button" class="btn small orange" id="chalkNext" ${needQuiz ? 'disabled' : ''}>${idx < steps.length - 1 ? '下一幕 ⏭' : '🔁 重播'}</button>
+          </div>
+          <span style="font-size:12px;color:#94a3b8">${needQuiz ? '🎯 请先答题解锁下一幕' : (idx < steps.length - 1 ? '听完点「下一幕 ⏭」继续' : '已到最后一幕')}</span>
+        </div>
+      </div>`;
+
+      document.getElementById('chalkClose').onclick = () => MAIC.close();
+      document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; drawStep(); } };
+      document.getElementById('chalkReplay').onclick = () => { if (st.say && window.Speech) Speech.speak(st.say, 'zh-CN'); };
+      document.getElementById('chalkNext').onclick = () => {
+        if (idx < steps.length - 1) { idx++; drawStep(); }
+        else { idx = 0; drawStep(); }
+      };
+
+      if (hasQuiz) {
+        ov.querySelectorAll('[data-mq]').forEach(btn => btn.onclick = () => {
+          const picked = Number(btn.dataset.mq);
+          const fb = document.getElementById('maicQuizFb');
+          if (picked === Number(st.quiz.ans)) {
+            quizPassed[idx] = true;
+            if (window.SoundFX) SoundFX.success();
+            btn.classList.add('ok');
+            if (fb) fb.innerHTML = '🎉 <b style="color:#6ee7b7">' + esc(st.quiz.rightSay || '答对啦！继续前进！') + '</b>';
+            const nxt = document.getElementById('chalkNext');
+            if (nxt) nxt.disabled = false;
+            if (window.Speech && st.quiz.rightSay) Speech.speak(st.quiz.rightSay, 'zh-CN');
+          } else {
+            btn.classList.add('bad');
+            if (fb) fb.innerHTML = '💡 <b style="color:#fde047">' + esc(st.quiz.wrongSay || '再仔细看看白板提示，换一个试试！') + '</b>';
+            if (window.Speech && st.quiz.wrongSay) Speech.speak(st.quiz.wrongSay, 'zh-CN');
+          }
+        });
+      }
+
+      if (st.say && window.Speech) Speech.speak(st.say, 'zh-CN');
+    };
+    drawStep();
+  }
+
+  const MAIC = {
+    close() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (window.Speech) Speech.stopAudio();
+      const ov = document.getElementById('chalkOverlay');
+      if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
+    },
+    async openQuestion(q, opts) {
+      if (!q) return;
+      opts = opts || {};
+      if (q.anim && Array.isArray(q.anim.steps) && q.anim.steps.length) {
+        return playScript(enrichBuiltInAnim(q, !!opts.hintOnly));
+      }
+      const cacheKey = 'q_' + String(q.q || '').slice(0, 60) + '_' + String(q.a || '');
+      const cached = getCache(cacheKey);
+      if (cached) return playScript(cached);
+
+      showLoading('📡 召唤三角洲小队备课中…');
+      try {
+        if (!window.AIHelper || !AIHelper.askText) throw new Error('无 AI 模块');
+        const script = await generateQuestionScriptAI(q);
+        const ov = document.getElementById('chalkOverlay');
+        if (!ov || ov.classList.contains('hidden')) return; // 用户中途点了取消
+        saveCache(cacheKey, script);
+        playScript(script);
+      } catch (e) {
+        const ov = document.getElementById('chalkOverlay');
+        if (!ov || ov.classList.contains('hidden')) return;
+        playScript(fallbackQuestionScript(q));
+      }
+    },
+    async openLesson(subKey, subName, unit) {
+      if (!unit) return;
+      const g = window.Course ? Course.grade() : 3;
+      const cacheKey = `lesson_g${g}_${subKey}_${unit.id}`;
+      const cached = getCache(cacheKey);
+      if (cached) return playScript(cached);
+
+      showLoading(`📡 小队正在备课：${unit.title}…`);
+      try {
+        if (!window.AIHelper || !AIHelper.askText) throw new Error('无 AI 模块');
+        const script = await generateLessonScriptAI(subName, unit);
+        const ov = document.getElementById('chalkOverlay');
+        if (!ov || ov.classList.contains('hidden')) return;
+        saveCache(cacheKey, script);
+        playScript(script);
+      } catch (e) {
+        const ov = document.getElementById('chalkOverlay');
+        if (!ov || ov.classList.contains('hidden')) return;
+        playScript(fallbackLessonScript(subName, unit));
+      }
+    }
+  };
+
+  window.MAIC = MAIC;
+})();
+
+;
+/* === js\app.js === */
+/* 主程序：三角洲特训营（三角洲行动战术风格 + 1:1 零花钱积分 + 枪械军械库） */
+(function () {
+  const C = CURRICULUM;
+  const $ = sel => document.querySelector(sel);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const subName = s => C.semesters.up.subjects[s].name;
+  const subTag = s => `<span class="subject-tag s-${s}">${C.subjectIcon[s]} ${subName(s)}</span>`;
+  const fmt = x => Points.fmt(x);
+
+  const AVATARS = [
+    { id: 'wolf',     name: '红狼 · Wolf',     img: 'assets/delta/op_wolf.jpg',     desc: '突击干员 · 动力外骨骼' },
+    { id: 'hackclaw', name: '骇爪 · 麦晓雯',   img: 'assets/delta/op_hackclaw.jpg', desc: '侦察干员 · 信号破译器' },
+    { id: 'stinger',  name: '蜂医 · 罗伊',     img: 'assets/delta/op_stinger.jpg',  desc: '支援干员 · 激素治疗枪' },
+    { id: 'weilong',  name: '威龙 · 王宇昊',   img: 'assets/delta/op_weilong.jpg',  desc: '突击干员 · 动力推进' }
+  ];
+  const ARMORY = [
+    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',       desc: '零号列兵标配 · 全能突击主武器', fire: 76, acc: 80, mob: 84 },
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg?v=2', desc: '突击下士解锁 (3分) · 超高射速', fire: 72, acc: 74, mob: 96 },
+    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg?v=2',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', fire: 90, acc: 86, mob: 76 },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg?v=2',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', fire: 99, acc: 98, mob: 62 },
+    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
+  ];
+  const DELTA_MAPS = [
+    { id: 'dam',     stars: '⭐',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: 'Lv.1 入门基础区 · 巩固本单元核心考点' },
+    { id: 'valley',  stars: '⭐⭐',   name: '长弓溪谷', img: 'assets/delta/maps/map_valley.jpg',  desc: 'Lv.2 能力提升区 · 语数英进阶综合拉练' },
+    { id: 'bakkesh', stars: '⭐⭐⭐', name: '巴克什',   img: 'assets/delta/maps/map_bakkesh.jpg', desc: 'Lv.3 思维攻坚区 · 跨单元数科突围挑战' },
+    { id: 'space',   stars: '⭐⭐⭐⭐', name: '航天基地', img: 'assets/delta/maps/map_space.jpg',   desc: 'Lv.4 巅峰战神区 · 超纲侦察 & 奥数试炼' }
+  ];
+  function getCurMap() {
+    const id = localStorage.getItem('df_active_map') || 'dam';
+    return DELTA_MAPS.find(m => m.id === id) || DELTA_MAPS[0];
+  }
+  function setCurMap(id) { try { localStorage.setItem('df_active_map', id); } catch (e) {} }
+  function getCurMapMode() { return localStorage.getItem('df_active_map_mode') === 'secret' ? 'secret' : 'conf'; }
+  function setCurMapMode(m) { try { localStorage.setItem('df_active_map_mode', m === 'secret' ? 'secret' : 'conf'); } catch (e) {} }
+  function curAvatar() {
+    const p = Store.state.profile;
+    if (p.avatar === 'custom' && p.customAvatar) return { id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '自定义三角洲干员造型' };
+    return AVATARS.find(a => a.id === p.avatar) || AVATARS[0];
+  }
+  function isWeaponUnlocked(g) {
+    const p = Store.state.profile || {};
+    const saved = Array.isArray(p.unlockedWeapons) ? p.unlockedWeapons : [];
+    if (saved.includes(g.id)) return true;
+    if (Points.seasonPoints() >= g.min) {
+      if (!Array.isArray(p.unlockedWeapons)) p.unlockedWeapons = [];
+      if (!p.unlockedWeapons.includes(g.id)) p.unlockedWeapons.push(g.id);
+      return true;
+    }
+    return false;
+  }
+  function curWeapon() {
+    const unlocked = ARMORY.filter(g => isWeaponUnlocked(g));
+    const wid = Store.state.profile.weapon;
+    return unlocked.find(g => g.id === wid) || unlocked[unlocked.length - 1] || ARMORY[0];
+  }
+
+  let parentUnlocked = false;
+  let activeTimer = null;
+
+  /* ================= 通用 UI ================= */
+  const UI = window.UI = {
+    toast(msg, cls) {
+      const el = document.createElement('div');
+      el.className = 'toast-item ' + (cls || ''); el.textContent = msg;
+      $('#toast').appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    },
+    modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); },
+    close() { $('#modal').classList.add('hidden'); },
+    confirm(msg, ok) {
+      UI.modal(`<h3>${esc(msg)}</h3><div class="row" style="justify-content:flex-end;margin-top:20px"><button class="btn ghost" id="cNo">取消</button><button class="btn" id="cYes">确定</button></div>`);
+      $('#cNo').onclick = UI.close; $('#cYes').onclick = () => { UI.close(); ok(); };
+    },
+    chooseAvatar() {
+      const cur = curAvatar().id, p = Store.state.profile;
+      const list = AVATARS.concat(p.customAvatar ? [{ id: 'custom', name: p.customAvatarName || '自定义特战干员', img: p.customAvatar, desc: '已上传的干员图片' }] : []);
+      UI.modal(`<h3>🎖️ 选择你的三角洲特战干员</h3>
+        <div class="muted">选一个你最喜欢的三角洲干员，或上传电脑里的干员图片（如威龙、露娜、牧羊人等）！</div>
+        <div class="avatar-grid">${list.map(a => `<div class="avatar-opt ${a.id === cur ? 'selected' : ''}" data-av="${a.id}">
+          <img src="${a.img}" alt="${esc(a.name)}"><div style="font-weight:bold;margin-top:6px">${esc(a.name)}</div>
+          <div class="muted" style="font-size:12px">${esc(a.desc)}</div></div>`).join('')}</div>
+        <div class="row space" style="margin-top:16px">
+          <label class="btn small ghost">📁 上传自定义干员图片<input type="file" id="customAvFile" accept="image/*" class="hidden"></label>
+          <button class="btn ghost" onclick="UI.close()">关闭</button>
+        </div>`);
+      document.querySelectorAll('[data-av]').forEach(el => el.onclick = () => {
+        Store.state.profile.avatar = el.dataset.av; Store.save();
+        UI.close(); refreshSide();
+        const active = document.querySelector('#nav a.active');
+        if (active && active.dataset.route === 'home') go('home');
+        UI.toast('🎖️ 已切换特战角色：' + curAvatar().name);
+      });
+      $('#customAvFile').onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => {
+          Store.state.profile.customAvatar = rd.result;
+          Store.state.profile.customAvatarName = f.name.replace(/\.[^.]+$/, '').slice(0, 12);
+          Store.state.profile.avatar = 'custom';
+          Store.save(); UI.close(); refreshSide();
+          const active = document.querySelector('#nav a.active');
+          if (active && active.dataset.route === 'home') go('home');
+          UI.toast('🎖️ 已换上自定义 CF 角色造型！');
+        };
+        rd.readAsDataURL(f);
+      };
+    },
+    chooseWeapon() {
+      const pts = Points.seasonPoints(), eq = curWeapon().id;
+      UI.modal(`<h3>🔫 三角洲军械库 · 切换主战武器</h3>
+        <div class="muted" style="margin-bottom:12px">当前本学期战功：<b>${fmt(pts)} 分</b>。点击已解锁的武器即可立刻装备！</div>
+        <div class="armory-grid">${ARMORY.map(g => {
+          const unlocked = isWeaponUnlocked(g);
+          return `<div class="gun-card ${unlocked ? (eq === g.id ? 'equipped' : 'clickable') : 'locked'}" data-pickgun="${g.id}" data-unlocked="${unlocked ? 1 : 0}">
+            <img src="${g.img}" alt="${esc(g.name)}">
+            <div class="gun-card-body">
+              <div class="gun-name">${eq === g.id ? '✅ 已装备 · ' : (unlocked ? '🔓 点击装备 · ' : '🔒 ')}${esc(g.name)}</div>
+              <div class="gun-meta">${esc(g.desc)}</div>
+            </div></div>`;
+        }).join('')}</div>
+        <div style="text-align:right;margin-top:14px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+      document.querySelectorAll('[data-pickgun]').forEach(el => el.onclick = () => {
+        if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
+        Store.state.profile.weapon = el.dataset.pickgun; Store.save();
+        if (window.SoundFX) SoundFX.success();
+        UI.close(); refreshSide();
+        const active = document.querySelector('#nav a.active');
+        if (active && (active.dataset.route === 'home' || active.dataset.route === 'points')) go(active.dataset.route);
+        UI.toast('🔫 已切换主战武器：' + curWeapon().name);
+      });
+    },
+    closeCel() {
+      const ov = $('#celOverlay');
+      if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
+    },
+    _openCel(innerHtml, colorA, colorB) {
+      let ov = $('#celOverlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'celOverlay';
+        document.body.appendChild(ov);
+      }
+      ov.innerHTML = `<canvas id="celCanvas"></canvas>${innerHtml}`;
+      ov.classList.remove('hidden');
+      const cv = $('#celCanvas');
+      if (cv && cv.getContext) {
+        cv.width = window.innerWidth; cv.height = window.innerHeight;
+        const ctx = cv.getContext('2d');
+        const cx = cv.width / 2, cy = cv.height * 0.45;
+        const pts = [];
+        for (let i = 0; i < 65; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 2.5 + Math.random() * 8.5;
+          pts.push({
+            x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 2,
+            r: 2 + Math.random() * 3.5, life: 1, dec: 0.012 + Math.random() * 0.015,
+            col: i % 2 === 0 ? (colorA || '#fbbf24') : (colorB || '#34d399')
+          });
+        }
+        const tick = () => {
+          if (ov.classList.contains('hidden')) return;
+          ctx.clearRect(0, 0, cv.width, cv.height);
+          let alive = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            if (p.life <= 0) continue;
+            alive++;
+            p.x += p.vx; p.y += p.vy; p.vy += 0.14; p.vx *= 0.985; p.life -= p.dec;
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.col;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          if (alive > 0) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+    },
+    celebrateRankUp(oldRankName, newRank, nextCb) {
+      if (!newRank) return;
+      const rName = Array.isArray(newRank) ? newRank[1] : (newRank.name || String(newRank));
+      const rPts = Array.isArray(newRank) ? newRank[0] : (newRank.min || 0);
+      if (window.SoundFX && SoundFX.rankUp) SoundFX.rankUp();
+      UI._openCel(`
+        <div class="cel-rays"></div>
+        <div class="cel-shock"></div>
+        <div class="cel-stage">
+          <div class="cel-badge">🎖️ 三角洲战功军衔晋升</div>
+          <div class="cel-emblem">
+            <div class="cel-emblem-ico">🎖️</div>
+            <div class="cel-emblem-chev">▲ ▲ ▲</div>
+          </div>
+          ${oldRankName ? `<div class="cel-old-rank">原军衔：${esc(oldRankName)}</div>` : ''}
+          <div style="font-size:13px;color:#fde68a;letter-spacing:1px">恭喜晋升全新军衔</div>
+          <div class="cel-rank">${esc(rName)}</div>
+          <div style="font-size:12.5px;color:#94a3b8;margin-bottom:16px">本学期累计战功突破 ${fmt(rPts)} 分 · 荣耀特战干员！</div>
+          <div class="row" style="justify-content:center;gap:10px">
+            <button type="button" class="btn orange big" id="celRankNextBtn">${nextCb ? '🔫 下一步：领取解锁武器' : '🔥 荣耀归队！'}</button>
+          </div>
+        </div>`, '#fbbf24', '#f97316');
+      $('#celRankNextBtn').onclick = () => {
+        UI.closeCel();
+        if (nextCb) setTimeout(nextCb, 120);
+      };
+    },
+    celebrateGunUnlock(g) {
+      if (!g) return;
+      if (window.SoundFX && SoundFX.gunUnlock) SoundFX.gunUnlock();
+      UI._openCel(`
+        <div class="cel-rays green"></div>
+        <div class="cel-shock green"></div>
+        <div class="cel-stage gun-mode">
+          <div class="cel-badge green">🔓 三角洲军械库 · 新武器空投解锁</div>
+          <div style="font-size:20px;font-weight:900;color:#6ee7b7;margin-top:2px">${esc(g.name)}</div>
+          <div class="cel-gun-frame">
+            <img class="cel-gun-img" src="${g.img}" alt="${esc(g.name)}">
+            <div class="cel-scanline"></div>
+          </div>
+          <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:6px">${esc(g.desc)}</div>
+          <div class="cel-stats">
+            <div class="cel-stat-row"><span>火力</span><div class="cel-stat-bar"><div class="cel-stat-fill" style="width:${g.fire || 85}%"></div></div><b>${g.fire || 85}</b></div>
+            <div class="cel-stat-row"><span>精度</span><div class="cel-stat-bar"><div class="cel-stat-fill" style="width:${g.acc || 85}%"></div></div><b>${g.acc || 85}</b></div>
+            <div class="cel-stat-row"><span>机动</span><div class="cel-stat-bar"><div class="cel-stat-fill" style="width:${g.mob || 80}%"></div></div><b>${g.mob || 80}</b></div>
+          </div>
+          <div class="row" style="justify-content:center;gap:10px">
+            <button type="button" class="btn orange" id="celEquipBtn">🔫 立即装备这把枪</button>
+            <button type="button" class="btn green" id="celGunCloseBtn">🔥 收进军械库</button>
+          </div>
+        </div>`, '#34d399', '#fbbf24');
+      $('#celGunCloseBtn').onclick = () => UI.closeCel();
+      $('#celEquipBtn').onclick = () => {
+        Store.state.profile.weapon = g.id; Store.save();
+        if (window.SoundFX) SoundFX.success();
+        UI.closeCel(); refreshSide();
+        UI.toast('🔫 已装备新武器：' + g.name);
+      };
+    },
+    celebrateExtract(mapName, todayPts) {
+      if (window.SoundFX && SoundFX.extractWin) SoundFX.extractWin();
+      UI._openCel(`
+        <div class="cel-rays green"></div>
+        <div class="cel-shock green"></div>
+        <div class="cel-stage gun-mode">
+          <div class="cel-badge green">🚁 三角洲行动 · 满载撤离成功</div>
+          <div class="cel-emblem" style="background:radial-gradient(circle at 35% 30%, #6ee7b7, #059669 65%, #064e3b 100%);border-color:#d1fae5">
+            <div class="cel-emblem-ico">🚁</div>
+            <div class="cel-emblem-chev">CLEAR</div>
+          </div>
+          <div class="cel-rank" style="color:#6ee7b7;font-size:26px">${esc(mapName)} · 全清撤离！</div>
+          <div style="font-size:14px;color:#e2e8f0;margin-bottom:16px">今日作战任务全部圆满完成，共带出赏金 <b style="color:#fbbf24;font-size:18px">¥${fmt(todayPts)}</b>！</div>
+          <button type="button" class="btn green big" id="celExtCloseBtn">🎖️ 完美收工！</button>
+        </div>`, '#34d399', '#fbbf24');
+      $('#celExtCloseBtn').onclick = () => UI.closeCel();
+    },
+    celebrateUnlock(newRank, guns, oldRankName) {
+      const g = guns && guns.length ? guns[guns.length - 1] : null;
+      if (newRank && g) {
+        UI.celebrateRankUp(oldRankName, newRank, () => UI.celebrateGunUnlock(g));
+      } else if (newRank) {
+        UI.celebrateRankUp(oldRankName, newRank);
+      } else if (g) {
+        UI.celebrateGunUnlock(g);
+      }
+    },
+    closeChalk() {
+      if (window.MAIC) return MAIC.close();
+      if (UI._chalkTimer) { clearTimeout(UI._chalkTimer); UI._chalkTimer = null; }
+      Speech.stopAudio();
+      const ov = $('#chalkOverlay');
+      if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
+    },
+    playChalkboard(q, hintOnly) {
+      if (window.MAIC) return MAIC.openQuestion(q, { hintOnly: !!hintOnly });
+      if (!q) return;
+      const ansText = QB.answerText(q);
+      const anim = q.anim || {
+        title: '🧑‍🏫 教官黑板分步精讲',
+        steps: [
+          { visual: 'formula', data: { lines: ['📌 审题：', String(q.q || '').slice(0, 72)], rule: q.hint || '先抓住题目里的关键信息！' }, caption: '第一步：仔细读题，圈出关键数字与条件。', say: '我们先仔细审题。' + String(q.q || '').replace(/【[^】]+】/g, '') },
+          { visual: 'formula', data: { lines: ['✅ 正确答案：' + ansText, '💡 思路：' + String(q.e || '')], rule: '理解过程比背答案更重要！' }, caption: '第二步：对照讲解理清解题思路！', say: '正确答案是：' + ansText + '。' + String(q.e || '') }
+        ]
+      };
+      const rawSteps = anim.steps || [];
+      if (!rawSteps.length) return;
+      const steps = hintOnly
+        ? [
+            rawSteps[0],
+            {
+              visual: 'formula',
+              data: {
+                lines: ['🧠 教官黑板思路已画好！', '✏️ 现在轮到特种兵自己动脑算一算最终答案啦～'],
+                rule: '💡 提示：交卷后点击「🎬 看黑板动画讲解」，还能看完整分步算式与必背口诀！'
+              },
+              caption: '思路提示完毕！关掉黑板去选出你的答案吧，交卷后可看完整答案动画～',
+              say: '思路已经画在黑板上了，现在轮到特种兵自己算一算，去选出正确答案吧！交卷后还可以看完整算式讲解哦。'
+            }
+          ]
+        : rawSteps;
+      let ov = $('#chalkOverlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'chalkOverlay';
+        ov.addEventListener('click', e => { if (e.target === ov) UI.closeChalk(); });
+        document.body.appendChild(ov);
+      }
+      ov.classList.remove('hidden');
+
+      const renderVisual = (st) => {
+        const d = st.data || {};
+        if (st.visual === 'trees') {
+          const n = d.gaps || 5;
+          const stepX = 300 / n;
+          let svg = `<svg viewBox="0 0 360 120" style="width:100%;max-width:360px;height:125px">
+            <line x1="30" y1="88" x2="330" y2="88" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>`;
+          for (let i = 0; i < n; i++) {
+            const x1 = 30 + i * stepX, x2 = x1 + stepX;
+            svg += `<line x1="${x1}" y1="82" x2="${x1}" y2="94" stroke="#94a3b8" stroke-width="2"/>
+              <text x="${(x1 + x2) / 2}" y="108" fill="#a7f3d0" font-size="11" text-anchor="middle">${d.dist}m</text>`;
+          }
+          svg += `<line x1="330" y1="82" x2="330" y2="94" stroke="#94a3b8" stroke-width="2"/>`;
+          if (d.showTrees) {
+            const startI = d.mode === 'none' ? 1 : 0;
+            const endI = d.mode === 'both' ? n : (d.mode === 'one' ? n - 1 : n - 1);
+            for (let i = startI; i <= endI; i++) {
+              const tx = 30 + i * stepX;
+              svg += `<text x="${tx}" y="68" font-size="24" text-anchor="middle">🌳</text>`;
+            }
+          }
+          return svg + `</svg>`;
+        }
+        if (st.visual === 'bars') {
+          const wA = 220, wB = Math.max(70, Math.round(220 * (d.valB / Math.max(1, d.valA))));
+          return `<svg viewBox="0 0 360 130" style="width:100%;max-width:360px;height:130px">
+            <text x="14" y="42" fill="#fde047" font-size="14" font-weight="bold">${esc(d.labelA)}</text>
+            <rect x="65" y="24" width="${wB}" height="24" rx="6" fill="#34d399"/>
+            <rect x="${65 + wB}" y="24" width="${wA - wB}" height="24" rx="6" fill="${d.phase === 2 && !d.askBig ? '#ef4444' : '#f59e0b'}"/>
+            <text x="${65 + wB + (wA - wB) / 2}" y="40" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">+${d.diff}</text>
+            <text x="14" y="92" fill="#93c5fd" font-size="14" font-weight="bold">${esc(d.labelB)}</text>
+            <rect x="65" y="74" width="${wB}" height="24" rx="6" fill="#38bdf8"/>
+            ${d.phase === 2 && d.askBig ? `<rect x="${65 + wB}" y="74" width="${wA - wB}" height="24" rx="6" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="4,3"/><text x="${65 + wB + (wA - wB) / 2}" y="90" fill="#fde047" font-size="11" text-anchor="middle">补${d.diff}</text>` : ''}
+            <text x="300" y="64" fill="#fef08a" font-size="13" font-weight="bold">共 ${d.sum}</text>
+          </svg>`;
+        }
+        if (st.visual === 'chicken_rabbit') {
+          let row = '';
+          const cnt = Math.min(10, d.heads || 6);
+          for (let i = 0; i < cnt; i++) {
+            const isRab = d.phase === 2 && i < (d.rabbits || 0);
+            row += `<div style="display:inline-block;margin:4px 6px;text-align:center"><div style="font-size:28px">${isRab ? '🐰' : '🐔'}</div><div style="font-size:11px;color:${isRab ? '#fde047' : '#a7f3d0'}">${isRab ? '4条腿(+2)' : '2条腿'}</div></div>`;
+          }
+          return `<div style="text-align:center">${row}<div style="margin-top:8px;font-size:13px;color:#fde047;font-weight:bold">${d.phase === 1 ? `全当成鸡：${d.heads}×2 = ${d.allChickenLegs} 条腿` : `多出 ${d.extraLegs} 条腿 → 换出 ${d.rabbits} 只兔子！`}</div></div>`;
+        }
+        if (st.visual === 'cycle') {
+          const pat = d.pattern || [];
+          const targetIdx = d.rem === 0 ? pat.length - 1 : d.rem - 1;
+          const balls = pat.map((c, idx) => `<div style="display:inline-flex;flex-direction:column;align-items:center;margin:0 8px">
+            <div style="width:42px;height:42px;border-radius:50%;background:${c.hex};border:${d.highlight && idx === targetIdx ? '4px solid #fde047' : '2px solid #fff'};display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;font-size:15px">${c.name}</div>
+            <div style="font-size:11px;color:#cbd5e1;margin-top:4px">第${idx + 1}个</div>
+          </div>`).join('');
+          return `<div style="text-align:center"><div style="font-size:12px;color:#a7f3d0;margin-bottom:10px">循环周期 = ${d.k}（每 ${d.k} 个为一组）</div><div>${balls}</div>${d.highlight ? `<div style="margin-top:10px;font-size:14px;color:#fde047;font-weight:bold">${d.pos} ÷ ${d.k} = ${d.groups} 组 …… 余 ${d.rem}</div>` : ''}</div>`;
+        }
+        if (st.visual === 'flow') {
+          const arrow = d.reverse ? '⬅' : '➡';
+          return `<div style="text-align:center;font-size:15px;font-weight:bold;line-height:2.2">
+            <div style="color:${d.reverse ? '#fde047' : '#a7f3d0'}">${d.reverse ? '⏪ 火车倒着开（加变减，乘变除）' : '⏩ 按题意正着画'}</div>
+            <div style="font-size:18px;margin-top:6px">
+              <span style="padding:5px 12px;border-radius:8px;background:#1e3a2f;border:1px solid #34d399">${d.start}</span>
+              <span style="margin:0 6px;color:#fde047">${arrow} ${d.reverse ? '÷' + d.mul : '×' + d.mul}</span>
+              <span style="padding:5px 12px;border-radius:8px;background:#1e3a2f;border:1px solid #34d399">${d.reverse ? d.mid : '?'}</span>
+              <span style="margin:0 6px;color:#fde047">${arrow} ${d.reverse ? '-' + d.add : '+' + d.add}</span>
+              <span style="padding:5px 12px;border-radius:8px;background:#3b2414;border:1px solid #fbbf24;color:#fde047">${d.end}</span>
+            </div>
+          </div>`;
+        }
+        if (st.visual === 'segments') {
+          const n = d.pts || 4, gap = 280 / (n - 1);
+          const names = 'ABCDEFG';
+          let svg = `<svg viewBox="0 0 340 120" style="width:100%;max-width:340px;height:125px">
+            <line x1="30" y1="88" x2="310" y2="88" stroke="#fde047" stroke-width="3"/>`;
+          if (d.showArcs) {
+            for (let i = 0; i < n; i++) {
+              for (let j = i + 1; j < n; j++) {
+                const x1 = 30 + i * gap, x2 = 30 + j * gap, h = 16 + (j - i) * 14;
+                svg += `<path d="M ${x1} 86 Q ${(x1 + x2) / 2} ${86 - h} ${x2} 86" fill="none" stroke="${i === 0 ? '#34d399' : '#38bdf8'}" stroke-width="1.8" opacity="0.85"/>`;
+              }
+            }
+          }
+          for (let i = 0; i < n; i++) {
+            const x = 30 + i * gap;
+            svg += `<circle cx="${x}" cy="88" r="5" fill="#fff"/><text x="${x}" y="108" fill="#fde047" font-size="13" font-weight="bold" text-anchor="middle">${names[i]}</text>`;
+          }
+          return svg + `</svg>`;
+        }
+        // formula / default
+        return `<div style="width:100%;text-align:left;padding:6px 10px">
+          ${(d.lines || []).map(l => `<div style="font-size:17px;font-weight:800;color:#fef08a;margin:8px 0;line-height:1.5">${esc(l)}</div>`).join('')}
+          ${d.rule ? `<div style="margin-top:12px;padding:8px 12px;border-radius:9px;background:rgba(52,211,153,0.18);border:1px solid #34d399;color:#a7f3d0;font-size:13.5px;font-weight:bold">${esc(d.rule)}</div>` : ''}
+        </div>`;
+      };
+
+      let idx = 0, autoPlay = true;
+      const drawStep = () => {
+        if (UI._chalkTimer) { clearTimeout(UI._chalkTimer); UI._chalkTimer = null; }
+        const st = steps[idx];
+        const pct = Math.round(((idx + 1) / steps.length) * 100);
+        ov.innerHTML = `<div class="chalk-box">
+          <div class="chalk-head">
+            <div class="chalk-title">${esc(anim.title)}（第 ${idx + 1}/${steps.length} 幕）</div>
+            <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 关闭</button>
+          </div>
+          <div class="chalk-prog"><div style="width:${pct}%"></div></div>
+          <div class="chalk-stage">${renderVisual(st)}</div>
+          <div class="chalk-caption">${esc(st.caption)}</div>
+          <div class="chalk-ctrl">
+            <div>
+              <button type="button" class="btn small ghost" id="chalkPrev" style="background:#334155;color:#fff;border:none" ${idx === 0 ? 'disabled' : ''}>⏮ 上一幕</button>
+              <button type="button" class="btn small green" id="chalkReplay">🔊 重听本幕</button>
+              <button type="button" class="btn small orange" id="chalkNext">${idx < steps.length - 1 ? '下一幕 ⏭' : '🔁 重新播放'}</button>
+            </div>
+            <span style="font-size:12px;color:#94a3b8">${autoPlay && idx < steps.length - 1 ? '▶ 自动播放中…' : '已到最后一幕'}</span>
+          </div>
+        </div>`;
+        $('#chalkClose').onclick = () => UI.closeChalk();
+        $('#chalkPrev').onclick = () => { autoPlay = false; if (idx > 0) { idx--; drawStep(); } };
+        $('#chalkReplay').onclick = () => { if (st.say) Speech.speak(st.say, 'zh-CN'); };
+        $('#chalkNext').onclick = () => {
+          autoPlay = false;
+          if (idx < steps.length - 1) { idx++; drawStep(); }
+          else { idx = 0; autoPlay = true; drawStep(); }
+        };
+        if (st.say) Speech.speak(st.say, 'zh-CN');
+        if (autoPlay && idx < steps.length - 1) {
+          const waitMs = Math.max(4800, Math.min(9500, (st.say ? st.say.length : 20) * 230));
+          UI._chalkTimer = setTimeout(() => {
+            if (!ov.classList.contains('hidden') && idx < steps.length - 1) { idx++; drawStep(); }
+          }, waitMs);
+        }
+      };
+      drawStep();
+    }
+  };
+  $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') UI.close(); });
+  $('#avatarSwitch').onclick = () => UI.chooseAvatar();
+
+  function syncBadgeHtml() {
+    const st = Store.syncStatus, fc = Store.getFamilyCode();
+    const txt = st === 'cloud' ? (fc ? `☁️ 家庭 ${fc} 已同步` : '☁️ 云端已同步') : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : (fc ? `⚪ 家庭 ${fc} 离线` : '🔗 点此绑定家庭码');
+    const cls = st === 'cloud' ? 'synced' : st;
+    return `<button type="button" class="sync-pill ${cls}" id="syncBtn" title="点击绑定 6 位家庭配对码或立即同步">${txt}</button>`;
+  }
+  function refreshSide() {
+    const s = Store.state, lv = Points.level(), av = curAvatar(), wp = curWeapon();
+    document.title = `三角洲特训营 · 小学${Course.gradeLabel()}同步特训`;
+    $('#sideAvatar').src = av.img;
+    $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
+    $('#sideRank').textContent = lv.name;
+    const sw = $('#sideWeapon');
+    if (sw) {
+      sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-name">🔫 ${esc(wp.name)} · 换枪</div>`;
+      sw.onclick = () => UI.chooseWeapon();
+    }
+    $('#sidePoints').innerHTML = `赏金积分（1:1）<br><b>${fmt(s.points.balance)}</b> <span class="rmb">≈ ¥${fmt(s.points.balance)}</span><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
+    const sb = $('#syncBtn');
+    if (sb) sb.onclick = () => {
+      const fc = Store.getFamilyCode();
+      UI.modal(`<h3>🏠 绑定家庭（腾讯云自动同步）</h3>
+        <div class="muted" style="margin-bottom:12px">向爸爸妈妈要 <b>6 位家庭配对码</b>（显示在家长端顶部），填进来后，年级、作业清单、积分和军衔都会自动云同步！</div>
+        <div class="card" style="background:#f0fdf4;border-color:#86efac;margin-bottom:12px">
+          <label class="field">6 位家庭配对码
+            <input type="text" id="familyCodeIn" value="${esc(fc)}" placeholder="例如：582914" style="font-size:24px;letter-spacing:4px;text-align:center;font-weight:bold">
+          </label>
+          <div class="row" style="margin-top:10px;justify-content:center">
+            <button class="btn green" id="bindFamilyBtn">✅ 绑定并立即同步</button>
+            ${fc ? '<button class="btn ghost" id="syncNowBtn">🔄 立即同步</button>' : ''}
+          </div>
+        </div>
+        ${Store.getChildren().length > 1 ? `<div class="card" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:12px">
+          <div style="font-weight:bold;color:#1d4ed8;margin-bottom:8px">👶 切换当前使用这台设备的孩子</div>
+          <div class="row" style="gap:8px;flex-wrap:wrap">${Store.getChildren().map(ch => `<button type="button" class="btn small ${ch.id === Store.getChildId() ? 'orange' : 'ghost'}" data-mod-child="${ch.id}">${ch.id === Store.getChildId() ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('')}</div>
+        </div>` : ''}
+        <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+      document.querySelectorAll('[data-mod-child]').forEach(b => b.onclick = async () => {
+        UI.close();
+        UI.toast('🔄 正在切换孩子档案...');
+        await Store.switchChild(b.dataset.modChild);
+        go('home');
+      });
+      $('#bindFamilyBtn').onclick = async () => {
+        const c = $('#familyCodeIn').value.trim();
+        if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
+        Store.setFamilyCode(c);
+        const r = await Store.pullFromCloudForce();
+        if (r.ok) { UI.toast('☁️ 家庭 ' + c + ' 绑定成功，已同步家长设置与作业！'); UI.close(); go('home'); }
+        else { await Store.sync(false); UI.toast('☁️ 已绑定家庭码 ' + c); UI.close(); refreshSide(); }
+      };
+      if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 已与腾讯云同步完成！' : '⚪ 当前网络不佳，离线照常学习'); if (ok) UI.close(); });
+    };
+  }
+  let prevSeasonPts = Points.seasonPoints();
+  let prevRankName = Points.level().name;
+  Points.onChange(() => {
+    refreshSide();
+    const curPts = Points.seasonPoints(), curLv = Points.level();
+    if (curPts > prevSeasonPts) {
+      const oldName = prevRankName;
+      const rankUp = curLv.name !== prevRankName ? curLv : null;
+      const newGuns = ARMORY.filter(g => prevSeasonPts < g.min && curPts >= g.min);
+      prevSeasonPts = curPts; prevRankName = curLv.name;
+      if (rankUp || newGuns.length) {
+        setTimeout(() => UI.celebrateUnlock(rankUp, newGuns, oldName), 260);
+      }
+    } else {
+      prevSeasonPts = curPts; prevRankName = curLv.name;
+    }
+  });
+  Store.onSync((st, updated) => {
+    refreshSide();
+    if (updated) {
+      const active = document.querySelector('#nav a.active');
+      if (active && !session) go(active.dataset.route);
+    }
+  });
+
+  /* ================= 路由 ================= */
+  const routes = {};
+  function go(route, arg) {
+    if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
+    Speech.stop();
+    document.querySelectorAll('#nav a, #mobileNav a').forEach(a => a.classList.toggle('active', a.dataset.route === route));
+    const v = $('#view'); v.scrollTop = 0;
+    (routes[route] || routes.home)(v, arg);
+    refreshSide();
+  }
+  window.go = go;
+  document.querySelectorAll('#nav a, #mobileNav a').forEach(a => a.onclick = () => go(a.dataset.route));
+
+  /* ================= 首页：作战指挥部 ================= */
+  routes.home = v => {
+    const s = Store.state, today = Store.today(), day = Store.day(), av = curAvatar();
+    const checked = s.checkins.includes(today);
+    const lv = Points.level();
+    const pct = lv.next ? Math.min(100, Math.round((lv.seasonPts - lv.min) / (lv.next[0] - lv.min) * 100)) : 100;
+    const rate = Points.completionRate();
+    const rep = s.repeatStats[today];
+    const hour = new Date().getHours();
+    const hello = hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
+    v.innerHTML = `
+      ${!Store.getFamilyCode() ? `<div class="card" id="inlineBindCard" style="margin-bottom:14px;background:#f0fdf4;border:2px solid #22c55e">
+        <div class="row space" style="gap:10px">
+          <div>
+            <b style="font-size:16px;color:#15803d">🏠 绑定家庭配对码（自动同步家长作业与积分）</b>
+            <div class="muted" style="font-size:13px;margin-top:2px">输入家长端顶部的 6 位数字家庭码即可</div>
+          </div>
+          <div class="row" style="gap:8px">
+            <input type="text" id="inlineFamilyIn" placeholder="例如 822606" style="width:150px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px">
+            <button type="button" class="btn green" id="inlineFamilyBtn">✅ 绑定同步</button>
+          </div>
+        </div>
+      </div>` : ''}
+      ${(() => {
+        const chs = Store.getChildren(), cid = Store.getChildId();
+        if (chs.length <= 1) return '';
+        const picked = Store.hasPickedChild();
+        return `<div class="card" style="margin-bottom:14px;background:${picked ? '#eff6ff' : '#fef3c7'};border:2px solid ${picked ? '#60a5fa' : '#f59e0b'}">
+          <div class="row space" style="gap:10px;flex-wrap:wrap">
+            <div>
+              <b style="font-size:15.5px;color:${picked ? '#1d4ed8' : '#b45309'}">${picked ? '👦 当前账号：' + esc(s.profile.name) + '（可点右侧切换）' : '👶 请选择这台设备属于哪位小特种兵：'}</b>
+              ${!picked ? '<div class="muted" style="font-size:12.5px">选好后这台平板会永久记住你的专属作业与赏金！</div>' : ''}
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              ${chs.map(ch => `<button type="button" class="btn small ${ch.id === cid && picked ? 'orange' : 'green'}" data-pick-child="${ch.id}">${ch.id === cid && picked ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('')}
+            </div>
+          </div>
+        </div>`;
+      })()}
+      <div class="cf-banner">
+        <div class="cf-banner-left">
+          <div>
+            <div class="cf-tag">🔺 ${esc(av.name)} · ${lv.name} · 🔫 ${esc(curWeapon().name)}</div>
+            <h1>${hello}，${esc(s.profile.name)}！准备空降特训！</h1>
+            <div class="sub">${today} · ${Course.semester().label} · 第 ${Course.weekNo()} 周 · 每日目标：稳赚 ¥1.00 赏金</div>
+          </div>
+        </div>
+        <div class="cf-banner-right">
+          <button class="btn ${checked ? 'ghost' : 'orange'}" id="checkinBtn" ${checked ? 'disabled' : ''}>${checked ? '✅ 已报到' : '🎯 战前签到 +¥' + fmt(Points.val('checkin'))}</button>
+          <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换三角洲特战干员">
+        </div>
+      </div>
+      <div id="tacticalMapBox"></div>
+      <div class="home-stats-compact">
+        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金(1:1真钱)</div></div>
+        <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
+        <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
+        <div class="card stat"><div class="num">${Points.streak()} 天</div><div class="lbl">连续报到天数</div></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="row space"><b>🎖️ ${Course.semester().label}军衔：${lv.name}（本学期战功 ${fmt(lv.seasonPts)} 分）</b><span class="muted">${lv.next ? '距离晋升 ' + lv.next[1] + ' 还差 ' + fmt(lv.next[0] - lv.seasonPts) + ' 分' : '已晋升本学期最高军衔！'}</span></div>
+        <div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div>
+      </div>`;
+    v.querySelectorAll('[data-pick-child]').forEach(b => b.onclick = async () => {
+      UI.toast('🔄 正在切换孩子档案...');
+      await Store.switchChild(b.dataset.pickChild);
+      go('home');
+    });
+    $('#checkinBtn').onclick = () => { Points.checkin(); go('home'); };
+    if ($('#inlineFamilyBtn')) {
+      $('#inlineFamilyBtn').onclick = async () => {
+        const c = ($('#inlineFamilyIn').value || '').trim();
+        if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
+        Store.setFamilyCode(c);
+        const r = await Store.pullFromCloudForce();
+        if (r.ok) { UI.toast('☁️ 家庭 ' + c + ' 绑定成功，已同步家长设置与作业！'); go('home'); }
+        else { await Store.sync(false); UI.toast('☁️ 已绑定家庭码 ' + c); go('home'); }
+      };
+    }
+    $('#heroSwitch').onclick = () => UI.chooseAvatar();
+    const renderTacticalMap = () => {
+      const box = $('#tacticalMapBox');
+      if (!box) return;
+      const mp = getCurMap();
+      const subs = Course.enabledSubjects();
+      const plan = Store.plan();
+      const schoolTotal = plan.school.length;
+      const schoolDone = plan.school.filter(x => x.done).length;
+      const schoolOk = schoolTotal > 0 && schoolDone === schoolTotal;
+      const prevDone = subs.filter(sub => day.flags.lesson && day.flags.lesson[sub]).length;
+      const prevOk = prevDone >= subs.length;
+      const nextUnprev = subs.find(sub => !(day.flags.lesson && day.flags.lesson[sub])) || subs[0];
+      const syncDone = subs.filter(sub => day.homework[sub] && day.homework[sub].submitted).length;
+      const syncOk = syncDone >= subs.length;
+      const repCount = rep ? rep.count : 0;
+      const repOk = repCount >= 3;
+      const misCount = s.mistakes.length;
+      const oralBest = s.oral.best || 0;
+      const oralPlayedToday = !!(day.flags && (day.flags.oralPlayed || day.flags.oralPts > 0));
+      const specOk = misCount === 0 && oralPlayedToday;
+      const totalPins = schoolTotal > 0 ? 5 : 4;
+      const cleared = (schoolOk ? 1 : 0) + (prevOk ? 1 : 0) + (syncOk ? 1 : 0) + (repOk ? 1 : 0) + (specOk ? 1 : 0);
+      const canExtract = (schoolTotal === 0 || schoolOk) && prevOk && syncOk;
+
+      const pins = [
+        {
+          id: 'school', x: 18, y: 27, cls: 'school' + (schoolOk ? ' done' : ''),
+          ico: schoolOk ? '✅' : '🏫',
+          label: schoolTotal ? `学校作业 ${schoolDone}/${schoolTotal}` : '学校作业(待发布)',
+          act: () => go('homework')
+        },
+        {
+          id: 'preview', x: 48, y: 24, cls: 'preview' + (prevOk ? ' done' : ''),
+          ico: prevOk ? '✅' : '📖',
+          label: `课本预习 ${prevDone}/${subs.length}`,
+          act: () => go('learn', nextUnprev)
+        },
+        {
+          id: 'sync', x: 77, y: 28, cls: 'sync' + (syncOk ? ' done' : ''),
+          ico: syncOk ? '✅' : (prevDone === 0 ? '🔒' : '⚔️'),
+          label: prevDone === 0 ? '同步题(先预习)' : `同步作战 ${syncDone}/${subs.length}`,
+          act: () => go('homework')
+        },
+        {
+          id: 'repeat', x: 22, y: 74, cls: 'special' + (repOk ? ' done' : ''),
+          ico: repOk ? '✅' : '🎧',
+          label: `英语复读 ${repCount}句`,
+          act: () => go('repeat')
+        },
+        {
+          id: 'special', x: 52, y: 74, cls: 'special' + (specOk ? ' done' : ''),
+          ico: specOk ? '✅' : (misCount ? '💣' : '⚡'),
+          label: misCount ? `错题排雷 ${misCount}题` : `极速口算(${oralBest})`,
+          act: () => go(misCount ? 'mistakes' : 'oral')
+        },
+        {
+          id: 'extract', x: 83, y: 72, cls: 'extract' + (canExtract ? ' ready' : ''),
+          ico: '🚁',
+          label: canExtract ? '撤离点·点击撤离!' : '撤离点(待清剿)',
+          act: () => {
+            if (canExtract) UI.celebrateExtract(mp.name, Points.todayPoints());
+            else UI.toast('🚁 请先完成「学校作业」和「课本预习/同步作战」，再呼叫直升机撤离！');
+          }
+        }
+      ];
+
+      const mode = getCurMapMode();
+      const mapOps = (day.flags && day.flags.mapOps) || {};
+      const mCfg = (QB.MAP_MISSIONS[mp.id] && QB.MAP_MISSIONS[mp.id][mode]) || QB.MAP_MISSIONS.dam.conf;
+      const mKey = mp.id + '_' + mode;
+      const mDone = !!mapOps[mKey];
+      const confDone = !!mapOps[mp.id + '_conf'];
+      const secDone = !!mapOps[mp.id + '_secret'];
+
+      box.innerHTML = `<div class="tmap-card">
+        <div class="tmap-head">
+          <div>
+            <div class="tmap-title">🗺️ 三角洲战术行动地图 · ${mp.stars} ${esc(mp.name)}</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px">${esc(mp.desc)}</div>
+          </div>
+          <div class="tmap-tabs">
+            ${DELTA_MAPS.map(m => `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${m.stars} ${esc(m.name)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="tmap-mode-bar">
+          <div class="tmap-modes">
+            <button type="button" class="tmap-mode-btn ${mode === 'conf' ? 'on-conf' : ''}" data-mapmode="conf">🟠 机密行动${confDone ? ' ✅' : ''}</button>
+            <button type="button" class="tmap-mode-btn ${mode === 'secret' ? 'on-secret' : ''}" data-mapmode="secret">🔴 绝密行动${secDone ? ' ✅' : ''}</button>
+          </div>
+          <span style="font-size:11.5px;color:#94a3b8">本战区双难度：${(confDone ? 1 : 0) + (secDone ? 1 : 0)}/2 通关</span>
+        </div>
+        <div class="tmap-stage" style="background-image:url('${mp.img}')">
+          <div class="tmap-hud">📡 战区进度：已占领 ${cleared}/${totalPins} 个据点 · ${canExtract ? '🟢 撤离直升机已就绪' : '🟡 行动进行中'}</div>
+          <svg class="tmap-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            <polyline points="18,27 48,24 77,28 83,72 52,74 22,74 18,27" fill="none" stroke="rgba(52,211,153,0.68)" stroke-width="0.7" stroke-dasharray="2.4,1.8"/>
+          </svg>
+          ${pins.map(p => `<button type="button" class="tmap-pin ${p.cls}" data-pin="${p.id}" style="left:${p.x}%;top:${p.y}%">
+            <span class="tmap-dot">${p.ico}</span>
+            <span class="tmap-label">${esc(p.label)}</span>
+          </button>`).join('')}
+        </div>
+        <div class="tmap-op-strip ${mode === 'secret' ? 'secret-mode' : ''}">
+          <div class="tmap-op-info">
+            <div class="tmap-op-name">${mode === 'secret' ? '🔴 绝密拓展副本' : '🟠 机密拓展副本'} · ${esc(mCfg.name)}（+¥${fmt(mCfg.reward)}）</div>
+            <div class="tmap-op-desc">${esc(mCfg.desc)}</div>
+          </div>
+          <button type="button" class="btn small ${mDone ? 'green' : (mode === 'secret' ? 'red' : 'orange')}" id="startMapOpBtn">${mDone ? '✅ 今日已清剿 · 再练' : '🚀 立即出击'}</button>
+        </div>
+        <div class="tmap-foot">
+          <span>🔴 红色=学校作业　🔵 蓝色=课本预习　🟠 橙色=同步题　🟢 绿色=已占领</span>
+          <span style="color:#fbbf24;font-weight:bold">今日已带出：¥${fmt(Points.todayPoints())}</span>
+        </div>
+      </div>`;
+      box.querySelectorAll('[data-mapid]').forEach(btn => btn.onclick = () => {
+        setCurMap(btn.dataset.mapid);
+        renderTacticalMap();
+      });
+      box.querySelectorAll('[data-mapmode]').forEach(btn => btn.onclick = () => {
+        setCurMapMode(btn.dataset.mapmode);
+        renderTacticalMap();
+      });
+      if ($('#startMapOpBtn')) $('#startMapOpBtn').onclick = () => {
+        const res = QB.mapMission(mp.id, mode);
+        startQuiz({
+          mode: 'mapop',
+          subject: 'math',
+          mapId: mp.id,
+          mapMode: mode,
+          missionKey: mKey,
+          passScore: res.cfg.pass,
+          reward: res.cfg.reward,
+          title: `${mp.name}·${mode === 'secret' ? '绝密' : '机密'}｜${res.cfg.name}`,
+          questions: res.questions
+        });
+      };
+      box.querySelectorAll('[data-pin]').forEach(btn => btn.onclick = () => {
+        const p = pins.find(x => x.id === btn.dataset.pin);
+        if (p && p.act) p.act();
+      });
+    };
+    renderTacticalMap();
+  };
+
+  /* ================= 课本同步 ================= */
+  let learnState = { sub: 'chinese', unit: null };
+  routes.learn = (v, sub) => {
+    if (sub) { learnState.sub = sub; learnState.unit = null; }
+    const subj = Course.subject(learnState.sub);
+    const curIdx = Course.unitIndex(learnState.sub);
+    const uIdx = learnState.unit === null ? curIdx : learnState.unit;
+    const u = subj.units[uIdx];
+    const semLabel = Course.semester().label;
+    const read = Store.day().flags.lesson && Store.day().flags.lesson[learnState.sub];
+    v.innerHTML = `
+      <h1>📖 课本同步</h1>
+      <div class="sub">${semLabel} · 和学校课本同步预习。${subj.verified ? '' : '<span class="pill orange">目录待家长核对</span>'}</div>
+      <div class="row" style="margin-bottom:16px">${Course.enabledSubjects().map(s => `<button class="btn ${s === learnState.sub ? '' : 'ghost'}" data-sub="${s}">${C.subjectIcon[s]} ${subName(s)}</button>`).join('')}</div>
+      <div class="grid learn-grid">
+        <div class="card">
+          <h3>${subName(learnState.sub)} · ${esc(subj.edition)}</h3>
+          <div class="muted" style="margin-bottom:10px">${esc(subj.note)}</div>
+          <ul class="unit-list">${subj.units.map((x, i) => `<li class="${i === uIdx ? 'current' : ''} ${i < curIdx ? 'done' : ''}" data-u="${i}" style="cursor:pointer"><span>${esc(x.title)}</span>${i === curIdx ? '<span class="pill">当前进度</span>' : i < curIdx ? '<span class="pill green">已学</span>' : ''}</li>`).join('')}</ul>
+        </div>
+        <div class="card b-${learnState.sub}" id="learnDetailCard">
+          <div class="row space"><h2 style="margin:0">${esc(u.title)}</h2><div class="row"><button class="btn small purple" id="maicLessonBtn">🎬 2分钟小队微课</button><button class="btn small ghost" id="readKp">🔊 读给我听</button></div></div>
+          <h3 style="margin-top:16px">本单元内容</h3>
+          <div class="row">${u.lessons.map(l => `<span class="pill">${esc(l)}</span>`).join('')}</div>
+          <h3 style="margin-top:18px">💡 知识要点</h3>
+          <ol class="kp">${u.keypoints.map(k => `<li>${esc(k)}</li>`).join('')}</ol>
+          <div class="row" style="margin-top:20px">
+            ${uIdx === curIdx ? (read
+              ? `<span class="pill green" style="padding:8px 14px;font-size:14px">✅ 今日预习已完成</span>`
+              : `<button class="btn green" id="previewBtn">🎯 开始预习闯关（5 题，做完 +¥${fmt(Points.val('lessonRead'))}）</button>`) : ''}
+            <button class="btn orange" id="xylBtn">📘 《学与练》同步练习</button>
+            <button class="btn ${uIdx === curIdx && !read ? 'ghost' : ''}" id="practiceBtn">✏️ 练习本单元（10 题）</button>
+            ${learnState.sub === 'english' ? `<button class="btn purple" onclick="go('repeat')">🎧 英语无线电复读</button>` : ''}
+            <button class="btn ghost" id="bookBtn">📖 打开电子课本</button>
+          </div>
+          <div id="xylPanel" class="hidden" style="margin-top:12px;padding:12px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px">
+            <div style="font-weight:bold;color:#c2410c;margin-bottom:8px">📘 《学与练》分层特训（${Course.semester().label} ${subName(learnState.sub)} · ${esc(u.title)}）</div>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn small green" id="xylBase">① 基础过关（6题）</button>
+              <button type="button" class="btn small" id="xylMid">② 能力提升（8题）</button>
+              <button type="button" class="btn small purple" id="xylHard">③ 思维拓展（6题）</button>
+              <label class="btn small orange" style="margin:0">📸 拍纸质《学与练》AI批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+            </div>
+            <div id="xylFbBox" class="hidden" style="margin-top:10px"></div>
+          </div>
+          ${uIdx === curIdx && !read ? '<div class="muted" style="margin-top:8px">📌 必须看完要点并把 5 道预习题全部做完，才算预习完成并获得赏金！</div>' : ''}
+        </div>
+      </div>`;
+    v.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { learnState = { sub: b.dataset.sub, unit: null }; go('learn'); });
+    v.querySelectorAll('[data-u]').forEach(li => li.onclick = () => {
+      learnState.unit = Number(li.dataset.u);
+      go('learn');
+      setTimeout(() => { const dc = $('#learnDetailCard'); if (dc && dc.scrollIntoView) dc.scrollIntoView(true); }, 60);
+    });
+    $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
+    if ($('#maicLessonBtn')) $('#maicLessonBtn').onclick = () => window.MAIC && MAIC.openLesson(learnState.sub, subName(learnState.sub), u);
+    if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
+    $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
+    $('#xylBtn').onclick = () => {
+      const p = $('#xylPanel');
+      if (p) {
+        p.classList.toggle('hidden');
+        if (!p.classList.contains('hidden')) {
+          setTimeout(() => {
+            const top = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+            window.scrollTo(0, top);
+          }, 50);
+        }
+      }
+    };
+    if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
+    if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
+    if ($('#xylHard')) $('#xylHard').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·思维拓展》${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) });
+    if ($('#xylPhotoIn')) $('#xylPhotoIn').onchange = async e => {
+      const files = e.target.files; if (!files || !files.length) return;
+      const box = $('#xylFbBox');
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="muted">🤖 AI 教官正在批改你的《学与练》，请稍等 5~10 秒...</div>`;
+      try {
+        const urls = [];
+        for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
+        const fb = await AIHelper.checkHomeworkPhoto(`《学与练》${u.title} 同步练习`, subName(learnState.sub), urls);
+        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>`;
+      } catch (err) {
+        box.innerHTML = `<div style="color:var(--red)">❌ ${esc(err.message)}</div>`;
+      }
+    };
+    $('#bookBtn').onclick = () => {
+      const semDir = Course.semester().label;
+      const fileName = subName(learnState.sub) + '.pdf';
+      const local = `../textbooks/${semDir}/${fileName}`;
+      if (window.AndroidBridge && window.AndroidBridge.openPdf) {
+        UI.modal(`<h3>📖 打开电子课本（${semDir} · ${subName(learnState.sub)}）</h3>
+          <p><a class="btn green big" style="width:100%;text-align:center" href="${C.officialLinks.platform}" target="_blank">🌐 在线免费看官方正版课本（免下载）</a></p>
+          <p class="muted">在国家中小学智慧教育平台选择：小学 → ${Course.gradeLabel()} → ${subName(learnState.sub)} → ${esc(subj.edition)}</p>
+          <hr style="border:none;border-top:1px solid var(--border);margin:14px 0">
+          <p><button class="btn ghost" style="width:100%" id="androidOpenPdf">📁 打开电脑已下载的本地 PDF（离线缓存）</button></p>
+          <div style="text-align:right;margin-top:12px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+        $('#androidOpenPdf').onclick = () => {
+          UI.close();
+          window.AndroidBridge.openPdf(semDir, fileName, Store.apiBase());
+        };
+        return;
+      }
+      UI.modal(`<h3>📖 打开电子课本（${semDir} · ${subName(learnState.sub)}）</h3>
+        <p><a class="btn green" href="${C.officialLinks.platform}" target="_blank">🌐 在线免费看官方正版课本（免下载 · 推荐）</a></p>
+        <p class="muted">国家中小学智慧教育平台：小学 → ${Course.gradeLabel()} → ${subName(learnState.sub)} → ${esc(subj.edition)}</p>
+        <p style="margin-top:14px"><a class="btn ghost" href="${local}" target="_blank">📁 打开本地已下载 PDF</a> <span class="muted">textbooks/${semDir}/${fileName}</span></p>
+        <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
+    };
+  };
+
+  /* ================= 每日作战作业（先学校钉钉清单 + 拍照AI指导 → 再课外清单 → 软件同步题） ================= */
+  routes.homework = v => {
+    const day = Store.day(), rate = Points.completionRate(), plan = Store.plan();
+    const schoolDone = plan.school.filter(x => x.done).length;
+    const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
+    const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
+    const fbBadge = fb => {
+      if (/照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成/.test(fb)) return { cls: 'red', label: '🚫 照片不符', color: '#dc2626' };
+      const firstLine = String(fb || '').split(/\n/)[0] || '';
+      if (/全对|全部正确|完全正确/.test(firstLine)) return { cls: 'green', label: '✅ 全对', color: '#15803d' };
+      if (/部分错误|错题|有[1-9一二两三四五]道|需要修改|漏题/.test(fb)) return { cls: 'orange', label: '⚠️ 部分错误', color: '#c2410c' };
+      return { cls: '', label: '📝 已批改', color: '#0369a1' };
+    };
+    const extractPraise = fb => {
+      const m = String(fb || '').match(/(?:🌟\s*鼓励[:：]|鼓励[:：])\s*([^\n]+)/);
+      if (m) return m[1].trim();
+      const lines = String(fb || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+      return lines[lines.length - 1] || fb;
+    };
+    const renderFbFold = (fb, title) => {
+      if (!fb) return '';
+      const b = fbBadge(fb);
+      const isMismatch = b.cls === 'red';
+      return `<details style="margin-top:8px"${isMismatch ? ' open' : ''}>
+        <summary style="cursor:pointer;font-weight:bold;color:${b.color};user-select:none">
+          <span class="pill ${b.cls}">${b.label}</span> ${title}（点击展开/收起评语）
+        </summary>
+        <div class="explain" style="margin-top:6px">${esc(fb)}
+          <div class="row" style="margin-top:8px;gap:8px">
+            <button type="button" class="btn small green" data-read-fb="${esc(extractPraise(fb))}">🔊 听鼓励表扬</button>
+            <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}">🔊 听完整评语</button>
+          </div>
+        </div>
+      </details>`;
+    };
+
+    const schoolCardHtml = plan.school.length ? `
+      <div class="card" style="border-top:4px solid #0284c7;margin-bottom:16px">
+        <div class="row space">
+          <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
+          ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +¥' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+¥' + fmt(Points.val('schoolHwAll')) + '）</span>'}
+        </div>
+        <div class="muted" style="margin:6px 0 12px">先认真完成学校老师在钉钉布置的作业。做完一项可点 <b>📸 拍照检查</b> 让 AI 教官批改并指导错题，或由家长验收通过！</div>
+        ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
+          <div class="row space">
+            <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
+            <div class="row">
+              <label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
+              <label class="btn small ghost">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
+              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
+            </div>
+          </div>
+          ${renderFbFold(item.feedback, 'AI 教官批改')}
+        </div>`).join('')}
+      </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
+        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持拍照 AI 批改错题）。</div>
+      </div>`;
+
+    const planHtml = `${schoolCardHtml}
+      <div class="card" style="border-top:4px solid #8b5cf6;margin-bottom:18px;${schoolAllDone ? '' : 'opacity:.72'}">
+        <div class="row space">
+          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +¥${fmt(Points.val('extraHwItem'))}，上限 ¥${fmt(Points.val('extraHwCap'))}）</h2>
+          ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
+        </div>
+        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可直接拍照让 AI 教官检查指导（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
+        ${plan.extra.map((item, idx) => {
+          const validAct = (item.action === 'oral' && item.subject !== 'math') ? '' : (item.action === 'repeat' && item.subject !== 'english') ? '' : (item.action || '');
+          return `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
+          <div class="row space">
+            <div>${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
+            <div class="row">
+              ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}">⚡ 去练习</button>` : ''}
+              ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
+              ${item.done ? '<span class="pill green">已完成</span>' : ''}
+            </div>
+          </div>
+          ${renderFbFold(item.feedback, 'AI 教官批改')}
+        </div>`;
+        }).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
+      </div>`;
+
+    v.innerHTML = `<h1>✏️ 每日作战作业</h1>
+      ${planHtml}
+      <h2>🎯 软件同步巩固题（每科 ${Store.state.settings.perSubject} 题）</h2>
+      <div class="card" style="background:#fffbeb;border-left:5px solid #f59e0b;margin-bottom:12px;padding:12px 14px">
+        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">🔒 作战规则：必须<b>先完成【课本预习（5题）】</b>，才能解锁对应的同步巩固作战训练！</div>
+        <div class="muted" style="font-size:13px">当前进度：${Course.enabledSubjects().map(sub => {
+          const u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
+          return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习解锁' : '🔒需先预习'})`;
+        }).join(' ｜ ')}</div>
+      </div>
+      <div class="sub"><b>规则：当天作业完成率必须高于 95% 才有积分拿（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；低于或等于 95% 为 0 分！</b></div>
+      <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
+        const hw = day.homework[sub], u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
+        return `<div class="card b-${sub}">
+          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : (read ? '<span class="pill green">✅ 已预习 · 已解锁</span>' : '<span class="pill red">🔒 未预习 · 暂锁定</span>')}</div>
+          <h3 style="margin-top:10px">${esc(u.title)}</h3>
+          <div class="row" style="margin-top:8px;gap:8px">
+            ${!read ? `<button type="button" class="btn small green" data-pre-sub="${sub}">📖 1. 先去预习（5题）</button>` : ''}
+            <button class="btn ${read ? '' : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次（不计分）' : '✏️ 2. 开始作战训练') : '🔒 预习后解锁做题'}</button>
+          </div></div>`;
+      }).join('')}</div>
+      <div class="card" style="margin-top:16px">
+        <div class="row space"><b>今日同步题完成率：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，暂未获得作业积分（做完所有科目即可达标）</span>'}</div>
+        <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
+      </div>`;
+
+    // 拍照/多选照片 AI 批改与错题指导（学校作业 / 课外作业）
+    const handlePhoto = async (files, item, isExtra) => {
+      if (!files || !files.length) return;
+      const arr = Array.from(files).slice(0, 4);
+      UI.modal(`<h3>🤖 AI 教官正在仔细检查你的作业（${arr.length} 张照片）...</h3><div class="muted">正在识别照片并分析每道题的对错，大约需要 5~10 秒，请稍等...</div>`);
+      try {
+        const dataUrls = [];
+        for (const f of arr) dataUrls.push(await AIHelper.compressImage(f, 1200, 0.82));
+        const sLabel = (C.semesters.up.subjects[item.subject] && subName(item.subject)) || item.subject || '综合';
+        const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls);
+        item.feedback = fb;
+        const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
+        const firstLine = String(fb || '').split(/\n/)[0] || '';
+        const allRight = !mismatch && /全对|全部正确|完全正确/.test(firstLine);
+        if (allRight) {
+          item.done = true;
+          if (isExtra) Points.extraTaskDone(Store.today(), item.id, item.text);
+          else Points.checkSchoolPlan(Store.today());
+          if (window.SoundFX) SoundFX.success();
+        }
+        Store.save();
+        UI.close();
+        UI.toast(mismatch ? '🚫 照片与本项作业不符，未通过！请重拍正确科目作业' : (allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）'));
+        go('homework');
+        setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN'), 150);
+      } catch (err) {
+        UI.close();
+        UI.toast('❌ ' + err.message);
+      }
+    };
+    v.querySelectorAll('[data-photo-school]').forEach(inp => inp.onchange = e => {
+      const it = plan.school.find(x => x.id === inp.dataset.photoSchool);
+      if (it) handlePhoto(e.target.files, it, false);
+    });
+    v.querySelectorAll('[data-photo-extra]').forEach(inp => inp.onchange = e => {
+      const it = plan.extra.find(x => x.id === inp.dataset.photoExtra);
+      if (it) handlePhoto(e.target.files, it, true);
+    });
+    v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
+      const it = plan.school.find(x => x.id === b.dataset.passSchool);
+      if (!it) return;
+      askPin(() => { it.done = true; Store.save(); Points.checkSchoolPlan(Store.today()); go('homework'); });
+    });
+    v.querySelectorAll('[data-pass-extra]').forEach(b => b.onclick = () => {
+      const it = plan.extra.find(x => x.id === b.dataset.passExtra);
+      if (!it) return;
+      askPin(() => { it.done = true; Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
+    });
+    v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => {
+      const act = b.dataset.goAct, sub = b.dataset.goSub;
+      if (act === 'science5') {
+        const u = Course.currentUnit('science');
+        return startQuiz({ mode: 'practice', subject: 'science', title: `科学 · ${u.title} · 单元随机 5 题`, questions: QB.make('science', u.id, 5) });
+      }
+      if (act === 'learn' && sub && C.semesters.up.subjects[sub]) return go('learn', sub);
+      if (act === 'homework' && sub && C.semesters.up.subjects[sub]) return startHomework(sub);
+      go(act);
+    });
+    v.querySelectorAll('[data-pre-sub]').forEach(b => b.onclick = () => { learnState.sub = b.dataset.preSub; go('learn'); });
+    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN'));
+  };
+  window.startHomework = sub => {
+    const day = Store.day();
+    const read = day.flags.lesson && day.flags.lesson[sub];
+    if (!read) {
+      UI.toast('🔒 必须先完成【' + subName(sub) + '】课本预习（5 题），才能开始作战训练！');
+      learnState.sub = sub;
+      return go('learn', sub);
+    }
+    const hw = day.homework[sub];
+    const u = Course.currentUnit(sub);
+    startQuiz({ mode: hw && hw.submitted ? 'practice' : 'homework', subject: sub, title: `${subName(sub)}作业 · ${u.title}`, questions: QB.homework(sub, Store.state.settings.perSubject) });
+  };
+
+  /* ================= 做题引擎 ================= */
+  let session = null;
+  function startQuiz(opts) {
+    session = Object.assign({ answers: {}, idx: 0, start: Date.now() }, opts);
+    if (!session.questions.length) { UI.toast('这个单元暂时没有题目'); return; }
+    document.querySelectorAll('#nav a').forEach(a => a.classList.remove('active'));
+    if (activeTimer) clearInterval(activeTimer);
+    if (session.minutes) {
+      session.deadline = Date.now() + session.minutes * 60000;
+      activeTimer = setInterval(() => {
+        const left = Math.max(0, session.deadline - Date.now());
+        const el = $('#timer'); if (el) el.textContent = '⏱ ' + Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+        if (left <= 0) { clearInterval(activeTimer); activeTimer = null; UI.toast('时间到，自动交卷！'); submitQuiz(); }
+      }, 500);
+    }
+    renderQuiz();
+  }
+  window.startQuiz = startQuiz;
+
+  function renderQuiz() {
+    const v = $('#view'), q = session.questions[session.idx], n = session.questions.length;
+    const ans = session.answers[q.id];
+    const modeName = { homework: '每日作战作业', preview: '课本预习闯关', practice: '靶场练习', exam: '实战考卷', mistake: '错题排雷', mapop: '战区拓展副本' }[session.mode] || '特训任务';
+    v.innerHTML = `<div class="quiz-wrap">
+      <div class="row space"><h2 style="margin:0">${esc(session.title)}</h2><div class="row"><span class="pill">${modeName}</span>${session.minutes ? '<span class="timer" id="timer"></span>' : ''}</div></div>
+      <div class="dots">${session.questions.map((x, i) => `<div class="dot ${i === session.idx ? 'cur' : session.answers[x.id] !== undefined && session.answers[x.id] !== '' ? 'done' : ''}" data-i="${i}">${i + 1}</div>`).join('')}</div>
+      <div class="q-card">
+        <div class="q-head"><span>${subTag(q.subject)}${q.isOlympiad ? '<span class="pill orange" style="margin-left:4px">🧠 奥数思维</span>' : (q.isAhead ? '<span class="pill" style="margin-left:4px">🚀 超前侦察</span>' : '')}</span><span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
+        ${q.hint ? `<div class="q-hint-box">${esc(q.hint)}</div>` : ''}
+        <div class="q-stem">${esc(q.q)}</div>
+        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : ''}
+        ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
+        ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
+          : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
+             <div class="muted" style="margin-top:8px">${q.subject === 'math' ? '只填数字（分数写成 3/8，小数写成 0.5）' : '输入后按回车进入下一题'}</div>`}
+        <div class="q-nav">
+          <button class="btn ghost" id="prevBtn" ${session.idx === 0 ? 'disabled' : ''}>⬅ 上一题</button>
+          ${session.idx < n - 1 ? '<button class="btn" id="nextBtn">下一题 ➡</button>' : '<button class="btn green" id="submitBtn">✅ 交卷结算</button>'}
+        </div>
+      </div>
+      ${session.idx < n - 1 ? '<div style="text-align:right;margin-top:12px"><button class="btn small ghost" id="submitEarly">提前交卷</button></div>' : ''}
+    </div>`;
+    if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
+    if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q, true);
+    v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
+      const picked = q.o[Number(el.dataset.o)];
+      session.answers[q.id] = picked;
+      if (session.mode !== 'exam' && QB.check(q, picked) && window.SoundFX) SoundFX.success();
+      renderQuiz();
+      if (session.idx < n - 1) setTimeout(() => { session.idx++; renderQuiz(); }, 250);
+    });
+    const inp = $('#qInput');
+    if (inp) {
+      inp.focus();
+      inp.oninput = () => { session.answers[q.id] = inp.value; };
+      inp.onkeydown = e => {
+        if (e.key === 'Enter') {
+          session.answers[q.id] = inp.value;
+          if (session.mode !== 'exam' && QB.check(q, inp.value) && window.SoundFX) SoundFX.success();
+          if (session.idx < n - 1) { session.idx++; renderQuiz(); } else submitQuiz();
+        }
+      };
+    }
+    v.querySelectorAll('.dot').forEach(d => d.onclick = () => { session.idx = Number(d.dataset.i); renderQuiz(); });
+    $('#prevBtn').onclick = () => { session.idx--; renderQuiz(); };
+    if ($('#nextBtn')) $('#nextBtn').onclick = () => { session.idx++; renderQuiz(); };
+    const trySubmit = () => {
+      const left = session.questions.filter(x => session.answers[x.id] === undefined || session.answers[x.id] === '').length;
+      if (left) UI.confirm(`还有 ${left} 道题没做（未做会影响完成率哦！），确定要交卷吗？`, submitQuiz); else submitQuiz();
+    };
+    if ($('#submitBtn')) $('#submitBtn').onclick = trySubmit;
+    if ($('#submitEarly')) $('#submitEarly').onclick = trySubmit;
+  }
+
+  function addMistake(q, ans) {
+    const list = Store.state.mistakes;
+    if (list.some(m => m.q === q.q && QB.answerText(m) === QB.answerText(q))) return;
+    list.unshift(Object.assign({}, q, { wrongAns: ans, date: Store.today(), mid: Store.uid() }));
+    if (list.length > 300) list.length = 300;
+  }
+
+  function autoCompleteExtra(actType, sub) {
+    const plan = Store.plan();
+    if (!plan || !plan.extra || !plan.extra.length) return;
+    const schoolAllDone = !plan.school.length || plan.school.every(x => x.done);
+    if (!schoolAllDone) return;
+    const completed = [];
+    plan.extra.forEach(item => {
+      if (item.done) return;
+      let match = false;
+      if (actType === 'oral' && (item.action === 'oral' || (item.subject === 'math' && /口算|速算/.test(item.text)))) match = true;
+      else if (actType === 'repeat' && (item.action === 'repeat' || (item.subject === 'english' && /跟读|复读|单词|句子|朗读/.test(item.text)))) match = true;
+      else if ((actType === 'quiz' || actType === 'learn' || actType === 'homework') && sub && item.subject === sub && (item.action === 'learn' || item.action === 'homework' || item.action === 'practice' || item.action === 'science5')) match = true;
+      if (match) {
+        item.done = true;
+        Points.extraTaskDone(Store.today(), item.id, item.text);
+        completed.push(item.text);
+      }
+    });
+    if (completed.length) {
+      Store.save();
+      UI.toast('✅ 已自动完成第二关任务：' + completed[0].slice(0, 18));
+    }
+  }
+
+  function submitQuiz() {
+    if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
+    const s = session; const qs = s.questions;
+    const results = qs.map(q => ({ q, ans: s.answers[q.id], ok: QB.check(q, s.answers[q.id]) }));
+    const correct = results.filter(r => r.ok).length;
+    const answered = results.filter(r => r.ans !== undefined && r.ans !== '').length;
+    results.filter(r => !r.ok).forEach(r => addMistake(r.q, r.ans));
+    Store.save();
+    let got = 0, scoreText = `${correct} / ${qs.length}`, score = Math.round(correct / qs.length * 100);
+    let extraTip = '';
+    if (s.mode === 'preview') {
+      if (answered === qs.length) {
+        got = Points.lessonRead(s.subject);
+      } else {
+        extraTip = `还有 ${qs.length - answered} 道预习题没做，必须全部做完才算预习完成哦！`;
+      }
+    }
+    if (s.mode === 'homework') {
+      got = Points.homeworkSubmitted(s.subject, correct, qs.length, answered);
+      const rate = Points.completionRate();
+      if (rate <= 95) extraTip = `当前今日作业完成率 ${rate}%（需 >95% 才发放今日作业赏金，快去完成其他科目吧！）`;
+    }
+    if (s.mode === 'exam') {
+      got = Points.examSubmitted(s.paperId, s.subject, score, s.title);
+      scoreText = score + ' 分';
+      if (score <= 90) extraTip = '考卷需高于 90 分（91 分起）才有赏金，看看错题讲解，下次冲刺 95+ / 100 分！';
+    }
+    if (s.mode === 'mistake') {
+      results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
+      Store.save();
+    }
+    if (s.mode === 'mapop') {
+      const passNeed = s.passScore || 80;
+      if (score >= passNeed) {
+        got = Points.mapMissionDone(s.missionKey, s.title, s.reward, true);
+        if (window.SoundFX && SoundFX.extractWin) SoundFX.extractWin();
+        extraTip = `🎉 战区副本通关成功（正确率 ${score}% ≥ ${passNeed}%）！`;
+      } else {
+        extraTip = `当前正确率 ${score}%（需 ≥${passNeed}% 通关拿赏金），点下方「🎬 看黑板动画讲解」弄懂后再战！`;
+      }
+    }
+    if ((s.mode === 'preview' || s.mode === 'homework' || s.mode === 'practice') && answered >= Math.min(qs.length, 3)) {
+      autoCompleteExtra('quiz', s.subject);
+    }
+    if (s.mode === 'exam' && score === 100 && window.SoundFX) SoundFX.success();
+    const av = curAvatar();
+    const praise = score === 100 ? '🔥 ACE 满分！三角洲战神级发挥！' : score > 90 ? '🎯 干得漂亮！精准命中目标！' : score >= 70 ? '💪 任务完成，复盘错题再提升！' : '🛡️ 别灰心，看懂讲解就能反杀！';
+    const v = $('#view');
+    v.innerHTML = `<div class="quiz-wrap">
+      <div class="result-banner">
+        <img class="cf-hero-img" src="${av.img}" alt="${esc(av.name)}">
+        <div>
+          <div class="cf-tag">MISSION COMPLETE · 战果结算</div>
+          <div>${esc(s.title)}</div>
+          <div class="big">${scoreText}</div>
+          <div>${praise}</div>
+          <div style="margin-top:6px;color:#cbd5e1">${s.mode === 'practice' ? '靶场练习模式不计赏金' : '本次获得 <b style="color:#ffb800">+' + fmt(got) + ' 积分（¥' + fmt(got) + '）</b>'}　用时 ${Math.max(1, Math.round((Date.now() - s.start) / 60000))} 分钟</div>
+          ${extraTip ? `<div style="margin-top:6px;color:#fde047;font-size:13.5px">📌 ${extraTip}</div>` : ''}
+        </div>
+      </div>
+      <div class="row space"><h2>📚 战后复盘与讲解</h2><div class="row"><button class="btn small ghost" id="onlyWrong">只看错题</button><button class="btn small" onclick="go('home')">返回指挥部</button></div></div>
+      <div id="reviewList">${results.map((r, i) => `
+        <div class="review-item ${r.ok ? '' : 'bad'}" data-ok="${r.ok}">
+          <div class="row space"><b>${i + 1}. ${r.ok ? '✅ 命中' : '❌ 脱靶'}</b>${subTag(r.q.subject)}</div>
+          <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力：' + esc(r.q.listen) + '）' : ''}</div>
+          <div>你的答案：<b style="color:${r.ok ? 'var(--green)' : 'var(--red)'}">${esc(r.ans === undefined || r.ans === '' ? '（未作答）' : r.ans)}</b>　正确答案：<b style="color:var(--green)">${esc(QB.answerText(r.q))}</b></div>
+          <div class="explain">💡 讲解：${esc(r.q.e)}</div>
+          <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 召唤小队互动课堂</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
+        </div>`).join('')}</div></div>`;
+    v.querySelectorAll('[data-chalk]').forEach(b => b.onclick = () => UI.playChalkboard(results[b.dataset.chalk].q));
+    v.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const r = results[b.dataset.say]; Speech.speak(`正确答案是：${QB.answerText(r.q)}。${r.q.e}`.replace(/[×]/g, '乘').replace(/÷/g, '除以').replace(/−/g, '减').replace(/\n/g, '。'), 'zh-CN'); });
+    v.querySelectorAll('[data-en]').forEach(b => b.onclick = () => Speech.speak(results[b.dataset.en].q.tts, 'en-US'));
+    let onlyWrong = false;
+    $('#onlyWrong').onclick = () => { onlyWrong = !onlyWrong; v.querySelectorAll('.review-item').forEach(el => el.style.display = onlyWrong && el.dataset.ok === 'true' ? 'none' : ''); };
+    session = null;
+    refreshSide();
+  }
+
+  /* ================= 单元实战考卷 ================= */
+  routes.exam = v => {
+    const st = Store.state.settings, semKey = Course.semesterKey();
+    const step = Points.val('examStep'), perf = Points.val('examPerfect');
+    v.innerHTML = `<h1>📝 单元实战考卷</h1>
+      <div class="sub">每张卷 ${st.examSize} 题，限时 ${st.examMinutes} 分钟，满分 100 分。<b>仅首次作答计分：≤90 分为 0 分；91~99 分每超 90 分 1 分奖 ¥${fmt(step)}（如 95 分=¥${fmt(5 * step)}，99 分=¥${fmt(9 * step)}）；100 分再额外奖 ¥${fmt(perf)}（共 ¥${fmt(10 * step + perf)}）！</b></div>
+      ${Course.enabledSubjects().map(sub => {
+        const subj = Course.subject(sub), cur = Course.unitIndex(sub);
+        const papers = subj.units.map((u, i) => ({ id: `${semKey}-${u.id}`, title: `${subName(sub)} · ${u.title} 实战卷`, units: [u.id], lock: i > cur }));
+        const half = Math.ceil(subj.units.length / 2);
+        papers.push({ id: `${semKey}-${sub}-mid`, title: `${subName(sub)} · 期中综合实战卷`, units: subj.units.slice(0, half).map(u => u.id), lock: cur < half - 1 });
+        papers.push({ id: `${semKey}-${sub}-final`, title: `${subName(sub)} · 期末综合实战卷`, units: subj.units.map(u => u.id), lock: cur < subj.units.length - 1 });
+        return `<h2>${subTag(sub)}</h2><table><tr><th>试卷</th><th>首次得分</th><th>最高分</th><th>次数</th><th></th></tr>
+          ${papers.map(p => { const r = Store.state.exams[p.id]; return `<tr><td>${esc(p.title)}</td><td>${r ? (r.first > 90 ? '<b style="color:var(--green)">' + r.first + ' 分</b>' : r.first + ' 分') : '-'}</td><td>${r ? r.best : '-'}</td><td>${r ? r.attempts : 0}</td>
+          <td>${p.lock ? '<span class="muted">🔒 尚未解锁</span>' : `<button class="btn small ${r ? 'ghost' : ''}" data-paper='${esc(JSON.stringify({ id: p.id, title: p.title, units: p.units, sub }))}'>${r ? '再考一次' : '开始实战'}</button>`}</td></tr>`; }).join('')}</table>`;
+      }).join('')}`;
+    v.querySelectorAll('[data-paper]').forEach(b => b.onclick = () => {
+      const p = JSON.parse(b.dataset.paper);
+      UI.confirm(`准备好了吗？「${p.title}」共 ${st.examSize} 题，限时 ${st.examMinutes} 分钟。高于 90 分才计赏金，100 分有额外 ACE 大奖！`, () =>
+        startQuiz({ mode: 'exam', subject: p.sub, paperId: p.id, title: p.title, minutes: st.examMinutes, questions: QB.exam(p.sub, p.units, st.examSize) }));
+    });
+  };
+
+  /* ================= 英语无线电复读（随机顺序单词为主 + 句子结合 + 本地录音对比） ================= */
+  let repeatState = { unitIdx: null, filter: 'all', i: 0, audioUrl: null, orderKey: '', list: [] };
+  routes.repeat = v => {
+    const subj = Course.subject('english');
+    const cur = Course.unitIndex('english');
+    if (repeatState.unitIdx === null) repeatState.unitIdx = cur;
+    const u = subj.units[repeatState.unitIdx];
+    const curList = QB.englishRepeatItems(u.id, repeatState.filter);
+    if (!curList.length) { repeatState.filter = 'all'; repeatState.orderKey = ''; return go('repeat'); }
+    const oKey = u.id + '|' + repeatState.filter;
+    if (repeatState.orderKey !== oKey || !repeatState.list.length) {
+      repeatState.orderKey = oKey;
+      // 以当前单元为主，适当混入以前已学单元的单词/句子温故防遗忘（约占 20%-25%，2~5 项）
+      let reviewItems = [];
+      if (repeatState.unitIdx > 0) {
+        const curTexts = new Set(curList.map(x => String(x.text || '').toLowerCase()));
+        const prevPool = [];
+        for (let pi = 0; pi < repeatState.unitIdx; pi++) {
+          const pu = subj.units[pi];
+          const shortTag = (pu.title || ('U' + (pi + 1))).split(/\s+/)[0] || ('Unit ' + (pi + 1));
+          QB.englishRepeatItems(pu.id, repeatState.filter).forEach(it => {
+            const k = String(it.text || '').toLowerCase();
+            if (!curTexts.has(k)) {
+              curTexts.add(k);
+              prevPool.push(Object.assign({}, it, { isReview: true, unitTag: shortTag }));
+            }
+          });
+        }
+        const revCount = Math.min(prevPool.length, Math.max(2, Math.min(5, Math.round(curList.length * 0.25))));
+        reviewItems = shuffle(prevPool).slice(0, revCount);
+      }
+      repeatState.reviewCount = reviewItems.length;
+      repeatState.list = shuffle(curList.concat(reviewItems));
+      repeatState.i = 0;
+    }
+    const list = repeatState.list;
+    if (repeatState.i >= list.length) repeatState.i = 0;
+    const item = list[repeatState.i];
+    const today = Store.today();
+    const r = Store.state.repeatStats[today];
+    const doneMap = (r && r.done) || {};
+    const wordCount = QB.englishRepeatItems(u.id, 'word').length;
+    const sentCount = QB.englishRepeatItems(u.id, 'sentence').length;
+    const revBadge = repeatState.reviewCount ? ` · 含 ${repeatState.reviewCount} 项温故` : '';
+    v.innerHTML = `<div class="rep-shell">
+      <div class="rep-top-bar">
+        <select id="unitSel">${subj.units.map((x, i) => `<option value="${i}" ${i === repeatState.unitIdx ? 'selected' : ''}>${esc(x.title)}${i === cur ? '（当前）' : ''}</option>`).join('')}</select>
+        <button type="button" class="btn small ghost" id="reshuffleRepeat" style="height:38px;white-space:nowrap">🔀 随机</button>
+      </div>
+      <div class="rep-seg">
+        <button type="button" class="${repeatState.filter === 'all' ? 'on' : ''}" data-flt="all">全部 ${wordCount + sentCount}</button>
+        <button type="button" class="${repeatState.filter === 'word' ? 'on' : ''}" data-flt="word">单词 ${wordCount}</button>
+        <button type="button" class="${repeatState.filter === 'sentence' ? 'on' : ''}" data-flt="sentence">句子 ${sentCount}</button>
+      </div>
+      <div class="rep-card">
+        <div class="rep-meta">
+          <span><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单词' : '💬 句子'}</span>${item.isReview ? ` <span class="pill" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe">🔁 温故·${esc(item.unitTag)}</span>` : ''}${doneMap[item.text] ? ' <span class="pill green">✅ 已得分</span>' : ''}</span>
+          <span>第 <b>${repeatState.i + 1}</b> / ${list.length}${revBadge} · 今日 ¥${fmt(Points.todayPoints('repeat'))}</span>
+        </div>
+        <div class="rep-word-box">
+          <div class="rep-word-txt ${item.kind === 'word' ? '' : 'sent'}" id="sentBox">${esc(item.text)}</div>
+          <div class="rep-word-cn">${esc(item.cn)}</div>
+        </div>
+        <div class="rep-play-grid">
+          <button type="button" class="btn green" id="playN">🔊 听原音</button>
+          <button type="button" class="btn ghost" id="playS">🐢 慢速</button>
+          <button type="button" class="btn ghost" id="accentBtn" title="切换标准美音/英音">${Speech.getAccent() === 'uk' ? '🇬🇧 英音' : '🇺🇸 美音'}</button>
+        </div>
+        <div class="rep-dict-row">
+          <input type="text" id="dictateIn" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 读出英文评测">
+          <button type="button" class="btn small green" id="dictateBtn" style="height:38px;white-space:nowrap">✅ 测发音</button>
+          ${Speech.canRecord ? `<button type="button" class="btn small orange" id="recBtn" style="height:38px;white-space:nowrap">🎙 录音</button><button type="button" class="btn small ghost ${repeatState.audioUrl ? '' : 'hidden'}" id="playMine" style="height:38px">▶️</button>` : ''}
+        </div>
+        <div id="repeatResult" style="text-align:center;font-size:12.5px;color:#64748b;min-height:18px">先听原音再跟读，点下方评分或听写自动领赏金</div>
+        <div id="parentScore" class="rep-score-grid">
+          <button type="button" class="rep-score-btn" data-ps="95">🌟 很准<small>+¥0.05</small></button>
+          <button type="button" class="rep-score-btn" data-ps="80">👍 基本对<small>+¥0.03</small></button>
+          <button type="button" class="rep-score-btn" data-ps="65">💪 再练练<small>+¥0.01</small></button>
+        </div>
+        <div class="rep-nav-grid">
+          <button type="button" class="btn ghost" id="prevS">⬅ 上一个</button>
+          <button type="button" class="btn orange" id="nextS">下一个 ➡</button>
+        </div>
+      </div>
+      <details style="margin-top:4px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:8px 12px">
+        <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#475569;user-select:none">📋 展开本单元全部 ${list.length} 项快速点选</summary>
+        <div class="row" style="gap:6px;margin-top:8px">${list.map((x, idx) => `<button class="btn small ${idx === repeatState.i ? '' : 'ghost'}" data-jump="${idx}" style="${doneMap[x.text] && idx !== repeatState.i ? 'border:1px solid var(--green);color:var(--green)' : ''}">${doneMap[x.text] ? '✅ ' : (x.kind === 'word' ? '🔤 ' : '💬 ')}${esc(x.text.length > 18 ? x.text.slice(0, 16) + '…' : x.text)}</button>`).join('')}</div>
+      </details>
+    </div>`;
+    $('#unitSel').onchange = e => { repeatState = { unitIdx: Number(e.target.value), filter: repeatState.filter, i: 0, audioUrl: null, orderKey: '', list: [], reviewCount: 0 }; go('repeat'); };
+    v.querySelectorAll('[data-flt]').forEach(b => b.onclick = () => { repeatState.filter = b.dataset.flt; repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); });
+    if ($('#reshuffleRepeat')) $('#reshuffleRepeat').onclick = () => { repeatState.orderKey = ''; repeatState.i = 0; repeatState.audioUrl = null; go('repeat'); UI.toast('🔀 已重新随机打乱单词顺序！'); };
+    v.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { repeatState.i = Number(b.dataset.jump); repeatState.audioUrl = null; go('repeat'); });
+    $('#playN').onclick = () => Speech.speak(item.text, 'en-US', 1.0);
+    $('#playS').onclick = () => Speech.speak(item.text, 'en-US', 0.6);
+    $('#accentBtn').onclick = () => { Speech.setAccent(Speech.getAccent() === 'uk' ? 'us' : 'uk'); go('repeat'); Speech.speak(item.text, 'en-US', 1.0); };
+    $('#prevS').onclick = () => { repeatState.i = (repeatState.i - 1 + list.length) % list.length; repeatState.audioUrl = null; go('repeat'); };
+    $('#nextS').onclick = () => { repeatState.i = (repeatState.i + 1) % list.length; repeatState.audioUrl = null; go('repeat'); };
+    const showScore = (acc, marks) => {
+      if (acc === 100 && window.SoundFX) SoundFX.success();
+      const pts = Points.repeatScored(item.text, acc);
+      if (marks) $('#sentBox').innerHTML = marks.map(m => `<span class="${m.ok ? 'word-ok' : 'word-bad'}">${esc(m.w)}</span>`).join(' ');
+      $('#repeatResult').innerHTML = `<div style="font-size:24px;font-weight:bold;color:${acc >= 90 ? 'var(--green)' : acc >= 60 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
+        <div>${acc >= 90 ? '发音标准，精准传令！🌟' : acc >= 75 ? '很不错，再读一遍冲 90%！' : acc >= 60 ? '加油，再听一遍原音跟读～' : '再听一遍原音，慢慢读～'}${pts ? '　<b>+¥' + fmt(pts) + '</b>' : ''}</div>`;
+      refreshSide();
+      const repStat = Store.state.repeatStats[Store.today()];
+      if (acc >= 60 && repStat && repStat.count >= 2) autoCompleteExtra('repeat', 'english');
+    };
+    v.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => showScore(Number(b.dataset.ps)));
+    const runDictateScore = () => {
+      const spoken = ($('#dictateIn').value || '').trim();
+      if (!spoken) return UI.toast('请先点输入框，再用键盘上的 🎙 麦克风读出英文');
+      const sc = Speech.score(item.text, spoken);
+      showScore(sc.acc, sc.marks);
+      $('#repeatResult').insertAdjacentHTML('beforeend', `<div class="muted">机器听到的内容："${esc(spoken)}"</div>`);
+    };
+    if ($('#dictateBtn')) $('#dictateBtn').onclick = runDictateScore;
+    if ($('#dictateIn')) $('#dictateIn').onkeydown = e => { if (e.key === 'Enter') runDictateScore(); };
+    if ($('#playMine')) $('#playMine').onclick = () => { if (repeatState.audioUrl) new Audio(repeatState.audioUrl).play(); };
+    if ($('#recBtn')) $('#recBtn').onclick = async () => {
+      const btn = $('#recBtn');
+      if (Speech.isRecording()) {
+        Speech.stopRecord();
+        btn.textContent = '🎙 录音自听对比';
+        btn.classList.remove('red'); btn.classList.add('orange');
+        return;
+      }
+      Speech.stop();
+      const ok = await Speech.startRecord(url => {
+        btn.textContent = '🎙 录音自听对比';
+        btn.classList.remove('red'); btn.classList.add('orange');
+        if (url) {
+          repeatState.audioUrl = url;
+          $('#playMine').classList.remove('hidden');
+          $('#repeatResult').innerHTML = '✅ 录音完成！正在回放你的发音……听完后点击下方按钮评分吧！';
+          new Audio(url).play();
+        }
+      }, err => { $('#repeatResult').textContent = '⚠ ' + err; });
+      if (ok) {
+        btn.textContent = '⏹ 停止录音';
+        btn.classList.remove('orange'); btn.classList.add('red');
+        $('#repeatResult').textContent = '🎙 正在本地录音……读完后点击【⏹ 停止录音】自动回放对比';
+      }
+    };
+    if ($('#aiMicBtn')) $('#aiMicBtn').onclick = () => {
+      const btn = $('#aiMicBtn'); Speech.stop();
+      btn.textContent = '🎙 正在识别…';
+      Speech.listen(alts => {
+        let best = null;
+        alts.forEach(a => { const sc = Speech.score(item.text, a); if (!best || sc.acc > best.acc) best = Object.assign(sc, { heard: a }); });
+        showScore(best.acc, best.marks);
+        $('#repeatResult').insertAdjacentHTML('beforeend', `<div class="muted">AI 识别结果："${esc(best.heard)}"</div>`);
+      }, err => { $('#repeatResult').textContent = '⚠ ' + err; }, () => { btn.textContent = '🤖 在线AI识别'; });
+    };
+  };
+
+  /* ================= 极速口算靶场 ================= */
+  routes.oral = v => {
+    v.innerHTML = `<h1>⚡ 极速口算靶场</h1>
+      <div class="sub">60 秒连射口算（加减乘除）。答对 <b>5 / 10 / 15 题</b>分别奖 ¥0.05 / ¥0.10 / ¥0.15，打破个人纪录再 +¥${fmt(Points.val('oralRecord'))}。最高纪录：<b>${Store.state.oral.best || 0}</b> 题</div>
+      <div class="card" style="text-align:center;max-width:600px;margin:0 auto"><button class="btn big orange" id="oralStart">🔥 开始连射挑战！</button></div>`;
+    $('#oralStart').onclick = () => {
+      let ok = 0, wrong = 0, q = BANK.mathOral(); const end = Date.now() + 60000;
+      const card = v.querySelector('.card');
+      const draw = () => {
+        card.innerHTML = `<div class="row space"><span class="timer" id="oralT">⏱ 60</span><span>🎯 命中 ${ok}　❌ 脱靶 ${wrong}</span></div>
+          <div style="font-size:56px;margin:26px 0;font-weight:bold">${q.q} = ?</div>
+          <div class="row" style="justify-content:center;gap:10px;max-width:340px;margin:0 auto">
+            <input class="q-input" id="oralIn" type="number" inputmode="numeric" pattern="[0-9]*" style="text-align:center;flex:1;max-width:200px" autocomplete="off" placeholder="输入得数">
+            <button type="button" class="btn green" id="oralSubmit" style="height:48px;padding:0 20px">✅ 下一题</button>
+          </div>
+          <div class="muted" style="margin-top:8px">输入数字后按回车或点【✅ 下一题】</div>`;
+        const inp = $('#oralIn'); inp.focus();
+        const checkAndNext = () => {
+          if (inp.value.trim() === '') return;
+          if (Number(inp.value) === q.a) { ok++; if (window.SoundFX) SoundFX.success(); } else wrong++;
+          q = BANK.mathOral(); draw();
+        };
+        inp.onkeydown = e => { if (e.key === 'Enter') checkAndNext(); };
+        $('#oralSubmit').onclick = checkAndNext;
+      };
+      draw();
+      activeTimer = setInterval(() => {
+        const left = Math.ceil((end - Date.now()) / 1000); const t = $('#oralT'); if (t) t.textContent = '⏱ ' + Math.max(0, left);
+        if (left <= 0) {
+          clearInterval(activeTimer); activeTimer = null;
+          const got = Points.oralDone(ok);
+          Store.day().flags.oralPlayed = true;
+          Store.save();
+          if (ok >= 1) autoCompleteExtra('oral', 'math');
+          card.innerHTML = `<h2>⏱ 时间到！</h2><div style="font-size:48px;font-weight:bold;color:var(--cf-gold)">命中 ${ok} 题</div><div class="muted">脱靶 ${wrong} 题　获得 ¥${fmt(got)} 赏金　最高纪录 ${Store.state.oral.best} 题</div><button class="btn" style="margin-top:20px" onclick="go('oral')">再来一局</button>`;
+          refreshSide();
+        }
+      }, 250);
+    };
+  };
+
+  /* ================= 错题排雷本 ================= */
+  routes.mistakes = v => {
+    const list = Store.state.mistakes;
+    v.innerHTML = `<h1>💣 错题排雷本</h1>
+      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +¥${fmt(Points.val('mistakeFix'))}（每日上限 ¥${fmt(Points.val('mistakeFixCap'))}）。</div>
+      ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键排雷（最多 20 题）</button></div>
+      ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><span class="muted">${m.date}</span></div></div>
+        <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
+      : '<div class="card" style="text-align:center;font-size:20px">🎉 战场已清空，没有任何错题地雷！</div>'}`;
+    v.querySelectorAll('[data-maic-m]').forEach(b => b.onclick = () => UI.playChalkboard(list[Number(b.dataset.maicM)], false));
+    v.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => {
+      const s = b.dataset.redo;
+      const qs = list.filter(m => s === 'all' || m.subject === s).slice(0, 20).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
+      startQuiz({ mode: 'mistake', subject: s === 'all' ? qs[0].subject : s, title: '错题排雷行动', questions: qs });
+    });
+  };
+
+  /* ================= 赏金与军衔（积分中心） ================= */
+  routes.points = v => {
+    const s = Store.state, lv = Points.level(), R = Points.RULES;
+    const ruleRows = Object.keys(R).filter(k => !['parent', 'redeem'].includes(k)).map(k => {
+      const r = R[k];
+      const pts = r.tiers
+        ? r.tiers.map(t => (k === 'streak' ? t[0] + '天' : k === 'oral' ? t[0] + '题' : t[0] + '%') + '→¥' + fmt(t[1])).join('，')
+        : (k.endsWith('Cap') ? '每日上限 ¥' + fmt(Points.val(k)) : '+¥' + fmt(Points.val(k)));
+      return `<tr><td><b>${r.name}</b></td><td style="color:#ea580c;font-weight:bold">${pts}</td><td class="muted">${r.desc}</td></tr>`;
+    }).join('');
+    v.innerHTML = `<h1>💰 赏金与军衔（1 积分 = ¥1.00 真钱）</h1>
+      <div class="grid grid-3">
+        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金积分（可提现零花钱）</div></div>
+        <div class="card stat"><div class="num">¥${fmt(lv.seasonPts)}</div><div class="lbl">本学期战功（新学期清零，零花钱不清零）</div></div>
+        <div class="card stat"><div class="num" style="font-size:22px;line-height:42px">${lv.name}</div><div class="lbl">当前特战军衔</div></div>
+      </div>
+      <h2>💵 赏金兑换商城（兑换真钱/奖励需家长密码）</h2>
+      <div class="grid grid-4">${s.rewards.map(r => `<div class="card"><h3>${esc(r.name)}</h3><div class="row space"><b style="color:var(--cf-gold)">${fmt(r.cost)} 分（¥${fmt(r.cost)}）</b><button class="btn small" data-rw="${r.id}" ${s.points.balance < r.cost ? 'disabled' : ''}>兑换</button></div></div>`).join('')}</div>
+      <h2>🎖️ 特战勋章墙</h2>
+      <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
+      <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
+      <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
+      <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
+      <div class="armory-grid" id="armoryGrid">${(() => {
+        const eq = curWeapon().id;
+        return ARMORY.map(g => {
+          const unlocked = isWeaponUnlocked(g);
+          return `<div class="gun-card ${unlocked ? (eq === g.id ? 'equipped' : 'clickable') : 'locked'}" data-gun="${g.id}" data-unlocked="${unlocked ? 1 : 0}">
+            <img src="${g.img}" alt="${esc(g.name)}">
+            <div class="gun-card-body">
+              <div class="gun-name">${eq === g.id ? '✅ 已装备 · ' : (unlocked ? '🔓 ' : '🔒 ')}${esc(g.name)}</div>
+              <div class="gun-meta">${esc(g.desc)}</div>
+            </div></div>`;
+        }).join('');
+      })()}</div>
+      <h2>🧾 赏金明细（最近 100 条）</h2>
+      <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
+    v.querySelectorAll('[data-gun]').forEach(el => el.onclick = () => {
+      if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
+      Store.state.profile.weapon = el.dataset.gun; Store.save();
+      if (window.SoundFX) SoundFX.success();
+      UI.toast('🔫 已装备主武器：' + curWeapon().name);
+      go('points');
+    });
+    v.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => {
+      const r = s.rewards.find(x => x.id === b.dataset.rw);
+      askPin(() => { if (Points.redeem(r)) { UI.toast('💵 兑换成功：' + r.name); go('points'); } });
+    });
+  };
+
+  function askPin(ok) {
+    if (!Store.hasPin()) {
+      UI.modal(`<h3>🔒 尚未设置家长密码</h3><p class="muted">为保证安全，请家长打开独立的<b>【家长管理后台】</b>设置专属密码后，再进行赏金兑换。</p><div style="text-align:right;margin-top:16px"><button class="btn" onclick="UI.close()">知道了</button></div>`);
+      return;
+    }
+    UI.modal(`<h3>🔒 家长兑换确认</h3><div class="muted" style="margin-bottom:10px">请由家长输入专属密码确认兑换（连错 3 次将锁定 5 分钟）</div>
+      <input type="password" id="pinIn" style="font-size:20px;width:240px" placeholder="请输入家长密码" autocomplete="off">
+      <div id="pinErr" style="color:var(--red);font-size:13px;margin-top:8px"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn ghost" onclick="UI.close()">取消</button><button class="btn" id="pinOk">确定</button></div>`);
+    const f = () => {
+      const res = Store.verifyPin($('#pinIn').value);
+      if (res.ok) { UI.close(); ok(); }
+      else { $('#pinErr').textContent = res.msg; $('#pinIn').value = ''; $('#pinIn').focus(); }
+    };
+    $('#pinOk').onclick = f; $('#pinIn').onkeydown = e => { if (e.key === 'Enter') f(); }; $('#pinIn').focus();
+  }
+
+  /* ================= 启动 ================= */
+  go('home');
+})();
+
+;

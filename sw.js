@@ -1,24 +1,11 @@
 /* Service Worker：缓存全部静态资源与题库，采用「本地缓存秒开 + 后台静默更新」，彻底杜绝晚高峰海外线路卡顿白屏 */
-const CACHE = 'cf-study-v88';
+const CACHE = 'cf-study-v89';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './css/style.css?v=27',
-  './js/store.js?v=30',
-  './js/curriculum.js?v=17',
-  './js/bank/chinese.js?v=17',
-  './js/bank/math.js?v=17',
-  './js/bank/english.js?v=17',
-  './js/bank/science.js?v=17',
-  './js/bank/grades_extra.js?v=17',
-  './js/bank/olympiad.js?v=2',
-  './js/questions.js?v=20',
-  './js/points.js?v=24',
-  './js/speech.js?v=32',
-  './js/ai.js?v=32',
-  './js/maic.js?v=3',
-  './js/app.js?v=54',
+  './js/bundle.student.js?v=1',
   './assets/delta/op_wolf.jpg',
   './assets/delta/op_hackclaw.jpg',
   './assets/delta/op_stinger.jpg',
