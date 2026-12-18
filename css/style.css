@@ -786,12 +786,12 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .maic-qa-item.w { background: rgba(245,158,11,0.15); border: 1px solid rgba(251,191,36,0.4); color: #fde68a; font-size: 12.5px; }
 
 /* 单机版学习桌宠（兼容 iOS 10.3.4，绝不遮挡底部导航） */
-.pet-dock { position: fixed; right: 16px; bottom: 20px; z-index: 60; text-align: right; }
+.pet-dock { position: fixed; right: 14px; bottom: 18px; z-index: 60; text-align: right; }
 .pet-dock.mini { right: 12px; }
-.pet-card { position: relative; display: inline-block; width: 76px; background: #fffdf7; border: 2px solid #f59e0b; border-radius: 16px; padding: 5px 5px 4px; box-shadow: 0 6px 18px rgba(15,23,42,0.18); cursor: pointer; text-align: center; }
-.pet-img { width: 62px; height: 62px; border-radius: 12px; display: block; margin: 0 auto; object-fit: cover; -webkit-animation: maicFloat 3s ease-in-out infinite; animation: maicFloat 3s ease-in-out infinite; }
-.pet-badge { font-size: 10.5px; font-weight: 900; color: #92400e; background: #fef3c7; border-radius: 99px; padding: 1px 4px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pet-fold { position: absolute; top: -8px; left: -8px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #cbd5e1; background: #fff; color: #475569; font-size: 14px; font-weight: 900; line-height: 18px; cursor: pointer; padding: 0; }
+.pet-card { position: relative; display: inline-block; width: 74px; background: transparent; border: none; padding: 0; box-shadow: none; cursor: pointer; text-align: center; }
+.pet-img { width: 66px; height: 66px; border-radius: 50%; display: block; margin: 0 auto; object-fit: cover; -webkit-filter: drop-shadow(0 4px 8px rgba(15,23,42,0.22)); filter: drop-shadow(0 4px 8px rgba(15,23,42,0.22)); -webkit-animation: maicFloat 3s ease-in-out infinite; animation: maicFloat 3s ease-in-out infinite; }
+.pet-badge { display: inline-block; font-size: 10.5px; font-weight: 900; color: #fff; background: rgba(15,23,42,0.82); border-radius: 99px; padding: 2px 7px; margin-top: -6px; position: relative; z-index: 2; white-space: nowrap; max-width: 78px; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+.pet-fold { position: absolute; top: -4px; left: -2px; width: 19px; height: 19px; border-radius: 50%; border: none; background: rgba(15,23,42,0.45); color: #fff; font-size: 13px; font-weight: 900; line-height: 18px; cursor: pointer; padding: 0; z-index: 3; }
 .pet-mini-btn { padding: 8px 12px; border-radius: 999px; border: 2px solid #f59e0b; background: #fffdf7; color: #92400e; font-size: 16px; font-weight: 800; box-shadow: 0 4px 12px rgba(15,23,42,0.16); cursor: pointer; font-family: inherit; }
 .pet-mini-t { font-size: 11px; margin-left: 4px; color: #b45309; }
 .pet-timer-pill { margin-top: 3px; font-size: 10px; font-weight: 800; color: #fff; background: #dc2626; border-radius: 99px; padding: 1px 5px; }
