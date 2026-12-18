@@ -4253,9 +4253,31 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     const s = String(txt).trim();
     const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
     const body = fence ? fence[1].trim() : s;
-    const i = body.indexOf('{'), j = body.lastIndexOf('}');
-    if (i < 0 || j <= i) return null;
-    try { return JSON.parse(body.slice(i, j + 1)); } catch (e) { return null; }
+    const i = body.indexOf('{');
+    if (i < 0) return null;
+    const j = body.lastIndexOf('}');
+    const cand = (j > i ? body.slice(i, j + 1) : body.slice(i)).replace(/,\s*([}\]])/g, '$1');
+    try { return JSON.parse(cand); } catch (e) {}
+    // 自动修复大模型偶发漏写尾部 ] 或 } 的 JSON（实测 Qwen3.8-Flash-Next 偶发少 ]}）
+    try {
+      const stack = [];
+      let inStr = false, escCh = false;
+      for (let k = 0; k < cand.length; k++) {
+        const ch = cand[k];
+        if (escCh) { escCh = false; continue; }
+        if (ch === '\\') { escCh = true; continue; }
+        if (ch === '"') { inStr = !inStr; continue; }
+        if (inStr) continue;
+        if (ch === '{') stack.push('}');
+        else if (ch === '[') stack.push(']');
+        else if ((ch === '}' || ch === ']') && stack.length && stack[stack.length - 1] === ch) stack.pop();
+      }
+      if (stack.length) {
+        const repaired = cand.replace(/,\s*$/, '') + stack.reverse().join('');
+        return JSON.parse(repaired);
+      }
+    } catch (e2) {}
+    return null;
   }
 
   /** 将奥数内置矢量动画自动升级为 OpenMAIC 3 角色互动课堂 */
@@ -4382,60 +4404,127 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     };
   }
 
-  function fallbackLessonScript(subKey, subName, unit) {
+  function fallbackLessonScript(subKey, subName, unit, focusLesson) {
     const pts = (unit.keypoints || unit.points || []).slice(0, 4);
     const lessons = (unit.lessons || []).slice(0, 4);
     const firstPt = pts[0] || '先抓住本单元的核心主题与重点';
-    const isMathFrac = subKey === 'math' && /分数/.test(unit.title + pts.join(''));
-    const visual2 = isMathFrac
+    const titleStr = String(focusLesson || unit.title || '');
+    const isSimaguang = /司马光/.test(titleStr + lessons.join(''));
+    const isMathFrac = subKey === 'math' && /分数/.test(titleStr + pts.join(''));
+    const isMathPeri = subKey === 'math' && /周长|长方形|正方形/.test(titleStr + pts.join(''));
+    const step1 = isSimaguang
       ? {
-          visual: 'fraction_lab',
-          data: { total: 6, filled: 2, prompt: '动手点一点方格涂色，或按 +/- 改变总份数，亲眼看分数怎么变化！' }
+          speaker: 'weilong',
+          visual: 'story_stage',
+          data: {
+            scene: 'simaguang',
+            text: '群儿戏于庭，一儿登瓮，足跌没水中。众皆弃去，光持石击瓮破之，水迸，儿得活。',
+            trans: '一群小孩在庭院里玩耍，一个小孩爬上大水缸，失足掉进水里淹没了。其他小孩都吓得抛下他跑了，只有司马光拿起石头砸破大水缸，水猛地涌出来，小孩得救了。'
+          },
+          turns: [
+            { speaker: 'weilong', say: '看画面里的大水缸！一个小朋友失足掉进了水缸里，别人都吓跑了，只有司马光拿着石头准备砸缸救人！' },
+            { speaker: 'wolf', say: '教官，文言文里的“瓮”是什么呀？为什么司马光不直接拉他出来，非要砸破它呢？' },
+            { speaker: 'weilong', say: '红狼问得太好了！瓮就是口小肚子大的大陶缸，小孩力气小拉不动，砸破缸让水喷出来救人最快！你快点一下砸缸按钮看看！' }
+          ],
+          caption: '点一点「🪨 砸缸」看水迸动画，还可以点「🔄 白话译文」对照原文！',
+          say: '快点一下砸缸按钮，看看司马光是怎么机智救人的！'
         }
-      : (subKey === 'chinese'
+      : (isMathPeri
         ? {
-            visual: 'highlight_text',
-            data: {
-              sentence: (lessons[0] || unit.title) + '：' + (pts[0] || '感受课文中生动形象的好词好句，学会仔细观察生活'),
-              highlights: (function () {
-                const list = [];
-                if (lessons[0]) list.push({ word: lessons[0].slice(0, 8), tip: pts[0] || '朗读课文，借助注释理解重点句子的意思！' });
-                if (lessons[1]) list.push({ word: lessons[1].slice(0, 8), tip: pts[1] || '边读边画出生字词和描写人物品质的关键句！' });
-                if (lessons[2]) list.push({ word: lessons[2].slice(0, 8), tip: pts[2] || '试着用自己的话复述课文里的精彩故事！' });
-                if (list.length < 2) list.push({ word: '本单元要点', tip: pts[1] || pts[0] || '抓住人物言行体会美好品质。' });
-                return list;
-              })()
-            }
+            speaker: 'weilong',
+            visual: 'rect_perimeter',
+            data: { w: 8, h: 5, unit: '厘米', label: '长方形训练场' },
+            turns: [
+              { speaker: 'weilong', say: '图形一周的长度就是周长！快点下面的按钮，让小蚂蚁沿着长方形四条边爬一圈！' },
+              { speaker: 'wolf', say: '教官，是不是把长和宽加起来就行了呀？' },
+              { speaker: 'weilong', say: '哈哈红狼可别漏了另外两条边！长方形有两条长和两条宽，所以周长等于长加宽的和再乘二！' }
+            ],
+            caption: '点按钮让小蚂蚁沿四条边爬一圈，亲眼看周长怎么算出来！',
+            say: '点按钮让小蚂蚁沿四条边爬一圈，亲眼看周长怎么算出来！'
           }
-        : {
-            visual: 'steps',
-            data: { items: pts.length ? pts.map((p, i) => `核心考点 ${i + 1}：${p}`) : ['通读本单元课题与学习目标', '圈出核心概念、公式与生词'] }
-          });
+        : (isMathFrac
+          ? {
+              speaker: 'weilong',
+              visual: 'fraction_lab',
+              data: { total: 6, filled: 2, prompt: '动手点一点方格涂色，或按 +/- 改变总份数！' },
+              turns: [
+                { speaker: 'weilong', say: '咱们来玩披萨切分实验！平均分成六份，涂色两份就是六分之二！' },
+                { speaker: 'wolf', say: '教官，如果切得一大一小不均匀，也能叫六分之二吗？' },
+                { speaker: 'weilong', say: '绝对不行！记住分数的铁律：必须“平均分”才行！快点下面方块试试看！' }
+              ],
+              caption: '点击小方块给披萨涂色，感受平均分与分数的关系！',
+              say: '点击小方块给披萨涂色，感受平均分与分数的关系！'
+            }
+          : {
+              speaker: 'weilong',
+              visual: subKey === 'math' ? 'bar_model' : 'story',
+              data: subKey === 'math'
+                ? { title: titleStr + ' · 线段图思维', bars: [{ label: '基础量', val: 12, color: '#38bdf8' }, { label: '比较量', val: 24, color: '#f59e0b' }], formula: '先画线段图找数量关系，再列式！' }
+                : { badge: `📘 ${subName} · 情境导入`, headline: titleStr, body: `本课包含：${lessons.join('、') || '核心新知识'}。今天威龙教官带你把核心考点彻底打通！` },
+              caption: `欢迎来到《${subName}》${titleStr}！咱们用 6 幕互动小课堂把新课彻底学明白！`,
+              say: `欢迎来到${subName}，${titleStr}！今天威龙教官带你用六幕互动小课堂把新课彻底学明白！`
+            }));
+
+    const visual2 = isSimaguang
+      ? {
+          visual: 'word_match',
+          data: {
+            prompt: '把左边的古文重点字，和右边正确的白话意思配对连起来！',
+            pairs: [
+              { word: '瓮(wèng)', tip: '口小肚大的大陶缸' },
+              { word: '没(mò)', tip: '淹没、沉入水中' },
+              { word: '皆(jiē)', tip: '全、都的意思' },
+              { word: '迸(bèng)', tip: '水猛地涌出喷射' }
+            ]
+          }
+        }
+      : (isMathFrac
+        ? {
+            visual: 'fraction_lab',
+            data: { total: 6, filled: 2, prompt: '动手点一点方格涂色，或按 +/- 改变总份数，亲眼看分数怎么变化！' }
+          }
+        : (subKey === 'chinese'
+          ? {
+              visual: 'highlight_text',
+              data: {
+                sentence: (lessons[0] || unit.title) + '：' + (pts[0] || '感受课文中生动形象的好词好句，学会仔细观察生活'),
+                highlights: (function () {
+                  const list = [];
+                  if (lessons[0]) list.push({ word: lessons[0].slice(0, 8), tip: pts[0] || '朗读课文，借助注释理解重点句子的意思！' });
+                  if (lessons[1]) list.push({ word: lessons[1].slice(0, 8), tip: pts[1] || '边读边画出生字词和描写人物品质的关键句！' });
+                  if (lessons[2]) list.push({ word: lessons[2].slice(0, 8), tip: pts[2] || '试着用自己的话复述课文里的精彩故事！' });
+                  if (list.length < 2) list.push({ word: '本单元要点', tip: pts[1] || pts[0] || '抓住人物言行体会美好品质。' });
+                  return list;
+                })()
+              }
+            }
+          : {
+              visual: 'steps',
+              data: { items: pts.length ? pts.map((p, i) => `核心考点 ${i + 1}：${p}`) : ['通读本单元课题与学习目标', '圈出核心概念、公式与生词'] }
+            }));
 
     return {
-      title: `🎬 6 幕小队预习微课 · ${unit.title}`,
-      context: `学科：${subName}；单元：${unit.title}；课文：${lessons.join('、')}；核心要点：${pts.join('；')}`,
+      title: `🎬 6 幕互动精讲 · ${titleStr}`,
+      context: `学科：${subName}；课题：${titleStr}；课文：${lessons.join('、')}；核心要点：${pts.join('；')}`,
       source: 'local',
       steps: [
-        {
-          speaker: 'weilong',
-          visual: 'story',
-          data: { badge: `📘 ${subName} · 战前情境导入`, headline: unit.title, body: `本单元包含：${lessons.join('、') || '核心新知识'}。今天威龙教官带你在 2 分钟内把核心考点彻底打通！` },
-          caption: `欢迎来到《${subName}》${unit.title}！今天咱们不死记硬背，用 6 幕互动小课堂把新课彻底学明白！`,
-          say: `欢迎来到${subName}，${unit.title}！今天威龙教官带你在两分钟内，用六幕互动小课堂把新课彻底学明白！`
-        },
+        step1,
         Object.assign({
           speaker: 'weilong',
-          caption: isMathFrac
-            ? '👆 点一点中间的小方块给披萨涂色，或按加减号改变份数，看看分数怎么变化！'
-            : (subKey === 'chinese'
-              ? '👆 点一点中间带 🔍 放大镜的蓝色词卡，就能切换查看每一课的重点解析！'
-              : '看清屏幕中间这几条核心考点，每一步都很关键！'),
-          say: isMathFrac
-            ? '点一点屏幕中间的小方块涂色，或者按加减号，亲眼看看分数是怎么变化的！'
-            : (subKey === 'chinese'
-              ? '点一点屏幕中间带放大镜的词卡按钮，就能切换查看每一课的重点解析哦！'
-              : '看清屏幕中间这几条核心考点，跟着威龙教官一起记住它们！')
+          caption: isSimaguang
+            ? '👆 来玩古文词义连连看：先点左边 1 个字，再点右边对应解释！'
+            : (isMathFrac
+              ? '👆 点一点中间的小方块给披萨涂色，或按加减号改变份数！'
+              : (subKey === 'chinese'
+                ? '👆 点一点中间带 🔍 放大镜的蓝色词卡，切换查看每一课重点解析！'
+                : '看清屏幕中间这几条核心考点，每一步都很关键！')),
+          say: isSimaguang
+            ? '来玩古文词义连连看吧！先点左边的古文字，再点右边正确的白话解释！'
+            : (isMathFrac
+              ? '点一点屏幕中间的小方块涂色，或者按加减号，亲眼看看分数是怎么变化的！'
+              : (subKey === 'chinese'
+                ? '点一点屏幕中间带放大镜的词卡按钮，就能切换查看每一课的重点解析哦！'
+                : '看清屏幕中间这几条核心考点，跟着威龙教官一起记住它们！'))
         }, visual2),
         {
           speaker: 'wolf',
@@ -5369,7 +5458,7 @@ ${recentChat}
       } catch (e) {
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
-        playScript(fallbackLessonScript(subKey, subName, unit), {
+        playScript(fallbackLessonScript(subKey, subName, unit, focusLesson || ''), {
           onRetryAI: () => MAIC.openLesson(subKey, subName, unit, true, focusLesson || '')
         });
       }
