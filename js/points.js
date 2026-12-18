@@ -10,9 +10,9 @@
   const fmt = x => round2(x).toFixed(2);
 
   const RULES = {
-    checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（¥0.10）' },
+    checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（0.10 分）' },
     streak:          { name: '连续签到奖励', tiers: [[3, 0.20], [7, 0.50], [14, 1.00], [30, 2.00]], desc: '连续签到第 3/7/14/30 天额外奖励' },
-    lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 ¥0.20）' },
+    lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 0.20 分）' },
     homeworkPass:    { name: '每日作业达标（>95%）', value: 0.40, desc: '当天开启的科目作业完成率必须高于 95% 才发分，低于或等于 95% 为 0 分' },
     perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 > 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
     earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 > 95%）' },
@@ -31,7 +31,7 @@
     schoolHwAll:     { name: '学校钉钉作业全完成', value: 0.30, desc: '当天学校布置的全部作业完成后发放，并解锁课外作业清单' },
     extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务奖励' },
     extraHwCap:      { name: '课外拓展每日上限', value: 0.30, desc: '课外拓展作业每天最多获得的积分' },
-    mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 ¥0.05~¥0.20，航天基地绝密为每日 1 题奥数 +¥0.20）' },
+    mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 0.05 分~0.20 分，航天基地绝密为每日 1 题奥数 +0.20 分）' },
     parent:          { name: '家长奖惩', desc: '家长手动奖励或扣除' },
     redeem:          { name: '赏金兑换', desc: '在赏金商城兑换零花钱或奖励' }
   };
@@ -120,7 +120,7 @@
       s.points.log.unshift({ t: Date.now(), date: Store.today(), rule, pts, note: note || RULES[rule].name });
       if (s.points.log.length > 2000) s.points.log.length = 2000;
       Store.save();
-      if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（¥' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
+      if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
       Points.checkBadges();
       listeners.forEach(f => f());
       return pts;

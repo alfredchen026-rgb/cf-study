@@ -70,9 +70,9 @@
       oral: { best: 0 },
       badges: {},
       rewards: [
-        { id: 'r1', name: '💵 兑换 ¥1 零花钱', cost: 1 },
-        { id: 'r2', name: '💵 兑换 ¥5 零花钱', cost: 5 },
-        { id: 'r3', name: '💵 兑换 ¥10 零花钱', cost: 10 }
+        { id: 'r1', name: '🎁 兑换 1 积分小奖励', cost: 1 },
+        { id: 'r2', name: '🎁 兑换 5 积分奖励', cost: 5 },
+        { id: 'r3', name: '🎁 兑换 10 积分大奖', cost: 10 }
       ],
       redeemed: []
     };

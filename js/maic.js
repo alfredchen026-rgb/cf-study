@@ -389,7 +389,7 @@
           speaker: 'stinger',
           visual: 'formula',
           data: {
-            lines: ['📘 本课通关：' + unit.title, '🎁 下一步：完成 5 道预习闯关题（+¥0.05），自动解锁同步巩固！'],
+            lines: ['📘 本课通关：' + unit.title, '🎁 下一步：完成 5 道预习闯关题（+0.05 分），自动解锁同步巩固！'],
             rule: '🩺 蜂医必背口诀：先听小队抓重点，动手互动记得牢，遇到不懂就举手！'
           },
           caption: '预习微课圆满结束！记住蜂医的口诀，现在关掉黑板去完成 5 道预习题领赏金吧！',
@@ -452,7 +452,7 @@
     const vis1Rule = isSimaguang
       ? `第1幕 visual="story_stage", data:{"scene":"simaguang","text":"群儿戏于庭，一儿登瓮，足跌没水中。众皆弃去，光持石击瓮破之，水迸，儿得活。","trans":"一群小孩在庭院里玩耍，一个小孩爬上大水缸，失足掉进水里淹没了。其他小孩都吓得抛下他跑了，只有司马光拿起石头砸破大水缸，水猛地涌出来，小孩得救了。"}`
       : (subKey === 'chinese' || subKey === 'english'
-        ? `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课真实核心原文/句型","trans":"完整白话译文/中文意思","frames":[{"icon":"1️⃣","title":"起因/场景","desc":"20字具体画面"},{"icon":"2️⃣","title":"经过/关键动作","desc":"20字具体画面"},{"icon":"3️⃣","title":"结果/启发","desc":"20字具体画面"}]}`
+        ? `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课真实核心原文/句型","trans":"完整白话译文/中文意思","frames":[{"icon":"1️⃣","title":"起因/场景","desc":"20字具体画面"},{"icon":"2️⃣","title":"经过/关键动作","desc":"20字具体画面"},{"icon":"3️⃣","title":"结果/启发","desc":"20字具体画面"}]}（必须填满3个frames，台词里说“看屏幕上的三格分镜”，不要说“看这幅漫画”）`
         : (isMathPeri
           ? `第1幕 visual="rect_perimeter", data:{"w":8,"h":5,"unit":"厘米","label":"长方形训练场"}`
           : (isMathFrac
@@ -557,7 +557,18 @@
           ${(showTrans && d.trans) ? `<div class="maic-trans-box">💬 <b>白话译文：</b>${esc(d.trans)}</div>` : ''}
         </div>`;
       }
-      const frames = Array.isArray(d.frames) ? d.frames.slice(0, 3) : [];
+      let frames = Array.isArray(d.frames) ? d.frames.slice(0, 3)
+        : (Array.isArray(d.panels) ? d.panels.slice(0, 3)
+        : (Array.isArray(d.scenes) ? d.scenes.slice(0, 3) : []));
+      if (!frames.length) {
+        const srcTxt = toText(d.text || d.trans || st.caption || st.say || '');
+        const sents = srcTxt.split(/[。！？；\n]+/).map(x => x.trim()).filter(Boolean);
+        frames = [
+          { icon: '🌅', title: '场景引入', desc: sents[0] || toText(st.turns && st.turns[0] && st.turns[0].say) || '先看本课故事背景与核心场景' },
+          { icon: '⚡', title: '关键细节', desc: sents[1] || toText(st.turns && st.turns[1] && st.turns[1].say) || '抓住人物言行与最关键的变化' },
+          { icon: '🌟', title: '核心收获', desc: sents[2] || toText(st.turns && st.turns[2] && st.turns[2].say) || '体会人物品质与本课必考重点' }
+        ];
+      }
       return `<div class="maic-svg-wrap" style="padding:10px">
         ${frames.length ? `<div style="display:flex;justify-content:space-between;margin-bottom:8px">${frames.map((fr, fi) => `
           <div class="maic-frame-card ${laserIdx === fi ? 'maic-laser' : ''}" style="width:31.5%;background:rgba(30,41,59,0.9);border:1.5px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 6px;text-align:center">
@@ -1351,7 +1362,7 @@ ${recentChat}
 
       const g = window.Course ? Course.grade() : 3;
       const focusKey = focusLesson ? '_' + String(focusLesson).slice(0, 12) : '_all';
-      const cacheKey = `lesson7_g${g}_${subKey}_${unit.id}${focusKey}`;
+      const cacheKey = `lesson8_g${g}_${subKey}_${unit.id}${focusKey}`;
       if (!forceFresh) {
         const cached = getCache(cacheKey);
         if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {

@@ -239,7 +239,7 @@
       },
       space: {
         conf:   { name: '航天超前侦察', count: 2, pass: 100, reward: 0.15, desc: '下一单元超纲基础题 + 课本页码秘诀（2题，全对通关）' },
-        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +0.20 分）' }
       }
     },
 
@@ -307,7 +307,7 @@
           }));
         });
       } else if (mapId === 'space' && mode === 'secret') {
-        // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
+        // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +0.20 分）
         if (BANK.olympiad) {
           const oly = BANK.olympiad(1).map(r => finalize(r, 'math', 'olympiad'));
           qs = qs.concat(oly);

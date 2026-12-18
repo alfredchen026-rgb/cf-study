@@ -174,7 +174,7 @@
             </div>
             <div class="p-stat-box">
               <div class="p-stat-lbl">可用零花钱</div>
-              <div class="p-stat-val num" style="color:#2563eb">¥${fmt(s.points.balance)}</div>
+              <div class="p-stat-val num" style="color:#2563eb">${fmt(s.points.balance)} 分</div>
             </div>
           </div>
 
@@ -305,7 +305,7 @@
           </div>
 
           <details class="p-fold">
-            <summary><span style="font-size:14px;font-weight:700">赏金单价微调（1 积分 = ¥1.00）</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
+            <summary><span style="font-size:14px;font-weight:700">积分单价微调</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div class="p-grid-2" style="margin-top:12px">
               ${editable.map(k => `<label class="p-field">${Points.RULES[k].name}<input type="number" step="0.01" min="0" class="p-input" data-rv="${k}" value="${Points.val(k)}"></label>`).join('')}
             </div>
@@ -332,7 +332,7 @@
               <input type="text" id="pNote" class="p-input" placeholder="原因备注">
             </div>
             <button type="button" class="p-btn dark" id="pAward" style="width:100%">确认发放 / 扣除</button>
-            <button type="button" class="p-btn soft-green" id="reciteBtn" style="width:100%">古诗/课文背诵过关（+¥${fmt(Points.val('recite'))}）</button>
+            <button type="button" class="p-btn soft-green" id="reciteBtn" style="width:100%">古诗/课文背诵过关（+${fmt(Points.val('recite'))} 分）</button>
           </div>
 
           <div class="p-card" style="display:flex;flex-direction:column;gap:10px">
@@ -340,7 +340,7 @@
             <div class="p-table-wrap">
               <table><tr><th>日期</th><th>签到</th><th>作业完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当日赚取</th></tr>
               ${days.map(d => { const day = s.daily[d] || { homework: {} }; const rp = s.repeatStats[d]; const pts = Points.round2(s.points.log.filter(l => l.date === d && l.pts > 0).reduce((a, b) => a + b.pts, 0));
-                return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>¥${fmt(pts)}</b></td></tr>`; }).join('')}</table>
+                return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>${fmt(pts)} 分</b></td></tr>`; }).join('')}</table>
             </div>
           </div>
 
@@ -348,7 +348,7 @@
             <div style="font-size:15.5px;font-weight:700">赏金兑换项目</div>
             <div>
               ${s.rewards.map(r => `<div class="p-list-item">
-                <span style="font-size:13.5px">${esc(r.name)} <b style="color:#2563eb;margin-left:6px">¥${fmt(r.cost)}</b></span>
+                <span style="font-size:13.5px">${esc(r.name)} <b style="color:#2563eb;margin-left:6px">${fmt(r.cost)} 分</b></span>
                 <button type="button" class="p-btn sm soft" data-delrw="${r.id}">删</button>
               </div>`).join('')}
             </div>
@@ -628,7 +628,7 @@
         <div class="muted" style="font-size:12.5px;margin-bottom:12px">点击任意日期即可把家庭存档恢复到当天的完整状态：</div>
         <div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
           ${r.list.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
-            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">战功 ¥${fmt(x.total)} · 余额 ¥${fmt(x.balance)} · 签到 ${x.checkins}天 · 勋章 ${x.badges}枚</div></div>
+            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">战功 ${fmt(x.total)} 分 · 余额 ${fmt(x.balance)} 分 · 签到 ${x.checkins}天 · 勋章 ${x.badges}枚</div></div>
             <button type="button" class="p-btn sm primary" data-restore-snap="${esc(x.date)}">恢复</button>
           </div>`).join('')}
         </div>

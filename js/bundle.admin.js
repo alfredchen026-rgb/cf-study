@@ -71,9 +71,9 @@
       oral: { best: 0 },
       badges: {},
       rewards: [
-        { id: 'r1', name: '💵 兑换 ¥1 零花钱', cost: 1 },
-        { id: 'r2', name: '💵 兑换 ¥5 零花钱', cost: 5 },
-        { id: 'r3', name: '💵 兑换 ¥10 零花钱', cost: 10 }
+        { id: 'r1', name: '🎁 兑换 1 积分小奖励', cost: 1 },
+        { id: 'r2', name: '🎁 兑换 5 积分奖励', cost: 5 },
+        { id: 'r3', name: '🎁 兑换 10 积分大奖', cost: 10 }
       ],
       redeemed: []
     };
@@ -2340,7 +2340,7 @@ BANK.science = {
       },
       space: {
         conf:   { name: '航天超前侦察', count: 2, pass: 100, reward: 0.15, desc: '下一单元超纲基础题 + 课本页码秘诀（2题，全对通关）' },
-        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +0.20 分）' }
       }
     },
 
@@ -2408,7 +2408,7 @@ BANK.science = {
           }));
         });
       } else if (mapId === 'space' && mode === 'secret') {
-        // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
+        // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +0.20 分）
         if (BANK.olympiad) {
           const oly = BANK.olympiad(1).map(r => finalize(r, 'math', 'olympiad'));
           qs = qs.concat(oly);
@@ -2444,9 +2444,9 @@ BANK.science = {
   const fmt = x => round2(x).toFixed(2);
 
   const RULES = {
-    checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（¥0.10）' },
+    checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（0.10 分）' },
     streak:          { name: '连续签到奖励', tiers: [[3, 0.20], [7, 0.50], [14, 1.00], [30, 2.00]], desc: '连续签到第 3/7/14/30 天额外奖励' },
-    lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 ¥0.20）' },
+    lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 0.20 分）' },
     homeworkPass:    { name: '每日作业达标（>95%）', value: 0.40, desc: '当天开启的科目作业完成率必须高于 95% 才发分，低于或等于 95% 为 0 分' },
     perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 > 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
     earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 > 95%）' },
@@ -2465,7 +2465,7 @@ BANK.science = {
     schoolHwAll:     { name: '学校钉钉作业全完成', value: 0.30, desc: '当天学校布置的全部作业完成后发放，并解锁课外作业清单' },
     extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务奖励' },
     extraHwCap:      { name: '课外拓展每日上限', value: 0.30, desc: '课外拓展作业每天最多获得的积分' },
-    mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 ¥0.05~¥0.20，航天基地绝密为每日 1 题奥数 +¥0.20）' },
+    mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 0.05 分~0.20 分，航天基地绝密为每日 1 题奥数 +0.20 分）' },
     parent:          { name: '家长奖惩', desc: '家长手动奖励或扣除' },
     redeem:          { name: '赏金兑换', desc: '在赏金商城兑换零花钱或奖励' }
   };
@@ -2554,7 +2554,7 @@ BANK.science = {
       s.points.log.unshift({ t: Date.now(), date: Store.today(), rule, pts, note: note || RULES[rule].name });
       if (s.points.log.length > 2000) s.points.log.length = 2000;
       Store.save();
-      if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（¥' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
+      if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
       Points.checkBadges();
       listeners.forEach(f => f());
       return pts;
@@ -3425,7 +3425,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
             </div>
             <div class="p-stat-box">
               <div class="p-stat-lbl">可用零花钱</div>
-              <div class="p-stat-val num" style="color:#2563eb">¥${fmt(s.points.balance)}</div>
+              <div class="p-stat-val num" style="color:#2563eb">${fmt(s.points.balance)} 分</div>
             </div>
           </div>
 
@@ -3556,7 +3556,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
           </div>
 
           <details class="p-fold">
-            <summary><span style="font-size:14px;font-weight:700">赏金单价微调（1 积分 = ¥1.00）</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
+            <summary><span style="font-size:14px;font-weight:700">积分单价微调</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div class="p-grid-2" style="margin-top:12px">
               ${editable.map(k => `<label class="p-field">${Points.RULES[k].name}<input type="number" step="0.01" min="0" class="p-input" data-rv="${k}" value="${Points.val(k)}"></label>`).join('')}
             </div>
@@ -3583,7 +3583,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
               <input type="text" id="pNote" class="p-input" placeholder="原因备注">
             </div>
             <button type="button" class="p-btn dark" id="pAward" style="width:100%">确认发放 / 扣除</button>
-            <button type="button" class="p-btn soft-green" id="reciteBtn" style="width:100%">古诗/课文背诵过关（+¥${fmt(Points.val('recite'))}）</button>
+            <button type="button" class="p-btn soft-green" id="reciteBtn" style="width:100%">古诗/课文背诵过关（+${fmt(Points.val('recite'))} 分）</button>
           </div>
 
           <div class="p-card" style="display:flex;flex-direction:column;gap:10px">
@@ -3591,7 +3591,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
             <div class="p-table-wrap">
               <table><tr><th>日期</th><th>签到</th><th>作业完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当日赚取</th></tr>
               ${days.map(d => { const day = s.daily[d] || { homework: {} }; const rp = s.repeatStats[d]; const pts = Points.round2(s.points.log.filter(l => l.date === d && l.pts > 0).reduce((a, b) => a + b.pts, 0));
-                return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>¥${fmt(pts)}</b></td></tr>`; }).join('')}</table>
+                return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>${fmt(pts)} 分</b></td></tr>`; }).join('')}</table>
             </div>
           </div>
 
@@ -3599,7 +3599,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
             <div style="font-size:15.5px;font-weight:700">赏金兑换项目</div>
             <div>
               ${s.rewards.map(r => `<div class="p-list-item">
-                <span style="font-size:13.5px">${esc(r.name)} <b style="color:#2563eb;margin-left:6px">¥${fmt(r.cost)}</b></span>
+                <span style="font-size:13.5px">${esc(r.name)} <b style="color:#2563eb;margin-left:6px">${fmt(r.cost)} 分</b></span>
                 <button type="button" class="p-btn sm soft" data-delrw="${r.id}">删</button>
               </div>`).join('')}
             </div>
@@ -3879,7 +3879,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
         <div class="muted" style="font-size:12.5px;margin-bottom:12px">点击任意日期即可把家庭存档恢复到当天的完整状态：</div>
         <div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
           ${r.list.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
-            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">战功 ¥${fmt(x.total)} · 余额 ¥${fmt(x.balance)} · 签到 ${x.checkins}天 · 勋章 ${x.badges}枚</div></div>
+            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">战功 ${fmt(x.total)} 分 · 余额 ${fmt(x.balance)} 分 · 签到 ${x.checkins}天 · 勋章 ${x.badges}枚</div></div>
             <button type="button" class="p-btn sm primary" data-restore-snap="${esc(x.date)}">恢复</button>
           </div>`).join('')}
         </div>

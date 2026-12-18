@@ -248,7 +248,7 @@
             <div class="cel-emblem-chev">CLEAR</div>
           </div>
           <div class="cel-rank" style="color:#6ee7b7;font-size:26px">${esc(mapName)} · 全清撤离！</div>
-          <div style="font-size:14px;color:#e2e8f0;margin-bottom:16px">今日作战任务全部圆满完成，共带出赏金 <b style="color:#fbbf24;font-size:18px">¥${fmt(todayPts)}</b>！</div>
+          <div style="font-size:14px;color:#e2e8f0;margin-bottom:16px">今日作战任务全部圆满完成，共带出赏金 <b style="color:#fbbf24;font-size:18px">${fmt(todayPts)} 分</b>！</div>
           <button type="button" class="btn green big" id="celExtCloseBtn">🎖️ 完美收工！</button>
         </div>`, '#34d399', '#fbbf24');
       $('#celExtCloseBtn').onclick = () => UI.closeCel();
@@ -460,7 +460,7 @@
       sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-name">🔫 ${esc(wp.name)} · 换枪</div>`;
       sw.onclick = () => UI.chooseWeapon();
     }
-    $('#sidePoints').innerHTML = `赏金积分（1:1）<br><b>${fmt(s.points.balance)}</b> <span class="rmb">≈ ¥${fmt(s.points.balance)}</span><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
+    $('#sidePoints').innerHTML = `特战积分<br><b>${fmt(s.points.balance)} 分</b><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
     const sb = $('#syncBtn');
     if (sb) sb.onclick = () => {
       const fc = Store.getFamilyCode();
@@ -592,8 +592,8 @@
       </div>
       <div id="tacticalMapBox"></div>
       <div class="home-stats-compact">
-        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金(1:1真钱)</div></div>
-        <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
+        <div class="card stat"><div class="num">${fmt(s.points.balance)} 分</div><div class="lbl">可用积分</div></div>
+        <div class="card stat"><div class="num">${fmt(Points.todayPoints())} 分</div><div class="lbl">今日已赚赏金</div></div>
         <div class="card stat"><div class="num" style="color:${rate === 100 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
         <div class="card stat"><div class="num">${Points.streak()} 天</div><div class="lbl">连续报到天数</div></div>
       </div>
@@ -714,14 +714,14 @@
         </div>
         <div class="tmap-op-strip ${mode === 'secret' ? 'secret-mode' : ''}">
           <div class="tmap-op-info">
-            <div class="tmap-op-name">${mode === 'secret' ? '🔴 绝密选修副本' : '🟠 机密选修副本'} · ${esc(mCfg.name)}（+¥${fmt(mCfg.reward)}）</div>
+            <div class="tmap-op-name">${mode === 'secret' ? '🔴 绝密选修副本' : '🟠 机密选修副本'} · ${esc(mCfg.name)}（+${fmt(mCfg.reward)} 分）</div>
             <div class="tmap-op-desc">${esc(mCfg.desc)}</div>
           </div>
           <button type="button" class="btn small ${mDone ? 'green' : (mode === 'secret' ? 'red' : 'orange')}" id="startMapOpBtn">${mDone ? '✅ 今日已清剿 · 再练' : '🚀 立即出击'}</button>
         </div>
         <div class="tmap-foot">
           <span>🔒 按顺序通关 4 张地图（${c.doneCount}/${c.totalCount}步）全部完成并撤离即达 100% 作业完成率</span>
-          <span style="color:#fbbf24;font-weight:bold">今日已带出：¥${fmt(Points.todayPoints())}</span>
+          <span style="color:#fbbf24;font-weight:bold">今日已带出：${fmt(Points.todayPoints())} 分</span>
         </div>
       </div>`;
       box.querySelectorAll('[data-mapid]').forEach(btn => btn.onclick = () => {
@@ -803,12 +803,12 @@
               <div style="font-size:15.5px;font-weight:900;color:#c2410c">📘 《学与练》同步分层特训（${Course.semester().label} · ${subName(learnState.sub)}）</div>
               ${uIdx === curIdx ? (read
                 ? `<span class="pill green" style="font-size:12.5px">✅ 今日预复习已达标</span>`
-                : `<span class="pill orange" style="font-size:12.5px">🎁 完成任意一关即领 +¥${fmt(Points.val('lessonRead'))}</span>`) : ''}
+                : `<span class="pill orange" style="font-size:12.5px">🎁 完成任意一关即领 +${fmt(Points.val('lessonRead'))} 分</span>`) : ''}
             </div>
             <div class="row" style="flex-wrap:wrap">
-              <button type="button" class="btn green" id="xylBase" style="margin:0 8px 8px 0">① 基础过关（6题 · +¥${fmt(Points.val('lessonRead'))}）</button>
-              <button type="button" class="btn" id="xylMid" style="margin:0 8px 8px 0">② 能力提升（8题 · +¥0.08）</button>
-              <button type="button" class="btn purple" id="xylHard" style="margin:0 8px 8px 0">③ 思维拓展（6题 · +¥0.10）</button>
+              <button type="button" class="btn green" id="xylBase" style="margin:0 8px 8px 0">① 基础过关（6题 · +${fmt(Points.val('lessonRead'))} 分）</button>
+              <button type="button" class="btn" id="xylMid" style="margin:0 8px 8px 0">② 能力提升（8题 · +0.08 分）</button>
+              <button type="button" class="btn purple" id="xylHard" style="margin:0 8px 8px 0">③ 思维拓展（6题 · +0.10 分）</button>
               <label class="btn orange" style="margin:0 0 8px 0">📸 拍纸质《学与练》AI批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
             </div>
             <div class="muted" style="font-size:12.5px;margin-top:4px">📌 完成「① 基础过关」即算本科目今日课本预复习通关（解锁下一步作战任务）；②/③ 关正确率 ≥80% 额外再领分层赏金！</div>
@@ -842,7 +842,7 @@
         for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
         const fb = await AIHelper.checkHomeworkPhoto(`《学与练》${u.title} 同步练习`, subName(learnState.sub), urls);
         const gotPrev = Points.lessonRead(learnState.sub);
-        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质《学与练》批改完成，已同步点亮今日预复习并奖励 +¥${fmt(gotPrev)}！</div>` : ''}`;
+        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质《学与练》批改完成，已同步点亮今日预复习并奖励 +${fmt(gotPrev)} 分！</div>` : ''}`;
       } catch (err) {
         box.innerHTML = `<div style="color:var(--red)">❌ ${esc(err.message)}</div>`;
       }
@@ -916,7 +916,7 @@
       <div class="card" id="hwSecSchool" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
-          ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +¥' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+¥' + fmt(Points.val('schoolHwAll')) + '）</span>'}
+          ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+' + fmt(Points.val('schoolHwAll')) + '）</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">先认真完成学校老师在钉钉布置的作业。做完一项可点 <b>📸 拍照检查</b> 让 AI 教官批改并指导错题，或由家长验收通过！</div>
         ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
@@ -937,7 +937,7 @@
     const planHtml = `${schoolCardHtml}
       <div class="card" style="border-top:4px solid #8b5cf6;margin-bottom:18px;${schoolAllDone ? '' : 'opacity:.72'}">
         <div class="row space">
-          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +¥${fmt(Points.val('extraHwItem'))}，上限 ¥${fmt(Points.val('extraHwCap'))}）</h2>
+          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，上限 ${fmt(Points.val('extraHwCap'))} 分）</h2>
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可直接拍照让 AI 教官检查指导（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
@@ -981,7 +981,7 @@
           return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习解锁' : '🔒需先预习'})`;
         }).join(' ｜ ')}</div>
       </div>
-      <div class="sub"><b>规则：同步巩固完成率高于 95% 额外发放达标赏金（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；全部完成才算完成本步主线！</b></div>
+      <div class="sub"><b>规则：同步巩固完成率高于 95% 额外发放达标赏金（+${fmt(Points.val('homeworkPass'))} 分，每科全对再 +${fmt(Points.val('perfectHomework'))} 分）；全部完成才算完成本步主线！</b></div>
       <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
         const hw = day.homework[sub], u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
         return `<div class="card b-${sub}">
@@ -1252,7 +1252,7 @@
           <div>${esc(s.title)}</div>
           <div class="big">${scoreText}</div>
           <div>${praise}</div>
-          <div style="margin-top:6px;color:#cbd5e1">${s.mode === 'practice' ? '靶场练习模式不计赏金' : '本次获得 <b style="color:#ffb800">+' + fmt(got) + ' 积分（¥' + fmt(got) + '）</b>'}　用时 ${Math.max(1, Math.round((Date.now() - s.start) / 60000))} 分钟</div>
+          <div style="margin-top:6px;color:#cbd5e1">${s.mode === 'practice' ? '靶场练习模式不计赏金' : '本次获得 <b style="color:#ffb800">+' + fmt(got) + ' 积分（' + fmt(got) + '）</b>'}　用时 ${Math.max(1, Math.round((Date.now() - s.start) / 60000))} 分钟</div>
           ${extraTip ? `<div style="margin-top:6px;color:#fde047;font-size:13.5px">📌 ${extraTip}</div>` : ''}
         </div>
       </div>
@@ -1279,7 +1279,7 @@
     const st = Store.state.settings, semKey = Course.semesterKey();
     const step = Points.val('examStep'), perf = Points.val('examPerfect');
     v.innerHTML = `<h1>📝 单元实战考卷</h1>
-      <div class="sub">每张卷 ${st.examSize} 题，限时 ${st.examMinutes} 分钟，满分 100 分。<b>仅首次作答计分：≤90 分为 0 分；91~99 分每超 90 分 1 分奖 ¥${fmt(step)}（如 95 分=¥${fmt(5 * step)}，99 分=¥${fmt(9 * step)}）；100 分再额外奖 ¥${fmt(perf)}（共 ¥${fmt(10 * step + perf)}）！</b></div>
+      <div class="sub">每张卷 ${st.examSize} 题，限时 ${st.examMinutes} 分钟，满分 100 分。<b>仅首次作答计分：≤90 分为 0 分；91~99 分每超 90 分 1 分奖 ${fmt(step)} 分（如 95 分=${fmt(5 * step)} 分，99 分=${fmt(9 * step)} 分）；100 分再额外奖 ${fmt(perf)} 分（共 ${fmt(10 * step + perf)} 分）！</b></div>
       ${Course.enabledSubjects().map(sub => {
         const subj = Course.subject(sub), cur = Course.unitIndex(sub);
         const papers = subj.units.map((u, i) => ({ id: `${semKey}-${u.id}`, title: `${subName(sub)} · ${u.title} 实战卷`, units: [u.id], lock: i > cur }));
@@ -1354,7 +1354,7 @@
       <div class="rep-card">
         <div class="rep-meta">
           <span><span class="pill ${item.kind === 'word' ? 'green' : 'orange'}">${item.kind === 'word' ? '🔤 单词' : '💬 句子'}</span>${item.isReview ? ` <span class="pill" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe">🔁 温故·${esc(item.unitTag)}</span>` : ''}${doneMap[item.text] ? ' <span class="pill green">✅ 已得分</span>' : ''}</span>
-          <span>第 <b>${repeatState.i + 1}</b> / ${list.length}${revBadge} · 今日 ¥${fmt(Points.todayPoints('repeat'))}</span>
+          <span>第 <b>${repeatState.i + 1}</b> / ${list.length}${revBadge} · 今日 ${fmt(Points.todayPoints('repeat'))} 分</span>
         </div>
         <div class="rep-word-box">
           <div class="rep-word-txt ${item.kind === 'word' ? '' : 'sent'}" id="sentBox">${esc(item.text)}</div>
@@ -1372,9 +1372,9 @@
         </div>
         <div id="repeatResult" style="text-align:center;font-size:12.5px;color:#64748b;min-height:18px">先听原音再跟读，点下方评分或听写自动领赏金</div>
         <div id="parentScore" class="rep-score-grid">
-          <button type="button" class="rep-score-btn" data-ps="95">🌟 很准<small>+¥0.05</small></button>
-          <button type="button" class="rep-score-btn" data-ps="80">👍 基本对<small>+¥0.03</small></button>
-          <button type="button" class="rep-score-btn" data-ps="65">💪 再练练<small>+¥0.01</small></button>
+          <button type="button" class="rep-score-btn" data-ps="95">🌟 很准<small>+0.05 分</small></button>
+          <button type="button" class="rep-score-btn" data-ps="80">👍 基本对<small>+0.03 分</small></button>
+          <button type="button" class="rep-score-btn" data-ps="65">💪 再练练<small>+0.01 分</small></button>
         </div>
         <div class="rep-nav-grid">
           <button type="button" class="btn ghost" id="prevS">⬅ 上一个</button>
@@ -1400,7 +1400,7 @@
       const pts = Points.repeatScored(item.text, acc);
       if (marks) $('#sentBox').innerHTML = marks.map(m => `<span class="${m.ok ? 'word-ok' : 'word-bad'}">${esc(m.w)}</span>`).join(' ');
       $('#repeatResult').innerHTML = `<div style="font-size:24px;font-weight:bold;color:${acc >= 90 ? 'var(--green)' : acc >= 60 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
-        <div>${acc >= 90 ? '发音标准，精准传令！🌟' : acc >= 75 ? '很不错，再读一遍冲 90%！' : acc >= 60 ? '加油，再听一遍原音跟读～' : '再听一遍原音，慢慢读～'}${pts ? '　<b>+¥' + fmt(pts) + '</b>' : ''}</div>`;
+        <div>${acc >= 90 ? '发音标准，精准传令！🌟' : acc >= 75 ? '很不错，再读一遍冲 90%！' : acc >= 60 ? '加油，再听一遍原音跟读～' : '再听一遍原音，慢慢读～'}${pts ? '　<b>+' + fmt(pts) + '</b>' : ''}</div>`;
       refreshSide();
       const repStat = Store.state.repeatStats[Store.today()];
       if (acc >= 60 && repStat && repStat.count >= 2) autoCompleteExtra('repeat', 'english');
@@ -1456,7 +1456,7 @@
   /* ================= 极速口算靶场 ================= */
   routes.oral = v => {
     v.innerHTML = `<h1>⚡ 极速口算靶场</h1>
-      <div class="sub">60 秒连射口算（加减乘除）。答对 <b>5 / 10 / 15 题</b>分别奖 ¥0.05 / ¥0.10 / ¥0.15，打破个人纪录再 +¥${fmt(Points.val('oralRecord'))}。最高纪录：<b>${Store.state.oral.best || 0}</b> 题</div>
+      <div class="sub">60 秒连射口算（加减乘除）。答对 <b>5 / 10 / 15 题</b>分别奖 0.05 分 / 0.10 分 / 0.15 分，打破个人纪录再 +${fmt(Points.val('oralRecord'))} 分。最高纪录：<b>${Store.state.oral.best || 0}</b> 题</div>
       <div class="card" style="text-align:center;max-width:600px;margin:0 auto"><button class="btn big orange" id="oralStart">🔥 开始连射挑战！</button></div>`;
     $('#oralStart').onclick = () => {
       let ok = 0, wrong = 0, q = BANK.mathOral(); const end = Date.now() + 60000;
@@ -1487,7 +1487,7 @@
           Store.day().flags.oralPlayed = true;
           Store.save();
           if (ok >= 1) autoCompleteExtra('oral', 'math');
-          card.innerHTML = `<h2>⏱ 时间到！</h2><div style="font-size:48px;font-weight:bold;color:var(--cf-gold)">命中 ${ok} 题</div><div class="muted">脱靶 ${wrong} 题　获得 ¥${fmt(got)} 赏金　最高纪录 ${Store.state.oral.best} 题</div><button class="btn" style="margin-top:20px" onclick="go('oral')">再来一局</button>`;
+          card.innerHTML = `<h2>⏱ 时间到！</h2><div style="font-size:48px;font-weight:bold;color:var(--cf-gold)">命中 ${ok} 题</div><div class="muted">脱靶 ${wrong} 题　获得 ${fmt(got)} 分 赏金　最高纪录 ${Store.state.oral.best} 题</div><button class="btn" style="margin-top:20px" onclick="go('oral')">再来一局</button>`;
           refreshSide();
         }
       }, 250);
@@ -1498,7 +1498,7 @@
   routes.mistakes = v => {
     const list = Store.state.mistakes;
     v.innerHTML = `<h1>💣 错题排雷本</h1>
-      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +¥${fmt(Points.val('mistakeFix'))}（每日上限 ¥${fmt(Points.val('mistakeFixCap'))}）。</div>
+      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（每日上限 ${fmt(Points.val('mistakeFixCap'))} 分）。</div>
       ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键排雷（最多 20 题）</button></div>
       ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><span class="muted">${m.date}</span></div></div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
@@ -1517,21 +1517,21 @@
     const ruleRows = Object.keys(R).filter(k => !['parent', 'redeem'].includes(k)).map(k => {
       const r = R[k];
       const pts = r.tiers
-        ? r.tiers.map(t => (k === 'streak' ? t[0] + '天' : k === 'oral' ? t[0] + '题' : t[0] + '%') + '→¥' + fmt(t[1])).join('，')
-        : (k.endsWith('Cap') ? '每日上限 ¥' + fmt(Points.val(k)) : '+¥' + fmt(Points.val(k)));
+        ? r.tiers.map(t => (k === 'streak' ? t[0] + '天' : k === 'oral' ? t[0] + '题' : t[0] + '%') + '→' + fmt(t[1])).join('，')
+        : (k.endsWith('Cap') ? '每日上限 ' + fmt(Points.val(k)) : '+' + fmt(Points.val(k)));
       return `<tr><td><b>${r.name}</b></td><td style="color:#ea580c;font-weight:bold">${pts}</td><td class="muted">${r.desc}</td></tr>`;
     }).join('');
-    v.innerHTML = `<h1>💰 赏金与军衔（1 积分 = ¥1.00 真钱）</h1>
+    v.innerHTML = `<h1>💰 积分与军衔</h1>
       <div class="grid grid-3">
-        <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金积分（可提现零花钱）</div></div>
-        <div class="card stat"><div class="num">¥${fmt(lv.seasonPts)}</div><div class="lbl">本学期战功（新学期清零，零花钱不清零）</div></div>
+        <div class="card stat"><div class="num">${fmt(s.points.balance)} 分</div><div class="lbl">可用积分</div></div>
+        <div class="card stat"><div class="num">${fmt(lv.seasonPts)} 分</div><div class="lbl">本学期战功（新学期清零，积分不清零）</div></div>
         <div class="card stat"><div class="num" style="font-size:22px;line-height:42px">${lv.name}</div><div class="lbl">当前特战军衔</div></div>
       </div>
-      <h2>💵 赏金兑换商城（兑换真钱/奖励需家长密码）</h2>
-      <div class="grid grid-4">${s.rewards.map(r => `<div class="card"><h3>${esc(r.name)}</h3><div class="row space"><b style="color:var(--cf-gold)">${fmt(r.cost)} 分（¥${fmt(r.cost)}）</b><button class="btn small" data-rw="${r.id}" ${s.points.balance < r.cost ? 'disabled' : ''}>兑换</button></div></div>`).join('')}</div>
+      <h2>💵 积分兑换商城（兑换奖励需家长密码）</h2>
+      <div class="grid grid-4">${s.rewards.map(r => `<div class="card"><h3>${esc(r.name)}</h3><div class="row space"><b style="color:var(--cf-gold)">${fmt(r.cost)} 积分</b><button class="btn small" data-rw="${r.id}" ${s.points.balance < r.cost ? 'disabled' : ''}>兑换</button></div></div>`).join('')}</div>
       <h2>🎖️ 特战勋章墙</h2>
       <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
-      <h2>📏 赏金积分规则（控制约 ¥1.00/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
+      <h2>📏 积分获取规则（约 1.00 分/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
       <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
       <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
       <div class="armory-grid" id="armoryGrid">${(() => {
