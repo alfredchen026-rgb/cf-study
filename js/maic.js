@@ -192,10 +192,14 @@
             visual: 'highlight_text',
             data: {
               sentence: (lessons[0] || unit.title) + '：' + (pts[0] || '感受课文中生动形象的好词好句，学会仔细观察生活'),
-              highlights: [
-                { word: lessons[0] ? lessons[0].slice(0, 6) : '核心课文', tip: '预习时大声朗读两遍，标出自然段序号和生字词！' },
-                { word: '关键要点', tip: pts[0] || '边读边想象画面，体会作者表达的感情。' }
-              ]
+              highlights: (function () {
+                const list = [];
+                if (lessons[0]) list.push({ word: lessons[0].slice(0, 8), tip: pts[0] || '朗读课文，借助注释理解重点句子的意思！' });
+                if (lessons[1]) list.push({ word: lessons[1].slice(0, 8), tip: pts[1] || '边读边画出生字词和描写人物品质的关键句！' });
+                if (lessons[2]) list.push({ word: lessons[2].slice(0, 8), tip: pts[2] || '试着用自己的话复述课文里的精彩故事！' });
+                if (list.length < 2) list.push({ word: '本单元要点', tip: pts[1] || pts[0] || '抓住人物言行体会美好品质。' });
+                return list;
+              })()
             }
           }
         : {
@@ -217,8 +221,16 @@
         },
         Object.assign({
           speaker: 'weilong',
-          caption: '快动手点一点白板上的互动模块，亲手体验比光用眼睛看记得牢三倍！',
-          say: '快动手点一点白板上的互动内容，自己亲手操作一遍，记得比光看书牢三倍！'
+          caption: isMathFrac
+            ? '👆 点一点中间的小方块给披萨涂色，或按加减号改变份数，看看分数怎么变化！'
+            : (subKey === 'chinese'
+              ? '👆 点一点中间带 🔍 放大镜的蓝色词卡，就能切换查看每一课的重点解析！'
+              : '看清屏幕中间这几条核心考点，每一步都很关键！'),
+          say: isMathFrac
+            ? '点一点屏幕中间的小方块涂色，或者按加减号，亲眼看看分数是怎么变化的！'
+            : (subKey === 'chinese'
+              ? '点一点屏幕中间带放大镜的词卡按钮，就能切换查看每一课的重点解析哦！'
+              : '看清屏幕中间这几条核心考点，跟着威龙教官一起记住它们！')
         }, visual2),
         {
           speaker: 'wolf',
@@ -325,26 +337,19 @@ JSON 严格结构：
       : (subKey === 'chinese'
         ? 'highlight_text（data 含真实课文好句 sentence 及 2~3 个 highlights:[{word,tip}]）'
         : 'steps（data 含 3 条具体拆解步骤或例题）');
-    const prompt = `你是小学${gl}《三角洲特训营》OpenMAIC 多智能体互动课堂导演。请为《${subName}》${unit.title} 编写 1 节**真正有干货、结合真实课文好句或典型计算例题的 6 幕互动白板微课**（威龙教官 weilong 主讲、红狼 wolf 活泼同桌、蜂医 stinger 温柔总结），严格只输出纯 JSON：
-
-学科：${subName}
-单元：${unit.title}
-课文/专题：${lessons || '本单元核心内容'}
-核心要点：${pts || '本单元重点基础概念与应用'}
-
-严格要求：
-1. 禁止空喊口号念目录！必须写出具体的课文原句/词句、具体数学算式例题、或具体科学现象！每幕 say 口语配音 30~55 字；
-2. 第 1 幕 speaker="weilong"，visual="story"（生动生活故事导入本单元主题）；
-3. 第 2 幕 speaker="weilong"，visual="${preferVis2.split('（')[0]}"（${preferVis2}）；
-4. 第 3 幕 speaker="wolf"，visual="compare"（红狼故意犯一个本单元小学生最常犯的真实错误 bad，并给出正确方法 good，必须带 1 道 2 选 1 找茬 quiz）；
-5. 第 4 幕 speaker="weilong"，visual="table"（headers 2 列 + rows 3 行，必须列出 3 个具体例句/例题/核心词对比，绝不写空话）；
-6. 第 5 幕 speaker="wolf"，visual="formula"（当场出 1 道本单元典型随堂小测 quiz，2 选 1 验收）；
-7. 第 6 幕 speaker="stinger"，visual="formula"（蜂医温柔总结 1 句本单元必背通关口诀）。
-
-输出纯 JSON：{ "title": "🎬 ...", "steps": [ ...6幕... ] }`;
+    const prompt = `你是小学${gl}《三角洲特训营》互动课导演。为《${subName}》${unit.title}写精炼6幕JSON微课（威龙weilong/红狼wolf/蜂医stinger）。课文：${lessons || '核心内容'}；要点：${pts || '基础概念'}。
+要求：写具体课文词句或具体例题，每幕say限20~35字，严格输出紧凑纯JSON（勿加markdown）：
+{"title":"🎬 ${unit.title}","steps":[
+{"speaker":"weilong","visual":"story","data":{"badge":"情境导入","headline":"...","body":"40字内生活故事"},"caption":"...","say":"..."},
+{"speaker":"weilong","visual":"${preferVis2.split('（')[0]}","data":${subKey === 'math' && /分数/.test(unit.title + pts) ? '{"total":6,"filled":2,"prompt":"点方块涂色体验分数"}' : (subKey === 'chinese' ? '{"sentence":"真实课文原句","highlights":[{"word":"关键词1","tip":"25字赏析"},{"word":"关键词2","tip":"25字赏析"}]}' : '{"items":["例题步骤1","例题步骤2","例题步骤3"]}')},"caption":"点一点中间互动卡片看解析","say":"..."},
+{"speaker":"wolf","visual":"compare","data":{"bad":"真实易错坑","good":"正确做法"},"caption":"...","say":"...","quiz":{"q":"找茬题?","opts":["正确项","错误项"],"ans":0,"rightSay":"答对啦","wrongSay":"再想想"}},
+{"speaker":"weilong","visual":"table","data":{"headers":["重点","示例"],"rows":[["项1","具体例子1"],["项2","具体例子2"],["项3","具体例子3"]]},"caption":"...","say":"..."},
+{"speaker":"wolf","visual":"formula","data":{"lines":["随堂小测"],"rule":"做对解锁总结"},"caption":"...","say":"...","quiz":{"q":"本单元小测题?","opts":["选项A","选项B"],"ans":0,"rightSay":"满分","wrongSay":"看提示再选"}},
+{"speaker":"stinger","visual":"formula","data":{"lines":["本单元通关要点"],"rule":"1句必背口诀"},"caption":"...","say":"..."}
+]}`;
     const raw = await Promise.race([
       AIHelper.askText(prompt),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 29000))
     ]);
     const parsed = extractJson(raw);
     if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 4) throw new Error('微课解析失败');
@@ -371,6 +376,7 @@ JSON 严格结构：
         cells.push(`<button type="button" class="maic-fcell ${i < filled ? 'on' : ''}" data-fcell="${i}">${i < filled ? '🍕' : ''}</button>`);
       }
       return `<div class="maic-flab">
+        <div class="maic-hl-guide">👆 互动实验：点击下面小方块给披萨涂色，或按 ➖/➕ 改变总份数</div>
         <div class="maic-flab-top">
           <span class="maic-flab-val">${filled} / ${total}</span>
           <span class="maic-flab-desc">平均分成 <b>${total}</b> 份，涂色 <b>${filled}</b> 份（占 ${total} 分之 ${filled}）</span>
@@ -380,17 +386,17 @@ JSON 严格结构：
           <button type="button" class="btn small ghost" data-fadj="-1" style="background:#334155;color:#fff;border:none">➖ 少分1份</button>
           <button type="button" class="btn small green" data-fadj="1">➕ 多分1份</button>
         </div>
-        <div style="font-size:12px;color:#a7f3d0;margin-top:6px">${esc(d.prompt || '👆 点上方小方块切换涂色，按加减号改变总份数！')}</div>
       </div>`;
     }
     if (st.visual === 'highlight_text') {
       const sent = String(d.sentence || '');
       const hls = Array.isArray(d.highlights) ? d.highlights : [];
       const activeIdx = interactiveState.hlIdx != null ? interactiveState.hlIdx : 0;
-      const curTip = hls[activeIdx] ? `${hls[activeIdx].word}：${hls[activeIdx].tip}` : '点击上方彩色词卡查看名师赏析！';
+      const curTip = hls[activeIdx] ? `${hls[activeIdx].word}：${hls[activeIdx].tip}` : '点击上方按钮查看重点解析！';
       return `<div class="maic-hl">
         <div class="maic-hl-sent">「${esc(sent)}」</div>
-        <div class="maic-hl-chips">${hls.map((h, hi) => `<button type="button" class="maic-hl-chip ${hi === activeIdx ? 'on' : ''}" data-hl="${hi}">🔍 ${esc(h.word)}</button>`).join('')}</div>
+        <div class="maic-hl-guide">👆 请点下面带 🔍 的词卡按钮，切换查看每一条重点解析：</div>
+        <div class="maic-hl-chips">${hls.map((h, hi) => `<button type="button" class="maic-hl-chip ${hi === activeIdx ? 'on' : ''}" data-hl="${hi}">🔍 ${esc(h.word)}${hi === activeIdx ? ' ✓' : ' · 点我看'}</button>`).join('')}</div>
         <div class="maic-hl-tip">💡 ${esc(curTip)}</div>
       </div>`;
     }

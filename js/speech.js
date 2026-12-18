@@ -28,6 +28,42 @@
   let audioChunks = [];
   let lastAudioUrl = null;
   let accent = localStorage.getItem('tbxx_en_accent') || 'us'; // 'us' (type=2) | 'uk' (type=1)
+  const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+  const ttsDataCache = new Map();
+
+  function fetchTtsAsDataUrl(url, timeoutMs) {
+    if (ttsDataCache.has(url)) return Promise.resolve(ttsDataCache.get(url));
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const timer = setTimeout(() => { if (!done) { done = true; reject(new Error('tts fetch timeout')); } }, timeoutMs || 7000);
+      fetch(url, { mode: 'cors' })
+        .then(r => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const ct = String(r.headers.get('content-type') || '');
+          if (ct.indexOf('audio') === -1 && ct.indexOf('octet-stream') === -1) throw new Error('not audio');
+          return r.blob();
+        })
+        .then(blob => {
+          if (!blob || blob.size < 200) throw new Error('empty blob');
+          const fr = new FileReader();
+          fr.onload = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            const dataUrl = String(fr.result || '');
+            if (dataUrl.indexOf('data:') !== 0) return reject(new Error('bad dataUrl'));
+            if (ttsDataCache.size >= 40) ttsDataCache.delete(ttsDataCache.keys().next().value);
+            ttsDataCache.set(url, dataUrl);
+            resolve(dataUrl);
+          };
+          fr.onerror = () => { if (!done) { done = true; clearTimeout(timer); reject(new Error('fr err')); } };
+          fr.readAsDataURL(blob);
+        })
+        .catch(err => {
+          if (!done) { done = true; clearTimeout(timer); reject(err); }
+        });
+    });
+  }
 
   function stripEmojiSafe(str) {
     return String(str || '')
@@ -77,7 +113,23 @@
         if (idx < urlsList.length) playStep(0);
       };
       audio.onerror = failNext;
-      // 5.5 秒防卡死看门狗（兼顾微软神经语音冷启动与老 iPad TLS 建连），超时自动切换备用源
+      // 云端微软神经语音（cf-sync?action=tts）通过 fetch 转 data:audio/mpeg;base64 播放，
+      // 彻底绕过腾讯云默认域名 Content-Disposition: attachment 与 iOS 10 AVPlayer Range 探针导致的静默降级！
+      if (url.indexOf('action=tts') !== -1) {
+        activeWatchdog = setTimeout(failNext, 8500);
+        fetchTtsAsDataUrl(url, 7000).then(dataUrl => {
+          if (settled || token !== playToken) return;
+          try {
+            audio.src = dataUrl;
+            const p = audio.play();
+            if (p && p.catch) p.catch(failNext);
+          } catch (e) {
+            failNext();
+          }
+        }).catch(failNext);
+        return;
+      }
+      // 5.5 秒防卡死看门狗（兼顾老 iPad TLS 建连），超时自动切换备用源
       activeWatchdog = setTimeout(failNext, 5500);
       try {
         audio.src = url;
@@ -131,9 +183,15 @@
       rate = rate || 1.0;
       const CB_TTS = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync?action=tts';
 
-      // 每次新点击新建独立 Audio（不提前设 preload/playbackRate，避免 iOS 10.3.4 静音 Bug）
+      // 每次新点击新建独立 Audio，并立刻同步播放 44 字节静音 WAV 完成 iOS 10 用户手势解锁，
+      // 确保后续异步 fetch 完微软真人神经语音 data URL 后仍可直接发声不被拦截！
       const audio = new Audio();
       activeAudio = audio;
+      try {
+        audio.src = SILENT_WAV;
+        const up = audio.play();
+        if (up && up.catch) up.catch(() => {});
+      } catch (e) {}
 
       if (lang.startsWith('en')) {
         const cleanEn = stripEmojiSafe(text).replace(/[’‘]/g, "'");
