@@ -59,7 +59,7 @@
 
   /** 用 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版) 播放腾讯云微软神经语音：
    *  100% 兼容老款 iPad 4 (iOS 10.3.4)，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！ */
-  function playCloudTtsWebAudio(url, rate, token, onDone, onFail) {
+  function playCloudTtsWebAudio(url, rate, token, onStart, onDone, onFail) {
     const ctx = ttsCtx || unlockAudioCtx();
     if (!ctx) return onFail('no_ctx');
 
@@ -79,6 +79,7 @@
           if (token === playToken && onDone) onDone();
         };
         setEngineBadge('ms');
+        if (onStart) onStart();
         src.start(0);
       } catch (e) {
         onFail('start');
@@ -134,7 +135,7 @@
   function clearWatchdog() {
     if (activeWatchdog) { clearTimeout(activeWatchdog); activeWatchdog = null; }
   }
-  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail) {
+  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail, onComplete) {
     let idx = 0;
     const playStep = (altIdx) => {
       if (token !== playToken || idx >= urlsList.length) return;
@@ -170,6 +171,7 @@
         if (token !== playToken) return;
         idx++;
         if (idx < urlsList.length) playStep(0);
+        else if (typeof onComplete === 'function') onComplete();
       };
       audio.onerror = failNext;
       // 云端微软神经语音（cf-sync?action=tts）走 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版)，
@@ -181,10 +183,15 @@
           rate,
           token,
           () => {
+            // 关键：微软真人语音一开播立刻取消看门狗并标记 settled，杜绝长句子播到 9.5 秒时兜底声音插嘴重叠！
+            markAlive();
+          },
+          () => {
             clearWatchdog();
             if (token !== playToken) return;
             idx++;
             if (idx < urlsList.length) playStep(0);
+            else if (typeof onComplete === 'function') onComplete();
           },
           (reason) => {
             setEngineBadge('fallback:' + reason);
@@ -240,7 +247,7 @@
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
 
     /** 英语优先微软真人美/英音（有道/百度自动兜底）；中文优先微软真人多角色音色（weilong云希男师 / wolf云夏少年 / stinger晓晓温柔女师），断网自动回退本地语音 */
-    speak(text, lang, rate, role) {
+    speak(text, lang, rate, role, onComplete) {
       if (!text) return;
       Speech.stopAudio();
       const token = ++playToken;
@@ -277,7 +284,8 @@
         try {
           playChunksOnAudio(audio, [[cbEn, ydType, ydEng, bdEn]], rate < 0.75 ? 0.88 : 1.0, token, () => {
             speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
-          });
+            if (typeof onComplete === 'function') onComplete();
+          }, onComplete);
           return;
         } catch (e) {
           speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
@@ -319,7 +327,8 @@
       });
       playChunksOnAudio(audio, urlsList, 1.0, token, fromIdx => {
         speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
-      });
+        if (typeof onComplete === 'function') onComplete();
+      }, onComplete);
     },
 
     stopAudio() {

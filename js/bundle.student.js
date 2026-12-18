@@ -3298,7 +3298,7 @@ BANK.science = {
 
   /** 用 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版) 播放腾讯云微软神经语音：
    *  100% 兼容老款 iPad 4 (iOS 10.3.4)，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！ */
-  function playCloudTtsWebAudio(url, rate, token, onDone, onFail) {
+  function playCloudTtsWebAudio(url, rate, token, onStart, onDone, onFail) {
     const ctx = ttsCtx || unlockAudioCtx();
     if (!ctx) return onFail('no_ctx');
 
@@ -3318,6 +3318,7 @@ BANK.science = {
           if (token === playToken && onDone) onDone();
         };
         setEngineBadge('ms');
+        if (onStart) onStart();
         src.start(0);
       } catch (e) {
         onFail('start');
@@ -3373,7 +3374,7 @@ BANK.science = {
   function clearWatchdog() {
     if (activeWatchdog) { clearTimeout(activeWatchdog); activeWatchdog = null; }
   }
-  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail) {
+  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail, onComplete) {
     let idx = 0;
     const playStep = (altIdx) => {
       if (token !== playToken || idx >= urlsList.length) return;
@@ -3409,6 +3410,7 @@ BANK.science = {
         if (token !== playToken) return;
         idx++;
         if (idx < urlsList.length) playStep(0);
+        else if (typeof onComplete === 'function') onComplete();
       };
       audio.onerror = failNext;
       // 云端微软神经语音（cf-sync?action=tts）走 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版)，
@@ -3420,10 +3422,15 @@ BANK.science = {
           rate,
           token,
           () => {
+            // 关键：微软真人语音一开播立刻取消看门狗并标记 settled，杜绝长句子播到 9.5 秒时兜底声音插嘴重叠！
+            markAlive();
+          },
+          () => {
             clearWatchdog();
             if (token !== playToken) return;
             idx++;
             if (idx < urlsList.length) playStep(0);
+            else if (typeof onComplete === 'function') onComplete();
           },
           (reason) => {
             setEngineBadge('fallback:' + reason);
@@ -3479,7 +3486,7 @@ BANK.science = {
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
 
     /** 英语优先微软真人美/英音（有道/百度自动兜底）；中文优先微软真人多角色音色（weilong云希男师 / wolf云夏少年 / stinger晓晓温柔女师），断网自动回退本地语音 */
-    speak(text, lang, rate, role) {
+    speak(text, lang, rate, role, onComplete) {
       if (!text) return;
       Speech.stopAudio();
       const token = ++playToken;
@@ -3516,7 +3523,8 @@ BANK.science = {
         try {
           playChunksOnAudio(audio, [[cbEn, ydType, ydEng, bdEn]], rate < 0.75 ? 0.88 : 1.0, token, () => {
             speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
-          });
+            if (typeof onComplete === 'function') onComplete();
+          }, onComplete);
           return;
         } catch (e) {
           speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
@@ -3558,7 +3566,8 @@ BANK.science = {
       });
       playChunksOnAudio(audio, urlsList, 1.0, token, fromIdx => {
         speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
-      });
+        if (typeof onComplete === 'function') onComplete();
+      }, onComplete);
     },
 
     stopAudio() {
@@ -4148,10 +4157,21 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     stinger: { id: 'stinger', name: '蜂医',     tag: '温柔总结', img: 'assets/delta/op_stinger.jpg', color: '#38bdf8', voice: 'stinger' }
   };
 
-  function speakRole(text, speakerId) {
-    if (!text || !window.Speech) return;
+  function speakRole(text, speakerId, onDone) {
+    if (!text || !window.Speech) { if (onDone) onDone(); return; }
     const sp = ROLES[speakerId] || ROLES.weilong;
-    Speech.speak(String(text), 'zh-CN', 1.0, sp.voice);
+    Speech.speak(String(text), 'zh-CN', 1.0, sp.voice, onDone);
+  }
+
+  function sanitizeSvg(raw) {
+    const s = String(raw || '').trim();
+    const m = s.match(/<svg[\s\S]*<\/svg>/i);
+    if (!m) return '';
+    return m[0]
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript:/gi, '');
   }
 
   function loadCache() {
@@ -4465,20 +4485,21 @@ JSON 严格结构：
     const lessons = (unit.lessons || []).join('、').slice(0, 140);
     const isMathFrac = subKey === 'math' && /分数/.test(unit.title + pts);
     const subjectRule = subKey === 'chinese'
-      ? `第1幕必须写出本单元第一篇重点课文的**真实原文片段或完整古诗/文言文（用 / 标出朗读停顿）**并讲清画面故事；第2幕 visual="highlight_text"，sentence 放课文原句，highlights 放 4~5 个**真实难懂字词/多音字**（如 {"word":"没(mò)","tip":"多音字，这里读mò表示淹没，不读méi"}）；第3幕红狼故意读错或理解错其中一个具体字词，出2选1纠错题！`
+      ? `第1幕 visual="svg_scene"，必须在 data.svg 里画一个生动彩色的卡通教学动画 <svg viewBox="0 0 420 200">（配背景色、人物/道具图形、中文标注，并给运动元素加 class="maic-anim-fly" / "maic-anim-splash" / "maic-anim-shake" / "maic-anim-float" / "maic-anim-bounce" 动起来，如司马光砸缸画出庭院、大水缸、飞石、裂缝、喷涌水流与获救小孩），data.subtitle 写本课真实原文/断句；第2幕 visual="highlight_text"，sentence 放课文原句，highlights 放 4~5 个真实难懂字词/多音字释义；第3幕红狼故意读错或理解错其中一个具体字词，出2选1纠错题！`
       : (isMathFrac
-        ? `第1幕用生活分披萨/切西瓜具体例子引入分数；第2幕 visual="fraction_lab"，data 含 {"total":6,"filled":2,"prompt":"点方块涂色，看看涂2份占6份的几分之几"}；第3幕红狼把“没有平均分”误当成分数，出2选1纠错题！`
+        ? `第1幕 visual="svg_scene"，在 data.svg 画一个生动彩色的分披萨/切西瓜动画 <svg viewBox="0 0 420 200">（用 class="maic-anim-float"/"maic-anim-bounce" 突出等分与涂色）；第2幕 visual="fraction_lab"，data 含 {"total":6,"filled":2,"prompt":"点方块涂色，看看涂2份占6份的几分之几"}；第3幕红狼把“没有平均分”误当成分数，出2选1纠错题！`
         : (subKey === 'math'
-          ? `第1幕出一道带具体数字的本单元典型生活例题；第2幕 visual="steps"，items 写 3~4 步**完整列式计算与验算过程**（不能只写口号）；第3幕红狼故意算错一步（写出具体错算式），出2选1纠错题！`
+          ? `第1幕 visual="svg_scene"，在 data.svg 画一道带具体数字的动态线段图/几何图形/生活场景动画 <svg viewBox="0 0 420 200">（标清数字和箭头，加 class="maic-anim-float"/"maic-anim-bounce"）；第2幕 visual="steps"，items 写 3~4 步完整列式计算与验算过程；第3幕红狼故意算错一步（写出具体错算式），出2选1纠错题！`
           : (subKey === 'english'
-            ? `第1幕写一段本单元真实英文对话情景（中英对照）；第2幕 visual="highlight_text"，sentence 放核心英语句型，highlights 放 3~4 个核心单词的读音与用法巧记；第3幕红狼故意说错一个语法/词义，出2选1纠错题！`
-            : `第1幕举一个孩子生活中常见的具体科学现象；第2幕 visual="steps"，items 写 3 步具体实验观察与背后原理；第3幕红狼提出一个常见错误猜想，出2选1纠错题！`)));
+            ? `第1幕 visual="svg_scene"，在 data.svg 画本单元英文情景对话卡通插画动画 <svg viewBox="0 0 420 200">（含两个卡通人物和英文气泡）；第2幕 visual="highlight_text"，sentence 放核心英语句型，highlights 放 3~4 个核心单词的读音与用法巧记；第3幕红狼故意说错一个语法/词义，出2选1纠错题！`
+            : `第1幕 visual="svg_scene"，在 data.svg 画一个彩色动态科学实验动画图 <svg viewBox="0 0 420 200">（如水滴上升 class="maic-anim-float"、气泡冒出 class="maic-anim-bounce"、标出实验现象）；第2幕 visual="steps"，items 写 3 步具体实验观察与背后原理；第3幕红狼提出一个常见错误猜想，出2选1纠错题！`)));
 
-    const prompt = `你是小学${gl}《${subName}》特级名师，正在用互动课堂精讲《${unit.title}》（课文/专题：${lessons || '核心内容'}；要点：${pts || '基础概念'}）。
-严禁写“学习本单元、感受语言、掌握要点”这类空泛目录废话！必须讲**真实原文、真实字词释义、真实算式例题**！
-仅输出前半堂课（第1~3幕）紧凑纯JSON（勿加markdown代码块），每幕 say 口语讲解 35~55 字（不要出现×÷符号，写乘/除以）：
+    const prompt = `你是小学${gl}《${subName}》特级名师，正在用 OpenMAIC 多角色动画课堂精讲《${unit.title}》（课文/专题：${lessons || '核心内容'}；要点：${pts || '基础概念'}）。
+严禁写空泛目录废话！必须有**真实动态卡通SVG画面 + 真实原文/例题 + 师徒多轮互动对话**！
+仅输出前半堂课（第1~3幕）紧凑纯JSON（勿加markdown代码块），不要出现×÷符号（写乘/除以）：
 ${subjectRule}
-格式：{"title":"🎬 精讲 · ${unit.title}","steps":[第1幕(speaker:"weilong",visual:"story",data:{badge,headline,body},caption,say), 第2幕(speaker:"weilong",visual:"${isMathFrac ? 'fraction_lab' : (subKey === 'chinese' || subKey === 'english' ? 'highlight_text' : 'steps')}",data:{...},caption,say), 第3幕(speaker:"wolf",visual:"compare",data:{bad,good},caption,say,quiz:{q,opts:[2项],ans:0或1,rightSay,wrongSay})]}`;
+第1幕必须带 turns 数组（2轮对话：先 weilong 讲解画面，再 wolf 好奇插嘴提问，每句25~40字）！
+格式：{"title":"🎬 动画精讲 · ${unit.title}","steps":[第1幕(speaker:"weilong",visual:"svg_scene",data:{svg:"<svg viewBox='0 0 420 200' ...>...</svg>",subtitle:"原文或核心场景说明"},turns:[{speaker:"weilong",say:"..."},{speaker:"wolf",say:"..."}],caption:"...",say:"..."), 第2幕(speaker:"weilong",visual:"${isMathFrac ? 'fraction_lab' : (subKey === 'chinese' || subKey === 'english' ? 'highlight_text' : 'steps')}",data:{...},caption,say), 第3幕(speaker:"wolf",visual:"compare",data:{bad,good},caption,say,quiz:{q,opts:[2项],ans:0或1,rightSay,wrongSay})]}`;
     const raw = await Promise.race([
       AIHelper.askText(prompt),
       new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 24000))
@@ -4512,6 +4533,19 @@ ${subjectRule}
   /** 渲染白板画面（支持 OpenMAIC 交互实验 + 原生奥数 SVG，100% 兼容 iOS 10.3.4） */
   function renderVisual(st, interactiveState) {
     const d = st.data || {};
+    if (st.visual === 'svg_scene') {
+      const safeSvg = sanitizeSvg(d.svg || '');
+      if (safeSvg) {
+        return `<div class="maic-svg-wrap">
+          ${safeSvg}
+          ${d.subtitle ? `<div class="maic-svg-sub">📖 ${esc(d.subtitle)}</div>` : ''}
+        </div>`;
+      }
+      return `<div class="maic-story">
+        <div class="maic-story-badge">🎬 动画场景</div>
+        <div class="maic-story-bd">${esc(d.subtitle || st.caption || '')}</div>
+      </div>`;
+    }
     if (st.visual === 'story') {
       return `<div class="maic-story">
         <div class="maic-story-badge">${esc(d.badge || '🎯 战前情境导入')}</div>
@@ -4694,6 +4728,7 @@ ${subjectRule}
     const quizPassed = {};
     let interactiveState = {};
     let qaPanel = null; // { q, loading, answer, points, say }
+    let turnToken = 0;
 
     window.onSpeechEngineChange = function (eng) {
       const tag = document.getElementById('maicVoiceTag');
@@ -4753,9 +4788,21 @@ ${subjectRule}
           </div>
         ` : `
           <div class="chalk-stage">${renderVisual(st, interactiveState)}</div>
-          <div class="maic-dialogue" style="border-left:4px solid ${sp.color}">
-            <b style="color:${sp.color}">${sp.name}：</b>${esc(cleanCap)}
-          </div>
+          ${(Array.isArray(st.turns) && st.turns.length >= 2) ? `
+            <div class="maic-turns" id="maicTurnsBox">
+              ${st.turns.map((t, ti) => {
+                const tr = ROLES[t.speaker] || ROLES.weilong;
+                return `<div class="maic-turn-row ${ti === 0 ? 'speaking' : ''}" data-tidx="${ti}">
+                  <span class="maic-turn-who" style="color:${tr.color}">${tr.name}：</span>
+                  <span>${esc(t.say || '')}</span>
+                </div>`;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="maic-dialogue" style="border-left:4px solid ${sp.color}">
+              <b style="color:${sp.color}">${sp.name}：</b>${esc(cleanCap)}
+            </div>
+          `}
           ${hasQuiz ? `<div class="maic-quiz-box">
             <div class="maic-quiz-q">${esc(st.quiz.q)}</div>
             <div class="maic-quiz-opts">${st.quiz.opts.map((opt, oi) => `<button type="button" class="maic-qbtn ${quizPassed[idx] && oi === st.quiz.ans ? 'ok' : ''}" data-mq="${oi}">${'ABCD'[oi]}. ${esc(opt)}</button>`).join('')}</div>
@@ -4778,7 +4825,7 @@ ${subjectRule}
         </div>
       </div>`;
 
-      document.getElementById('chalkClose').onclick = () => MAIC.close();
+      document.getElementById('chalkClose').onclick = () => { turnToken++; MAIC.close(); };
       const retryBtn = document.getElementById('maicRetryAI');
       if (retryBtn && opts.onRetryAI) retryBtn.onclick = () => opts.onRetryAI();
       document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; interactiveState = {}; drawStep(); } };
@@ -4876,7 +4923,42 @@ ${subjectRule}
       const qaRes = document.getElementById('qaResumeBtn');
       if (qaRes) qaRes.onclick = () => { qaPanel = null; drawStep(true); };
 
-      if (!skipSpeak && !qaPanel && st.say) speakRole(st.say, sp.id);
+      const playStepSpeech = () => {
+        const myTok = ++turnToken;
+        if (Array.isArray(st.turns) && st.turns.length >= 2) {
+          let ti = 0;
+          const nextTurn = () => {
+            if (myTok !== turnToken || ti >= st.turns.length) return;
+            const cur = st.turns[ti];
+            const tr = ROLES[cur.speaker] || ROLES.weilong;
+            const ovCur = document.getElementById('chalkOverlay');
+            if (!ovCur || ovCur.classList.contains('hidden')) return;
+            ovCur.querySelectorAll('.maic-turn-row').forEach(el => {
+              el.classList.toggle('speaking', Number(el.dataset.tidx) === ti);
+            });
+            ovCur.querySelectorAll('.maic-agent').forEach((el, ei) => {
+              const id = ['weilong', 'wolf', 'stinger'][ei];
+              const on = id === tr.id;
+              el.classList.toggle('active', on);
+              el.style.borderColor = on ? tr.color : '';
+              const tg = el.querySelector('.maic-ag-tag');
+              if (tg) { tg.textContent = on ? '🎙 发言中' : ROLES[id].tag; tg.style.color = on ? tr.color : '#94a3b8'; }
+            });
+            ti++;
+            speakRole(cur.say, tr.id, () => {
+              if (myTok === turnToken && ti < st.turns.length) setTimeout(nextTurn, 250);
+            });
+          };
+          nextTurn();
+        } else if (st.say) {
+          speakRole(st.say, sp.id);
+        }
+      };
+
+      const replayBtn = document.getElementById('chalkReplay');
+      if (replayBtn) replayBtn.onclick = () => playStepSpeech();
+
+      if (!skipSpeak && !qaPanel) playStepSpeech();
     };
     drawStep();
     return {
@@ -4934,7 +5016,7 @@ ${subjectRule}
     async openLesson(subKey, subName, unit, forceFresh) {
       if (!unit) return;
       const g = window.Course ? Course.grade() : 3;
-      const cacheKey = `lesson3_g${g}_${subKey}_${unit.id}`;
+      const cacheKey = `lesson4_g${g}_${subKey}_${unit.id}`;
       if (!forceFresh) {
         const cached = getCache(cacheKey);
         if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {
