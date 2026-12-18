@@ -5638,11 +5638,11 @@ ${recentChat}
  */
 (function () {
   const STAGES = [
-    { lv: 1, min: 0,   name: '萌新小柴',   rank: '零号列兵',       img: 'assets/pet/pet_lv1.jpg', line: '汪！我是你的学习小搭子，今天一起拿满分吧！' },
-    { lv: 2, min: 3,   name: '侦察小柴',   rank: '突击下士/中士',   img: 'assets/pet/pet_lv2.jpg', line: '护目镜已戴好！侦察到今天还有任务等你通关哦！' },
-    { lv: 3, min: 20,  name: '精锐科技柴', rank: '侦察上士',       img: 'assets/pet/pet_lv3.jpg', line: '全息扫描启动！有不懂的错题记得召唤教官一起打败它！' },
-    { lv: 4, min: 35,  name: '王牌机甲柴', rank: '行动尉官',       img: 'assets/pet/pet_lv4.jpg', line: '星际推进器预热完毕！冲刺全图通关撤离！' },
-    { lv: 5, min: 110, name: '黄金统帅柴', rank: '少校/巅峰统帅',  img: 'assets/pet/pet_lv5.jpg', line: '黄金双翼展开！你已经是全营最强的学习小统帅啦！' }
+    { lv: 1, min: 0,   name: '萌新小柴',   rank: '零号列兵',       img: 'assets/pet/pet_lv1.png', line: '汪！我是你的学习小搭子，今天一起拿满分吧！' },
+    { lv: 2, min: 3,   name: '侦察小柴',   rank: '突击下士/中士',   img: 'assets/pet/pet_lv2.png', line: '护目镜已戴好！侦察到今天还有任务等你通关哦！' },
+    { lv: 3, min: 20,  name: '精锐科技柴', rank: '侦察上士',       img: 'assets/pet/pet_lv3.png', line: '全息扫描启动！有不懂的错题记得召唤教官一起打败它！' },
+    { lv: 4, min: 35,  name: '王牌机甲柴', rank: '行动尉官',       img: 'assets/pet/pet_lv4.png', line: '星际推进器预热完毕！冲刺全图通关撤离！' },
+    { lv: 5, min: 110, name: '黄金统帅柴', rank: '少校/巅峰统帅',  img: 'assets/pet/pet_lv5.png', line: '黄金双翼展开！你已经是全营最强的学习小统帅啦！' }
   ];
 
   const AURAS = [
