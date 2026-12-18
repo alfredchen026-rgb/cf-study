@@ -169,8 +169,8 @@
               <div class="p-stat-val num">${schoolDone}<span style="font-size:12px;font-weight:400;color:#94a3b8"> / ${plan.school.length}</span></div>
             </div>
             <div class="p-stat-box">
-              <div class="p-stat-lbl">软件完成率</div>
-              <div class="p-stat-val num" style="color:${rateNow > 95 ? '#059669' : '#0f172a'}">${rateNow}%</div>
+              <div class="p-stat-lbl">作业完成率</div>
+              <div class="p-stat-val num" style="color:${rateNow === 100 ? '#059669' : '#0f172a'}">${rateNow}%</div>
             </div>
             <div class="p-stat-box">
               <div class="p-stat-lbl">可用零花钱</div>
@@ -201,7 +201,7 @@
               <span>同班作业：同时发给全部 ${children.length} 个孩子</span>
             </label>` : ''}
 
-            <button type="button" class="p-btn primary" id="ddParseBtn" style="width:100%">${ICO.spark} 智能生成今日作业清单</button>
+            <button type="button" class="p-btn primary" id="ddParseBtn" style="width:100%">${ICO.spark} ${plan.school.length ? '智能补充上传学校作业（追加）' : '智能生成今日作业清单'}</button>
             <div id="ddParseMsg" style="font-size:12.5px;color:#64748b"></div>
           </div>
 
@@ -338,7 +338,7 @@
           <div class="p-card" style="display:flex;flex-direction:column;gap:10px">
             <div style="font-size:15.5px;font-weight:700">最近 14 天战报</div>
             <div class="p-table-wrap">
-              <table><tr><th>日期</th><th>签到</th><th>完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当日赚取</th></tr>
+              <table><tr><th>日期</th><th>签到</th><th>作业完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当日赚取</th></tr>
               ${days.map(d => { const day = s.daily[d] || { homework: {} }; const rp = s.repeatStats[d]; const pts = Points.round2(s.points.log.filter(l => l.date === d && l.pts > 0).reduce((a, b) => a + b.pts, 0));
                 return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>¥${fmt(pts)}</b></td></tr>`; }).join('')}</table>
             </div>
@@ -474,17 +474,26 @@
       try {
         const res = await AIHelper.parseDingTalkHomework(ddImages, rawText);
         const p = Store.plan();
-        const pendingCarry = (p.school || []).filter(x => !x.done && x.fromDate);
-        p.school = pendingCarry.concat(res.school);
+        if (!Array.isArray(p.school)) p.school = [];
+        const normKey = x => (x.subject || 'other') + '|' + String(x.text || '').replace(/[\s。，、；;：:!！?？]/g, '');
+        const seen = new Set(p.school.map(normKey));
+        let addedCount = 0;
+        (res.school || []).forEach(item => {
+          const k = normKey(item);
+          if (!item || !item.text || seen.has(k)) return;
+          seen.add(k);
+          p.school.push(item);
+          addedCount++;
+        });
         if (!p.extra || !p.extra.length) p.extra = Store.defaultExtra();
         p.extraInited = true;
-        p.schoolAwarded = false;
+        if (addedCount > 0) p.schoolAwarded = false;
         if ($('#ddBroadcastAll') && $('#ddBroadcastAll').checked) {
           await Store.broadcastHomework(p.school, p.extra);
-          UI.toast(`已生成并同步给全部 ${children.length} 个孩子`);
+          UI.toast(addedCount > 0 ? `已补充 ${addedCount} 项作业并同步给全部 ${children.length} 个孩子（共 ${p.school.length} 项）` : `识别到的作业均已在清单中，已同步全部 ${children.length} 个孩子`);
         } else {
           Store.save();
-          UI.toast(`已生成 ${res.school.length} 项学校作业 + ${res.extra.length} 项课外作业`);
+          UI.toast(addedCount > 0 ? `已补充添加 ${addedCount} 项学校作业（当前共 ${p.school.length} 项）` : `识别到的作业均已在清单中，未重复添加`);
         }
         ddImages = [];
         render();

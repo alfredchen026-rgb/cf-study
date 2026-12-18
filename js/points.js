@@ -160,8 +160,24 @@
       return { base, bonus, total: round2(base + bonus) };
     },
 
-    /** 今日作业完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算，全部交卷为 100% */
-    completionRate(date) {
+    /** 今日作业完成率（百分比 0~100）：按【学校作业 + 拓展作业】实际完成项数 / 总项数计算，必须全部做完才为 100% */
+    homeworkPlanRate(date) {
+      const today = Store.today();
+      const d = date || today;
+      const p = (d === today && Store.plan) ? Store.plan(today) : (Store.state.schoolPlan && Store.state.schoolPlan[d]);
+      if (!p) return 0;
+      const sch = Array.isArray(p.school) ? p.school : [];
+      const ext = Array.isArray(p.extra) ? p.extra : [];
+      const total = sch.length + ext.length;
+      if (!total) return 0;
+      const done = sch.filter(x => x && x.done).length + ext.filter(x => x && x.done).length;
+      if (done <= 0) return 0;
+      if (done >= total) return 100;
+      return Math.min(99, Math.round(done / total * 100));
+    },
+
+    /** 今日软件同步巩固题完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算 */
+    syncQuizRate(date) {
       const subs = Course.enabledSubjects();
       const day = Store.state.daily[date || Store.today()];
       if (!day || !subs.length) return 0;
@@ -171,7 +187,14 @@
         const h = day.homework[x];
         if (h && h.submitted) answered += (h.answered != null ? Math.min(h.answered, h.total) : h.total);
       });
-      return Math.round(answered / total * 100);
+      if (answered <= 0) return 0;
+      if (answered >= total) return 100;
+      return Math.min(99, Math.round(answered / total * 100));
+    },
+
+    /** 对外统一「作业完成率」口径：学校作业 + 拓展作业 */
+    completionRate(date) {
+      return Points.homeworkPlanRate(date);
     },
 
     /* ---------- 各项学习事件 ---------- */
@@ -209,15 +232,15 @@
       return Points.updateCompletion();
     },
     updateCompletion() {
-      const day = Store.day(), rate = Points.completionRate();
+      const day = Store.day(), rate = Points.syncQuizRate();
       let got = 0;
-      // 严格门槛：作业完成率必须 > 95% 才发放作业积分和单科全对奖
+      // 严格门槛：软件同步巩固题完成率必须 > 95% 才发放同步题达标积分和单科全对奖
       if (rate > 95) {
         if (!day.flags.hwPassAwarded) {
           day.flags.hwPassAwarded = true;
           S().stats.allDone++;
           Store.save();
-          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日作业完成率 ${rate}%（>95% 达标）`));
+          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日同步巩固题完成率 ${rate}%（>95% 达标）`));
           if (new Date().getHours() < 20) {
             got = round2(got + Points.award('earlyBird', val('earlyBird'), '晚上 8 点前完成全部作业'));
           }

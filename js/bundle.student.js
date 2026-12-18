@@ -581,19 +581,39 @@
     async broadcastHomework(school, extra) {
       const list = getChildrenList();
       const date = todayStr();
-      const cloneItems = (arr, isExtra) => (arr || []).map(x => ({
-        id: Store.uid(),
-        subject: x.subject || 'other',
-        text: x.text,
-        action: isExtra ? (x.action || '') : '',
-        done: false,
-        feedback: ''
-      }));
+      const normKey = x => (x.subject || 'other') + '|' + String(x.text || '').replace(/[\s。，、；;：:!！?？]/g, '');
+      const mergeItems = (existing, incoming, isExtra) => {
+        const out = Array.isArray(existing) ? existing.slice() : [];
+        const seen = new Set(out.map(normKey));
+        (incoming || []).forEach(x => {
+          const k = normKey(x);
+          if (!x || !x.text || seen.has(k)) return;
+          seen.add(k);
+          out.push({
+            id: Store.uid(),
+            subject: x.subject || 'other',
+            text: x.text,
+            action: isExtra ? (x.action || '') : '',
+            done: false,
+            feedback: ''
+          });
+        });
+        return out;
+      };
       const curCid = getChildId();
       for (const ch of list) {
         if (ch.id === curCid) {
           if (!state.schoolPlan) state.schoolPlan = {};
-          state.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          const prev = state.schoolPlan[date] || { school: [], extra: [], schoolAwarded: false, extraAwarded: {}, extraInited: true };
+          const nextSchool = mergeItems(prev.school, school, false);
+          const addedSchool = nextSchool.length > (prev.school || []).length;
+          state.schoolPlan[date] = {
+            school: nextSchool,
+            extra: mergeItems(prev.extra, extra, true),
+            schoolAwarded: addedSchool ? false : !!prev.schoolAwarded,
+            extraAwarded: prev.extraAwarded || {},
+            extraInited: true
+          };
           state.updatedAt = Date.now();
           localStorage.setItem(storageKey(ch.id), JSON.stringify(state));
           if (cloudDocCode(ch.id)) {
@@ -614,7 +634,16 @@
             st = raw ? deepMerge(defaultState(), JSON.parse(raw)) : defaultState();
           }
           if (!st.schoolPlan) st.schoolPlan = {};
-          st.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          const prev = st.schoolPlan[date] || { school: [], extra: [], schoolAwarded: false, extraAwarded: {}, extraInited: true };
+          const nextSchool = mergeItems(prev.school, school, false);
+          const addedSchool = nextSchool.length > (prev.school || []).length;
+          st.schoolPlan[date] = {
+            school: nextSchool,
+            extra: mergeItems(prev.extra, extra, true),
+            schoolAwarded: addedSchool ? false : !!prev.schoolAwarded,
+            extraAwarded: prev.extraAwarded || {},
+            extraInited: true
+          };
           st.updatedAt = Date.now();
           localStorage.setItem(storageKey(ch.id), JSON.stringify(st));
           if (fc) {
@@ -2915,8 +2944,24 @@ BANK.science = {
       return { base, bonus, total: round2(base + bonus) };
     },
 
-    /** 今日作业完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算，全部交卷为 100% */
-    completionRate(date) {
+    /** 今日作业完成率（百分比 0~100）：按【学校作业 + 拓展作业】实际完成项数 / 总项数计算，必须全部做完才为 100% */
+    homeworkPlanRate(date) {
+      const today = Store.today();
+      const d = date || today;
+      const p = (d === today && Store.plan) ? Store.plan(today) : (Store.state.schoolPlan && Store.state.schoolPlan[d]);
+      if (!p) return 0;
+      const sch = Array.isArray(p.school) ? p.school : [];
+      const ext = Array.isArray(p.extra) ? p.extra : [];
+      const total = sch.length + ext.length;
+      if (!total) return 0;
+      const done = sch.filter(x => x && x.done).length + ext.filter(x => x && x.done).length;
+      if (done <= 0) return 0;
+      if (done >= total) return 100;
+      return Math.min(99, Math.round(done / total * 100));
+    },
+
+    /** 今日软件同步巩固题完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算 */
+    syncQuizRate(date) {
       const subs = Course.enabledSubjects();
       const day = Store.state.daily[date || Store.today()];
       if (!day || !subs.length) return 0;
@@ -2926,7 +2971,14 @@ BANK.science = {
         const h = day.homework[x];
         if (h && h.submitted) answered += (h.answered != null ? Math.min(h.answered, h.total) : h.total);
       });
-      return Math.round(answered / total * 100);
+      if (answered <= 0) return 0;
+      if (answered >= total) return 100;
+      return Math.min(99, Math.round(answered / total * 100));
+    },
+
+    /** 对外统一「作业完成率」口径：学校作业 + 拓展作业 */
+    completionRate(date) {
+      return Points.homeworkPlanRate(date);
     },
 
     /* ---------- 各项学习事件 ---------- */
@@ -2964,15 +3016,15 @@ BANK.science = {
       return Points.updateCompletion();
     },
     updateCompletion() {
-      const day = Store.day(), rate = Points.completionRate();
+      const day = Store.day(), rate = Points.syncQuizRate();
       let got = 0;
-      // 严格门槛：作业完成率必须 > 95% 才发放作业积分和单科全对奖
+      // 严格门槛：软件同步巩固题完成率必须 > 95% 才发放同步题达标积分和单科全对奖
       if (rate > 95) {
         if (!day.flags.hwPassAwarded) {
           day.flags.hwPassAwarded = true;
           S().stats.allDone++;
           Store.save();
-          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日作业完成率 ${rate}%（>95% 达标）`));
+          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日同步巩固题完成率 ${rate}%（>95% 达标）`));
           if (new Date().getHours() < 20) {
             got = round2(got + Points.award('earlyBird', val('earlyBird'), '晚上 8 点前完成全部作业'));
           }
@@ -5028,7 +5080,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       <div class="home-stats-compact">
         <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金(1:1真钱)</div></div>
         <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
-        <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
+        <div class="card stat"><div class="num" style="color:${rate === 100 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
         <div class="card stat"><div class="num">${Points.streak()} 天</div><div class="lbl">连续报到天数</div></div>
       </div>
       <div class="card" style="margin-top:12px">
@@ -5309,7 +5361,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
 
   /* ================= 每日作战作业（先学校钉钉清单 + 拍照AI指导 → 再课外清单 → 软件同步题） ================= */
   routes.homework = v => {
-    const day = Store.day(), rate = Points.completionRate(), plan = Store.plan();
+    const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
     const schoolDone = plan.school.filter(x => x.done).length;
     const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
@@ -5612,8 +5664,8 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     }
     if (s.mode === 'homework') {
       got = Points.homeworkSubmitted(s.subject, correct, qs.length, answered);
-      const rate = Points.completionRate();
-      if (rate <= 95) extraTip = `当前今日作业完成率 ${rate}%（需 >95% 才发放今日作业赏金，快去完成其他科目吧！）`;
+      const rate = Points.syncQuizRate();
+      if (rate <= 95) extraTip = `当前今日同步题完成率 ${rate}%（需 >95% 才发放今日同步题赏金，快去完成其他科目吧！）`;
     }
     if (s.mode === 'exam') {
       got = Points.examSubmitted(s.paperId, s.subject, score, s.title);

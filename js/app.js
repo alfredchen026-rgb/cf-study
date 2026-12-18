@@ -591,7 +591,7 @@
       <div class="home-stats-compact">
         <div class="card stat"><div class="num">¥${fmt(s.points.balance)}</div><div class="lbl">可用赏金(1:1真钱)</div></div>
         <div class="card stat"><div class="num">¥${fmt(Points.todayPoints())}</div><div class="lbl">今日已赚赏金</div></div>
-        <div class="card stat"><div class="num" style="color:${rate > 95 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
+        <div class="card stat"><div class="num" style="color:${rate === 100 ? 'var(--green)' : 'var(--orange)'}">${rate}%</div><div class="lbl">今日作业完成率</div></div>
         <div class="card stat"><div class="num">${Points.streak()} 天</div><div class="lbl">连续报到天数</div></div>
       </div>
       <div class="card" style="margin-top:12px">
@@ -872,7 +872,7 @@
 
   /* ================= 每日作战作业（先学校钉钉清单 + 拍照AI指导 → 再课外清单 → 软件同步题） ================= */
   routes.homework = v => {
-    const day = Store.day(), rate = Points.completionRate(), plan = Store.plan();
+    const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
     const schoolDone = plan.school.filter(x => x.done).length;
     const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
@@ -1175,8 +1175,8 @@
     }
     if (s.mode === 'homework') {
       got = Points.homeworkSubmitted(s.subject, correct, qs.length, answered);
-      const rate = Points.completionRate();
-      if (rate <= 95) extraTip = `当前今日作业完成率 ${rate}%（需 >95% 才发放今日作业赏金，快去完成其他科目吧！）`;
+      const rate = Points.syncQuizRate();
+      if (rate <= 95) extraTip = `当前今日同步题完成率 ${rate}%（需 >95% 才发放今日同步题赏金，快去完成其他科目吧！）`;
     }
     if (s.mode === 'exam') {
       got = Points.examSubmitted(s.paperId, s.subject, score, s.title);

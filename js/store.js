@@ -580,19 +580,39 @@
     async broadcastHomework(school, extra) {
       const list = getChildrenList();
       const date = todayStr();
-      const cloneItems = (arr, isExtra) => (arr || []).map(x => ({
-        id: Store.uid(),
-        subject: x.subject || 'other',
-        text: x.text,
-        action: isExtra ? (x.action || '') : '',
-        done: false,
-        feedback: ''
-      }));
+      const normKey = x => (x.subject || 'other') + '|' + String(x.text || '').replace(/[\s。，、；;：:!！?？]/g, '');
+      const mergeItems = (existing, incoming, isExtra) => {
+        const out = Array.isArray(existing) ? existing.slice() : [];
+        const seen = new Set(out.map(normKey));
+        (incoming || []).forEach(x => {
+          const k = normKey(x);
+          if (!x || !x.text || seen.has(k)) return;
+          seen.add(k);
+          out.push({
+            id: Store.uid(),
+            subject: x.subject || 'other',
+            text: x.text,
+            action: isExtra ? (x.action || '') : '',
+            done: false,
+            feedback: ''
+          });
+        });
+        return out;
+      };
       const curCid = getChildId();
       for (const ch of list) {
         if (ch.id === curCid) {
           if (!state.schoolPlan) state.schoolPlan = {};
-          state.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          const prev = state.schoolPlan[date] || { school: [], extra: [], schoolAwarded: false, extraAwarded: {}, extraInited: true };
+          const nextSchool = mergeItems(prev.school, school, false);
+          const addedSchool = nextSchool.length > (prev.school || []).length;
+          state.schoolPlan[date] = {
+            school: nextSchool,
+            extra: mergeItems(prev.extra, extra, true),
+            schoolAwarded: addedSchool ? false : !!prev.schoolAwarded,
+            extraAwarded: prev.extraAwarded || {},
+            extraInited: true
+          };
           state.updatedAt = Date.now();
           localStorage.setItem(storageKey(ch.id), JSON.stringify(state));
           if (cloudDocCode(ch.id)) {
@@ -613,7 +633,16 @@
             st = raw ? deepMerge(defaultState(), JSON.parse(raw)) : defaultState();
           }
           if (!st.schoolPlan) st.schoolPlan = {};
-          st.schoolPlan[date] = { school: cloneItems(school, false), extra: cloneItems(extra, true), schoolAwarded: false, extraAwarded: {} };
+          const prev = st.schoolPlan[date] || { school: [], extra: [], schoolAwarded: false, extraAwarded: {}, extraInited: true };
+          const nextSchool = mergeItems(prev.school, school, false);
+          const addedSchool = nextSchool.length > (prev.school || []).length;
+          st.schoolPlan[date] = {
+            school: nextSchool,
+            extra: mergeItems(prev.extra, extra, true),
+            schoolAwarded: addedSchool ? false : !!prev.schoolAwarded,
+            extraAwarded: prev.extraAwarded || {},
+            extraInited: true
+          };
           st.updatedAt = Date.now();
           localStorage.setItem(storageKey(ch.id), JSON.stringify(st));
           if (fc) {
