@@ -4248,6 +4248,38 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     return (db[key] && db[key].script) ? db[key].script : null;
   }
 
+  const CLOUD_COURSE_API = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+  function fetchCloudCourse(key) {
+    return new Promise((resolve) => {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', CLOUD_COURSE_API + '?action=course_get&key=' + encodeURIComponent(key), true);
+        xhr.timeout = 4000;
+        xhr.onload = () => {
+          try {
+            const j = JSON.parse(xhr.responseText || '{}');
+            if (j && j.ok && j.script && Array.isArray(j.script.steps) && j.script.steps.length >= 5) {
+              j.script.fromCloud = true;
+              return resolve(j.script);
+            }
+          } catch (e) {}
+          resolve(null);
+        };
+        xhr.onerror = xhr.ontimeout = () => resolve(null);
+        xhr.send();
+      } catch (e) { resolve(null); }
+    });
+  }
+  function saveCloudCourse(key, script) {
+    try {
+      if (!script || script.source !== 'ai' || !Array.isArray(script.steps) || script.steps.length < 5) return;
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', CLOUD_COURSE_API, true);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.send(JSON.stringify({ action: 'course_save', key, script }));
+    } catch (e) {}
+  }
+
   function extractJson(txt) {
     if (!txt) return null;
     const s = String(txt).trim();
@@ -5139,7 +5171,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
       const pct = Math.round(((idx + 1) / totalShown) * 100);
       const hasQuiz = st.quiz && Array.isArray(st.quiz.opts) && st.quiz.opts.length >= 2;
       const needQuiz = hasQuiz && !quizPassed[idx];
-      const srcBadge = script.source === 'ai' ? '✨ AI 深度精讲' : (script.source === 'builtin' ? '🎬 矢量精讲' : '⚠️ 离线精简版');
+      const srcBadge = script.fromCloud ? '☁️ 云端共享课库' : (script.source === 'ai' ? '✨ AI 深度精讲' : (script.source === 'builtin' ? '🎬 矢量精讲' : '⚠️ 离线精简版'));
       const cleanCap = toText(st.caption || st.say || '跟着白板一步一步看重点！').replace(/^(威龙教官|红狼|蜂医)[：:]\s*/, '');
       const curEng = (window.Speech && Speech.lastEngine === 'ms') ? '🎙 微软真人' : '🎙 语音就绪';
 
@@ -5148,6 +5180,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
           <div class="chalk-title">${esc(script.title || '🎬 三角洲小队互动课堂')} <span class="maic-src-tag">${srcBadge} · ${idx + 1}/${totalShown}</span> <span id="maicVoiceTag" class="maic-src-tag">${curEng}</span></div>
           <div style="display:flex;align-items:center">
             ${(script.source === 'local' && opts.onRetryAI) ? '<button type="button" class="btn small amber" id="maicRetryAI" style="margin-right:6px">🔄 重试 AI 精讲</button>' : ''}
+            ${(script.source === 'ai' && opts.onRegen) ? '<button type="button" class="btn small ghost" id="maicRegenBtn" style="margin-right:6px;background:#1e293b;color:#94a3b8;border:none" title="重新生成并更新云端课库">🔄 重生</button>' : ''}
             <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 关闭</button>
           </div>
         </div>
@@ -5220,6 +5253,8 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
       document.getElementById('chalkClose').onclick = () => { turnToken++; clearAnimTimer(); MAIC.close(); };
       const retryBtn = document.getElementById('maicRetryAI');
       if (retryBtn && opts.onRetryAI) retryBtn.onclick = () => { clearAnimTimer(); opts.onRetryAI(); };
+      const regenBtn = document.getElementById('maicRegenBtn');
+      if (regenBtn && opts.onRegen) regenBtn.onclick = () => { clearAnimTimer(); turnToken++; opts.onRegen(); };
       document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { clearAnimTimer(); idx--; interactiveState = {}; drawStep(); } };
       document.getElementById('chalkReplay').onclick = () => { playStepSpeech(); };
       document.getElementById('chalkNext').onclick = () => {
@@ -5544,31 +5579,43 @@ ${recentChat}
       const g = window.Course ? Course.grade() : 3;
       const focusKey = focusLesson ? '_' + String(focusLesson).slice(0, 12) : '_all';
       const cacheKey = `lesson8_g${g}_${subKey}_${unit.id}${focusKey}`;
+      const regenCb = () => MAIC.openLesson(subKey, subName, unit, true, focusLesson || '');
       if (!forceFresh) {
         const cached = getCache(cacheKey);
         if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {
-          return playScript(cached);
+          return playScript(cached, { onRegen: regenCb });
+        }
+        // 1. 先查腾讯云共享课库（0.3秒秒开，全站复用，0次AI额度消耗）
+        showLoading(`☁️ 正在连接云端共享课库：${focusLesson || unit.title}…`);
+        const cloudScript = await fetchCloudCourse(cacheKey);
+        const ovCheck = document.getElementById('chalkOverlay');
+        if (!ovCheck || ovCheck.classList.contains('hidden')) return;
+        if (cloudScript) {
+          saveCache(cacheKey, cloudScript);
+          return playScript(cloudScript, { onRegen: regenCb });
         }
       }
 
-      showLoading(`📡 名师小队正在深度备课：${focusLesson || unit.title}…`);
+      // 2. 云端共享课库尚未收录本课时，实时召唤名师 AI 编写并自动入库供全站复用
+      showLoading(`📡 名师小队正在深度备课并写入云端课库：${focusLesson || unit.title}…`);
       try {
         if (!window.AIHelper || !AIHelper.askText) throw new Error('无 AI 模块');
         const part1 = await generateLessonPart1AI(subKey, subName, unit, focusLesson || '');
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
         part1.expectTotal = 6;
-        const handle = playScript(part1);
-        // 后台无缝预加载后 3 幕（对比板书 + 考试真题 + 蜂医口诀），孩子听前 3 幕时零等待自动接续！
+        const handle = playScript(part1, { onRegen: regenCb });
+        // 后台无缝预加载后 3 幕（对比板书 + 考试真题 + 蜂医口诀），完成后自动同步存入云端共享课库！
         generateLessonPart2AI(subKey, subName, unit, part1, focusLesson || '').then(extra => {
           if (handle && handle.appendSteps) handle.appendSteps(extra);
           saveCache(cacheKey, part1);
+          saveCloudCourse(cacheKey, part1);
         }).catch(() => {});
       } catch (e) {
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
         playScript(fallbackLessonScript(subKey, subName, unit, focusLesson || ''), {
-          onRetryAI: () => MAIC.openLesson(subKey, subName, unit, true, focusLesson || '')
+          onRetryAI: regenCb
         });
       }
     }
