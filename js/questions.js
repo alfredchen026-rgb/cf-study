@@ -200,10 +200,16 @@
       if (ans === undefined || ans === null || ans === '') return false;
       const answers = Array.isArray(q.a) ? q.a : [q.a];
       const n = QB.normalize(ans);
+      // 填空题重复单位自动容错（例如题干为“刮的是（ ）风”或“（ ）厘米”，孩子多写了“西风”/“5厘米”仍判对！）
+      const stripUnit = s => String(s || '').replace(/(厘米|分米|千米|毫米|千克|小时|分钟|风|米|元|角|分|个|只|块|本|辆|克|吨|秒|天|度|倍|人|棵|条)$/, '');
+      const nNoUnit = stripUnit(n);
+      const qHasUnit = /[（(]\s*[）)]\s*(厘米|分米|千米|毫米|千克|小时|分钟|风|米|元|角|分|个|只|块|本|辆|克|吨|秒|天|度|倍|人|棵|条)/.test(String(q.q || ''));
       return answers.some(a => {
         const na = QB.normalize(a);
         if (n === na) return true;
+        if (qHasUnit && nNoUnit && nNoUnit === stripUnit(na)) return true;
         if (/^-?\d+(\.\d+)?$/.test(n) && /^-?\d+(\.\d+)?$/.test(na)) return Math.abs(Number(n) - Number(na)) < 1e-9;
+        if (qHasUnit && /^-?\d+(\.\d+)?$/.test(nNoUnit) && /^-?\d+(\.\d+)?$/.test(na)) return Math.abs(Number(nNoUnit) - Number(na)) < 1e-9;
         return false;
       });
     },

@@ -2648,10 +2648,16 @@ BANK.science = {
       if (ans === undefined || ans === null || ans === '') return false;
       const answers = Array.isArray(q.a) ? q.a : [q.a];
       const n = QB.normalize(ans);
+      // 填空题重复单位自动容错（例如题干为“刮的是（ ）风”或“（ ）厘米”，孩子多写了“西风”/“5厘米”仍判对！）
+      const stripUnit = s => String(s || '').replace(/(厘米|分米|千米|毫米|千克|小时|分钟|风|米|元|角|分|个|只|块|本|辆|克|吨|秒|天|度|倍|人|棵|条)$/, '');
+      const nNoUnit = stripUnit(n);
+      const qHasUnit = /[（(]\s*[）)]\s*(厘米|分米|千米|毫米|千克|小时|分钟|风|米|元|角|分|个|只|块|本|辆|克|吨|秒|天|度|倍|人|棵|条)/.test(String(q.q || ''));
       return answers.some(a => {
         const na = QB.normalize(a);
         if (n === na) return true;
+        if (qHasUnit && nNoUnit && nNoUnit === stripUnit(na)) return true;
         if (/^-?\d+(\.\d+)?$/.test(n) && /^-?\d+(\.\d+)?$/.test(na)) return Math.abs(Number(n) - Number(na)) < 1e-9;
+        if (qHasUnit && /^-?\d+(\.\d+)?$/.test(nNoUnit) && /^-?\d+(\.\d+)?$/.test(na)) return Math.abs(Number(nNoUnit) - Number(na)) < 1e-9;
         return false;
       });
     },
@@ -4156,8 +4162,13 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
 - 或者拍了无关照片（桌面、玩具、人脸、糊到看不清）、空白未写作业、明显未完成；
 则**严禁判为全对**！结论必须写【🚫 照片不符】（正文中不要出现“全对/全部正确”字样），并在点评中明确指出“照片实际是XX，请重新拍摄【${subjectName}】作业”。
 
-【第二步·若科目与内容相符，再批改对错】：
-请用**简短点睛**的方式输出（总字数控制在 120 字以内），严格按下面 3 行格式：
+【第二步·若科目与内容相符，先独立推导验算再逐题批改（严防常识误判！）】：
+- 每道题必须先在心里独立算出/推导出标准答案，再与孩子手写答案比对，绝不能凭第一眼直觉判错！
+- 特别警惕小学高频陷阱：
+  1) 科学/地理风向题：**风向是风吹来的方向，与红旗/树叶/烟飘向相反**（例如红旗向东飘 → 风从西来 → 刮西风是对的！）；
+  2) 数学计算与应用题必须逐位验算；
+  3) 填空题孩子若多写了题干括号外已有的单位（如括号后已有“风/厘米”，孩子写了“西风/5厘米”），应判为正确！
+请用**简短点睛**的方式输出（总字数控制在 130 字以内），严格按下面 3 行格式：
 1. 结论：开头必须且只能四选一：【✅ 全对】、【⚠️ 部分错误】、【❌ 错题较多】或【🚫 照片不符】。
 2. 点评：
    - 若【🚫 照片不符】：1句话指出实际拍成了什么，提醒重拍正确科目作业；
@@ -7481,11 +7492,25 @@ ${recentChat}
           <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力：' + esc(r.q.listen) + '）' : ''}</div>
           <div>你的答案：<b style="color:${r.ok ? 'var(--green)' : 'var(--red)'}">${esc(r.ans === undefined || r.ans === '' ? '（未作答）' : r.ans)}</b>　正确答案：<b style="color:var(--green)">${esc(QB.answerText(r.q))}</b></div>
           <div class="explain">💡 讲解：${esc(r.q.e)}</div>
-          <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 召唤小队互动课堂</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}</div>
+          <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 召唤小队互动课堂</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}${!r.ok ? `<button class="btn small ghost" data-override="${i}" style="color:#d97706">🛠️ 判错了？家长改判</button>` : ''}</div>
         </div>`).join('')}</div></div>`;
     v.querySelectorAll('[data-chalk]').forEach(b => b.onclick = () => UI.playChalkboard(results[b.dataset.chalk].q));
     v.querySelectorAll('[data-say]').forEach(b => b.onclick = () => { const r = results[b.dataset.say]; Speech.speak(`正确答案是：${QB.answerText(r.q)}。${r.q.e}`.replace(/[×]/g, '乘').replace(/÷/g, '除以').replace(/−/g, '减').replace(/\n/g, '。'), 'zh-CN'); });
     v.querySelectorAll('[data-en]').forEach(b => b.onclick = () => Speech.speak(results[b.dataset.en].q.tts, 'en-US'));
+    v.querySelectorAll('[data-override]').forEach(b => b.onclick = () => {
+      const r = results[Number(b.dataset.override)];
+      parentOverrideCorrect({
+        subject: r.q.subject || '',
+        question: r.q.q || '',
+        childAns: r.ans === undefined ? '' : String(r.ans),
+        expected: String(QB.answerText(r.q) || ''),
+        source: 'quiz_review',
+        onDone: () => {
+          b.disabled = true;
+          b.textContent = '✅ 家长已改判为对';
+        }
+      });
+    });
     let onlyWrong = false;
     $('#onlyWrong').onclick = () => { onlyWrong = !onlyWrong; v.querySelectorAll('.review-item').forEach(el => el.style.display = onlyWrong && el.dataset.ok === 'true' ? 'none' : ''); };
     session = null;
@@ -7712,16 +7737,68 @@ ${recentChat}
     };
   };
 
+  /* ================= 家长一键改判为对 + 上报云端纠错库 ================= */
+  function parentOverrideCorrect(info) {
+    const needPin = String((Store.state.settings && Store.state.settings.parentPin) || '1234');
+    const pin = prompt('🛠️ 家长改判确认：请输入家长密码（默认 1234）以将此题改判为正确、移出错题本并上报云端纠错库：', '');
+    if (pin === null) return;
+    if (String(pin).trim() !== needPin) return UI.toast('❌ 家长密码不对，未改判');
+    const note = prompt('（可选）简单写一句正确原因（如“红旗向东飘应为西风”），直接点确定可跳过：', '') || '';
+    // 1. 若在错题排雷本中，立刻移出
+    if (info.mid) {
+      Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== info.mid);
+    } else if (info.question) {
+      Store.state.mistakes = Store.state.mistakes.filter(m => m.q !== info.question);
+    }
+    if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
+    Store.save();
+    // 2. 补发积分与学习糖果
+    Points.award('mistakeFix', Points.val('mistakeFix'), '家长改判纠错补分');
+    // 3. 静默上报腾讯云 _feedback_log 纠错库，持续优化题库与 AI 批改准确率
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync', true);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.send(JSON.stringify({
+        action: 'feedback_save',
+        item: {
+          familyCode: Store.getFamilyCode() || 'local',
+          subject: info.subject || '',
+          question: info.question || '',
+          childAns: info.childAns || '',
+          expected: info.expected || '',
+          source: info.source || 'mistakes',
+          note: note
+        }
+      }));
+    } catch (e) {}
+    UI.toast('✅ 已改判为对（移出错题并补分+糖果），并已上报云端纠错库！', 'points');
+    if (info.onDone) info.onDone();
+  }
+
   /* ================= 错题排雷本 ================= */
   routes.mistakes = v => {
     const list = Store.state.mistakes;
     v.innerHTML = `<h1>💣 错题排雷本</h1>
       <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（每日上限 ${fmt(Points.val('mistakeFixCap'))} 分）。</div>
       ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键全量排雷（共 ${list.length} 题）</button></div>
-      ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><span class="muted">${m.date}</span></div></div>
+      ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><button class="btn small ghost" data-fix-m="${mi}" style="color:#d97706">🛠️ 判错了？家长改判</button><span class="muted">${m.date}</span></div></div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
       : '<div class="card" style="text-align:center;font-size:20px">🎉 战场已清空，没有任何错题地雷！</div>'}`;
     v.querySelectorAll('[data-maic-m]').forEach(b => b.onclick = () => UI.playChalkboard(list[Number(b.dataset.maicM)], false));
+    v.querySelectorAll('[data-fix-m]').forEach(b => b.onclick = () => {
+      const m = list[Number(b.dataset.fixM)];
+      if (!m) return;
+      parentOverrideCorrect({
+        mid: m.mid,
+        subject: m.subject || '',
+        question: m.q || '',
+        childAns: m.wrongAns === undefined ? '' : String(m.wrongAns),
+        expected: String(QB.answerText(m) || ''),
+        source: 'mistakes_book',
+        onDone: () => go('mistakes')
+      });
+    });
     v.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => {
       const s = b.dataset.redo;
       const qs = list.filter(m => s === 'all' || m.subject === s).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
