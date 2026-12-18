@@ -1,20 +1,27 @@
 /*
- * 三角洲小队多角色互动白板课堂（移植自清华 OpenMAIC 核心多智能体互动教学引擎）
- * 角色：威龙教官（主讲画图） + 红狼（战友提问/排坑） + 蜂医（口诀总结）
- * 支持：
- *   1. 任意错题 / 考卷复盘 / 奥数题 → AI 即时生成 4 幕多角色互动白板微课（带随堂点选互动 + 语音朗读）
- *   2. 课本同步预习 → 2 分钟三角洲小队互动微课（自动按单元缓存）
- *   3. 100% 兼容老款 iPad 4 (iOS 10.3.4)，网络异常时自动平滑降级本地多角色剧本，永不白屏
+ * 三角洲小队多角色互动白板课堂 v2（完整版 OpenMAIC 移植）
+ * 核心能力：
+ *   1. 三角洲 3 角色专属微软真人神经语音：威龙教官(云希男师) + 红狼(云夏活泼少年) + 蜂医(晓晓温柔女师)
+ *   2. 完整 6 幕深度教学结构：情境导入 → 可交互白板演示 → 红狼找茬互动 → 例题精讲 → 举一反三变式测验 → 蜂医口诀收官
+ *   3. 真正可动手交互白板：分数切分涂色实验(fraction_lab) / 课文关键词点击拆解(highlight_text) / 动态奥数 SVG
+ *   4. 🙋 随时举手向教官追问（支持打字或 iPad 键盘 🎙 麦克风直接语音输入，AI 教官结合当前白板现场解答并朗读，懂了无缝接回原幕）
+ *   5. 100% 兼容老款 iPad 4 (iOS 10.3.4)，自动本地缓存，网络异常平滑降级 6 幕本地互动课
  */
 (function () {
-  const CACHE_KEY = 'df_maic_cache_v1';
+  const CACHE_KEY = 'df_maic_cache_v2';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const ROLES = {
-    weilong: { id: 'weilong', name: '威龙教官', tag: '主讲教官', img: 'assets/delta/op_weilong.jpg', color: '#34d399' },
-    wolf:    { id: 'wolf',    name: '红狼',     tag: '提问战友', img: 'assets/delta/op_wolf.jpg',    color: '#f59e0b' },
-    stinger: { id: 'stinger', name: '蜂医',     tag: '口诀总结', img: 'assets/delta/op_stinger.jpg', color: '#38bdf8' }
+    weilong: { id: 'weilong', name: '威龙教官', tag: '主讲男师', img: 'assets/delta/op_weilong.jpg', color: '#34d399', voice: 'weilong' },
+    wolf:    { id: 'wolf',    name: '红狼',     tag: '活泼同桌', img: 'assets/delta/op_wolf.jpg',    color: '#f59e0b', voice: 'wolf' },
+    stinger: { id: 'stinger', name: '蜂医',     tag: '温柔总结', img: 'assets/delta/op_stinger.jpg', color: '#38bdf8', voice: 'stinger' }
   };
+
+  function speakRole(text, speakerId) {
+    if (!text || !window.Speech) return;
+    const sp = ROLES[speakerId] || ROLES.weilong;
+    Speech.speak(String(text), 'zh-CN', 1.0, sp.voice);
+  }
 
   function loadCache() {
     try { return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') || {}; } catch (e) { return {}; }
@@ -46,13 +53,14 @@
     try { return JSON.parse(body.slice(i, j + 1)); } catch (e) { return null; }
   }
 
-  /** 将奥数内置矢量动画自动升级为 OpenMAIC 三角洲 3 角色互动课堂 */
+  /** 将奥数内置矢量动画自动升级为 OpenMAIC 3 角色互动课堂 */
   function enrichBuiltInAnim(q, hintOnly) {
     const raw = (q.anim && Array.isArray(q.anim.steps)) ? q.anim.steps : [];
     const ansText = window.QB ? QB.answerText(q) : String(q.a || '');
     if (hintOnly) {
       return {
         title: (q.anim && q.anim.title) || '🧑‍🏫 教官黑板思路提示',
+        context: String(q.q || ''),
         source: 'builtin',
         steps: [
           Object.assign({}, raw[0] || { visual: 'formula', data: { lines: [String(q.q || '').slice(0, 72)], rule: '先圈出题目里的关键条件！' }, caption: '第一步：先画出题意图示。', say: '我们先画图把题目条件看清楚！' }, { speaker: 'weilong' }),
@@ -63,7 +71,7 @@
               lines: ['🦊 红狼提醒：我已经看懂教官画的图啦！', '✏️ 现在轮到特种兵自己动脑算一算最终答案～'],
               rule: '💡 不剧透提示：关掉黑板选出你的答案，交卷后还能看小队完整讲解与必背口诀！'
             },
-            caption: '红狼：教官的图画得太清楚了！特种兵快去选答案吧，交卷后我们再揭晓完整算式！',
+            caption: '教官的图画得太清楚了！特种兵快去选答案吧，交卷后我们再揭晓完整算式！',
             say: '教官的图画得太清楚了！特种兵快去算一算选出答案吧，交卷后我们再揭晓完整算式！'
           }
         ]
@@ -73,12 +81,11 @@
     raw.forEach((st, idx) => {
       const sp = idx === 0 ? 'weilong' : (idx === raw.length - 1 ? 'stinger' : 'wolf');
       const copy = Object.assign({}, st, { speaker: sp });
-      // 在第 2 幕自动插入一道轻量随堂互动，增强参与感
       if (idx === 1 && q.o && q.o.length >= 2) {
         const wrongOpt = q.o.find(x => String(x) !== String(ansText)) || q.o[0];
         const two = Math.random() < 0.5 ? [String(ansText), String(wrongOpt)] : [String(wrongOpt), String(ansText)];
         copy.quiz = {
-          q: '🎯 威龙教官随堂点名：根据黑板上的图，你觉得正确答案更可能是哪一个？',
+          q: '🎯 威龙教官随堂点名：根据黑板上的图，你觉得正确答案是哪一个？',
           opts: two,
           ans: two.indexOf(String(ansText)),
           rightSay: '漂亮！特种兵一下就看穿了规律，太强了！',
@@ -87,157 +94,215 @@
       }
       out.push(copy);
     });
-    return { title: (q.anim && q.anim.title) || '🎬 三角洲小队互动微课', source: 'builtin', steps: out };
+    return { title: (q.anim && q.anim.title) || '🎬 三角洲小队互动微课', context: String(q.q || '') + ' 解析：' + String(q.e || ''), source: 'builtin', steps: out };
   }
 
-  /** 离线/兜底本地多角色剧本（零网络也能 100% 开课） */
+  /** 离线/兜底 6 幕多角色剧本（断网时依然有故事、交互白板、找茬、变式、口诀） */
   function fallbackQuestionScript(q) {
     const ansText = window.QB ? QB.answerText(q) : String(q.a || '');
-    const stem = String(q.q || '').replace(/\s+/g, ' ').slice(0, 90);
+    const stem = String(q.q || '').replace(/\s+/g, ' ').slice(0, 96);
     const exp = String(q.e || '按步骤仔细检查关键条件，就能稳稳做对！');
-    const wrongOpt = (q.o && q.o.find(x => String(x) !== String(ansText))) || '再想想看';
+    const wrongOpt = (q.o && q.o.find(x => String(x) !== String(ansText))) || '凭感觉随便猜';
     const opts = [String(ansText), String(wrongOpt)];
     if (Math.random() < 0.5) opts.reverse();
+    const isFrac = /分数|几分之几|\d+\/\d+/.test(stem + exp);
     return {
-      title: '🎬 三角洲小队错题精讲',
+      title: '🎬 三角洲小队 6 幕错题精讲',
+      context: `题目：${stem}；正确答案：${ansText}；解析：${exp}`,
       source: 'local',
       steps: [
         {
           speaker: 'weilong',
+          visual: 'story',
+          data: { badge: '🎯 第 1 幕 · 战前审题', headline: '先看清敌人（题干）到底在问什么！', body: stem },
+          caption: '全队集合！做错题一点都不可怕，咱们先一起把题干里的关键数字和问题圈出来。',
+          say: '全队集合！做错题一点都不可怕，我们先一起把题目里的关键数字和条件圈出来。'
+        },
+        isFrac ? {
+          speaker: 'weilong',
+          visual: 'fraction_lab',
+          data: { total: 4, filled: 1, prompt: '动手点一点下面方格涂色，感受“平均分成几份、取其中几份”！' },
+          caption: '威龙教官打开了互动实验板！动手点一点小方块，亲眼看看分数是怎么变出来的。',
+          say: '我打开了互动实验板！你亲手点一点屏幕上的小方块，感受一下平均分和取几份的关系。'
+        } : {
+          speaker: 'weilong',
           visual: 'steps',
-          data: { items: ['① 读清题干：' + stem, '② 锁定考点：圈出关键词、数字或单位', '③ 稳扎稳打推导，不凭感觉瞎猜'] },
-          caption: '威龙教官：全队集合！咱们先一起审题，把这道题的关键条件圈出来。',
-          say: '全队集合！我们先一起审题，把题目里的关键数字和条件圈出来。'
+          data: { items: ['① 找已知条件：圈出题目给出的数字与关键词', '② 看清最终问题：到底求什么、单位是什么', '③ 一步步列式或推导，算完回头检验'] },
+          caption: '按这三步拆解，再难的题目也会立刻现出原形！',
+          say: '按这三步拆解题目，先找已知条件，再看清问题，最后一步步推导，再难的题都能解开！'
         },
         {
           speaker: 'wolf',
           visual: 'compare',
-          data: { bad: '容易踩坑：看漏关键词或直接凭直觉蒙一个', good: '正确突破口：' + exp.slice(0, 56) },
-          caption: '红狼：教官等等！我刚才也差点掉坑里了，原来关键在这里！特种兵来帮我选一下？',
-          say: '教官等等！我刚才也差点掉坑里了！特种兵，你先帮我选一下正确答案是哪一个？',
+          data: { bad: '红狼踩坑：看漏关键词，急着算直接蒙了一个答案', good: '正确突破口：' + exp.slice(0, 62) },
+          caption: '教官等等！我刚才也掉坑里了，原来漏看了关键条件！特种兵快帮我选出正确答案！',
+          say: '教官等等！我刚才也差点掉坑里了！特种兵，你快帮我找找茬，选出正确答案吧！',
           quiz: {
-            q: '🎯 随堂小提问：结合刚才的突破口，这道题的正确答案是？',
+            q: '🎯 帮红狼纠错：结合上面的突破口，这道题的正确答案应该是？',
             opts,
             ans: opts.indexOf(String(ansText)),
-            rightSay: '太棒了！红狼给你点赞，完全选对了！',
-            wrongSay: '再看一下绿色框里的正确突破口，换一个选项试试！'
+            rightSay: '哇，太厉害了！多亏你帮我纠错，我一下子就明白了！',
+            wrongSay: '哈哈，咱俩想到一块去了，但那是红狼踩的坑哦，看看绿色框再选一次！'
+          }
+        },
+        {
+          speaker: 'weilong',
+          visual: 'formula',
+          data: { lines: ['✅ 正确答案：' + ansText, '📝 完整思路：' + exp], rule: '核心原则：一步一验算，绝不跳步！' },
+          caption: '把完整步骤写在黑板上，看懂每一步的来龙去脉，比背答案重要十倍！',
+          say: '正确答案是：' + ansText + '。' + exp.replace(/[×]/g, '乘').replace(/÷/g, '除以')
+        },
+        {
+          speaker: 'wolf',
+          visual: 'steps',
+          data: { items: ['🔍 举一反三检验：如果下次遇到换了数字的同类题，第一步该做什么？'] },
+          caption: '威龙教官说光听懂还不够，咱们来一题举一反三小测验！',
+          say: '教官说光听懂还不够，来答一道举一反三小问题，答对就能找蜂医领口诀啦！',
+          quiz: {
+            q: '🎯 举一反三验收：下次再遇到同类题，最稳妥的第一步是？',
+            opts: ['先圈出题目里的关键条件和数字，按步骤推导', '凭第一眼感觉直接选一个顺眼的'],
+            ans: 0,
+            rightSay: '满分通过！这下真把这道题彻底吃透了！',
+            wrongSay: '可不能凭感觉蒙哦，选更稳妥的做法再试一次！'
           }
         },
         {
           speaker: 'stinger',
           visual: 'formula',
-          data: { lines: ['✅ 正确答案：' + ansText, '💡 核心解析：' + exp], rule: '🩺 蜂医通关口诀：先圈关键词，再对照条件验证，绝不丢冤枉分！' },
-          caption: '蜂医：漂亮通关！记住这句解析，下次遇到同类题直接一枪秒杀！',
-          say: '正确答案是：' + ansText + '。' + exp.replace(/[×]/g, '乘').replace(/÷/g, '除以')
+          data: { lines: ['🏆 错题攻坚圆满通关！', '💡 有疑问随时在下方输入栏问威龙教官哦～'], rule: '🩺 蜂医必背口诀：审清题、找关键、避开红狼易错坑，同类题一枪秒杀！' },
+          caption: '太棒了特种兵！今天又消灭了一只拦路虎，记住这句口诀，下次考试稳稳拿满分！',
+          say: '太棒了特种兵！记住蜂医的通关口诀：审清题、找关键、避开易错坑，下次遇到同类题一定稳稳拿满分！'
         }
       ]
     };
   }
 
-  function fallbackLessonScript(subName, unit) {
+  function fallbackLessonScript(subKey, subName, unit) {
     const pts = (unit.keypoints || unit.points || []).slice(0, 4);
     const lessons = (unit.lessons || []).slice(0, 4);
     const firstPt = pts[0] || '先抓住本单元的核心主题与重点';
+    const isMathFrac = subKey === 'math' && /分数/.test(unit.title + pts.join(''));
+    const visual2 = isMathFrac
+      ? {
+          visual: 'fraction_lab',
+          data: { total: 6, filled: 2, prompt: '动手点一点方格涂色，或按 +/- 改变总份数，亲眼看分数怎么变化！' }
+        }
+      : (subKey === 'chinese'
+        ? {
+            visual: 'highlight_text',
+            data: {
+              sentence: (lessons[0] || unit.title) + '：' + (pts[0] || '感受课文中生动形象的好词好句，学会仔细观察生活'),
+              highlights: [
+                { word: lessons[0] ? lessons[0].slice(0, 6) : '核心课文', tip: '预习时大声朗读两遍，标出自然段序号和生字词！' },
+                { word: '关键要点', tip: pts[0] || '边读边想象画面，体会作者表达的感情。' }
+              ]
+            }
+          }
+        : {
+            visual: 'steps',
+            data: { items: pts.length ? pts.map((p, i) => `核心考点 ${i + 1}：${p}`) : ['通读本单元课题与学习目标', '圈出核心概念、公式与生词'] }
+          });
+
     return {
-      title: `🎬 小队预习微课 · ${unit.title}`,
+      title: `🎬 6 幕小队预习微课 · ${unit.title}`,
+      context: `学科：${subName}；单元：${unit.title}；课文：${lessons.join('、')}；核心要点：${pts.join('；')}`,
       source: 'local',
       steps: [
         {
           speaker: 'weilong',
-          visual: 'steps',
-          data: { items: pts.length ? pts.map((p, i) => `考点 ${i + 1}：${p}`) : ['通读本单元标题与核心目标', '圈出重点概念、字词或公式'] },
-          caption: `欢迎来到《${subName}》${unit.title}！今天咱们用 2 分钟把核心考点拿下。`,
-          say: `欢迎来到${subName}，${unit.title}！今天威龙教官带你用两分钟把核心考点全部拿下。`
+          visual: 'story',
+          data: { badge: `📘 ${subName} · 战前情境导入`, headline: unit.title, body: `本单元包含：${lessons.join('、') || '核心新知识'}。今天威龙教官带你在 2 分钟内把核心考点彻底打通！` },
+          caption: `欢迎来到《${subName}》${unit.title}！今天咱们不死记硬背，用 6 幕互动小课堂把新课彻底学明白！`,
+          say: `欢迎来到${subName}，${unit.title}！今天威龙教官带你在两分钟内，用六幕互动小课堂把新课彻底学明白！`
+        },
+        Object.assign({
+          speaker: 'weilong',
+          caption: '快动手点一点白板上的互动模块，亲手体验比光用眼睛看记得牢三倍！',
+          say: '快动手点一点白板上的互动内容，自己亲手操作一遍，记得比光看书牢三倍！'
+        }, visual2),
+        {
+          speaker: 'wolf',
+          visual: 'compare',
+          data: { bad: '红狼误区：预习只翻一眼目录就跳过，结果做题时一头雾水', good: '高效预习法：先抓核心要点「' + firstPt.slice(0, 34) + '」' },
+          caption: '教官，我以前预习总是随便扫一眼就完事，怪不得上课跟不上！特种兵来帮我选对方法吧！',
+          say: '教官，我以前预习总是随便扫一眼就完事，怪不得做题老出错！特种兵快来帮我选出正确方法！',
+          quiz: {
+            q: '🎯 帮红狼纠错：学习本单元时，下面哪一项是我们的核心目标？',
+            opts: [firstPt.slice(0, 28), '不用看课本要点，直接凭感觉猜答案'],
+            ans: 0,
+            rightSay: '太棒了！红狼给你竖大拇指，抓准核心要点就能稳稳通关！',
+            wrongSay: '哈哈，那是红狼偷懒的误区哦，看看上面第一项再选一次！'
+          }
+        },
+        {
+          speaker: 'weilong',
+          visual: 'table',
+          data: {
+            headers: ['本单元课文 / 专题', '预习重点'],
+            rows: lessons.length
+              ? lessons.map((w, i) => [String(w), pts[i] || '读熟内容、掌握核心概念与例题'])
+              : pts.slice(0, 3).map((p, i) => ['核心要点 ' + (i + 1), p])
+          },
+          caption: '这张白板对照表把本单元所有干货都浓缩在一起了，上课前看一眼心里特别有底！',
+          say: '这张白板对照表把本单元所有干货都浓缩在一起了，跟着看一遍，心里就特别有底！'
         },
         {
           speaker: 'wolf',
-          visual: 'table',
-          data: {
-            headers: ['本单元课文 / 专题', '预习要求'],
-            rows: lessons.length
-              ? lessons.map(w => [String(w), '读熟核心概念与例题'])
-              : pts.slice(0, 3).map((p, i) => ['必会要点 ' + (i + 1), p])
-          },
-          caption: '教官，本单元的重点目录我整理成表格了！先考考特种兵记住核心要点了吗？',
-          say: '教官，我已经把本单元最容易考的重点整理到白板表格里了！先来回答一个小问题吧！',
+          visual: 'steps',
+          data: { items: ['🎯 预习验收：学完这一课，马上就要挑战 5 道预习闯关题！', '💡 有任何不懂的地方，现在就能在下方输入框直接向威龙教官举手提问！'] },
+          caption: '教官，我现在信心满满！特种兵也来通过最后一关小检测吧！',
+          say: '教官，我听完信心满满！特种兵也来通过最后一道小检测吧！',
           quiz: {
-            q: '🎯 随堂小检测：学习本单元时，下面哪一项是我们的重点目标？',
-            opts: [firstPt.slice(0, 26), '不用看课本，直接凭感觉猜答案'],
+            q: '🎯 举一反三：预习完本单元微课后，下一步做什么最能检验自己真懂了？',
+            opts: ['立刻去完成 5 道预习闯关题，错题再问教官', '合上平板什么也不练'],
             ans: 0,
-            rightSay: '完全正确！红狼给你点赞，抓准重点就能稳稳通关！',
-            wrongSay: '哈哈，可不能凭感觉瞎猜哦，看看上面第一项再选一次！'
+            rightSay: '满分答对！快去拿预习赏金解锁同步巩固吧！',
+            wrongSay: '光听不练容易忘哦，选第一个试试！'
           }
         },
         {
           speaker: 'stinger',
           visual: 'formula',
           data: {
-            lines: ['📘 本课目标：' + unit.title, '🎯 下一步：马上挑战 5 道预习闯关题（+¥0.05）'],
-            rule: '🩺 蜂医口诀：先看白板抓主干，再做 5 题稳通关！'
+            lines: ['📘 本课通关：' + unit.title, '🎁 下一步：完成 5 道预习闯关题（+¥0.05），自动解锁同步巩固！'],
+            rule: '🩺 蜂医必背口诀：先听小队抓重点，动手互动记得牢，遇到不懂就举手！'
           },
-          caption: '预习侦察完成！现在关掉黑板去完成 5 道预习题，直接拿赏金并解锁同步作战！',
-          say: '预习侦察完成！现在去挑战5道预习题，轻松拿赏金！'
+          caption: '预习微课圆满结束！记住蜂医的口诀，现在关掉黑板去完成 5 道预习题领赏金吧！',
+          say: '预习微课圆满结束！记住蜂医的口诀：先听小队抓重点，动手互动记得牢，现在去完成五道预习题领赏金吧！'
         }
       ]
     };
   }
 
-  /** 调用现有腾讯云免费大模型即时生成 OpenMAIC 4 幕多角色互动剧本 */
+  /** 调用腾讯云免费大模型即时生成 OpenMAIC 完整 6 幕深度互动剧本 */
   async function generateQuestionScriptAI(q) {
     const gl = window.Course ? Course.gradeLabel() : '三年级';
     const ansText = window.QB ? QB.answerText(q) : String(q.a || '');
-    const prompt = `你是小学${gl}《三角洲特训营》多角色互动微课导演。请把下面这道题编排成 4 幕“威龙教官(weilong) + 红狼战友(wolf) + 蜂医总结官(stinger)”的互动白板小课堂，必须严格只输出纯 JSON（不要任何额外解释文字）：
+    const prompt = `你是小学${gl}《三角洲特训营》OpenMAIC 多智能体互动课堂导演。请围绕下面这道题，编排一节**内容扎实、真正能帮孩子学透的 6 幕互动白板课**（威龙教官 weilong 主讲、红狼 wolf 活泼同桌、蜂医 stinger 温柔总结），严格只输出纯 JSON：
 
 题目：${String(q.q || '')}
 正确答案：${ansText}
 参考解析：${String(q.e || '')}
 
-要求：
-1. 语言亲切、生动、像老师和同学对话，适合小学${gl}孩子，每幕 say 语音控制在 25~50 字（口语化，不要出现英文符号或×÷，乘号写“乘”，除号写“除以”）。
-2. 第 1 幕 speaker="weilong"（审题拆条件，visual="steps"）；
-3. 第 2 幕 speaker="wolf"（红狼提出孩子最容易犯的典型错误/疑问，visual="compare"，并必须带一个 quiz 随堂2选1小互动让孩子点选）；
-4. 第 3 幕 speaker="weilong"（分步正解板书，visual="formula"）；
-5. 第 4 幕 speaker="stinger"（蜂医给1句必背口诀+夸奖，visual="formula"）。
+严格要求：
+1. 必须有真干货、讲透原理，禁止空喊口号！每幕 say 口语配音 30~55 字（不要出现 × ÷ 等符号，写成“乘”“除以”，读起来像真人老师和同桌对话）。
+2. 第 1 幕 speaker="weilong"，visual="story"（用小学生听得懂的生活场景引出这道题）；
+3. 第 2 幕 speaker="weilong"，visual 选 "fraction_lab"（如果是分数题，给 total 2~8 和 filled）或 "highlight_text"（如果是语文/阅读/英语句子题，给 sentence 和 2~3 个 highlights:{word,tip}）或 "steps"（如果是数学/科学题，拆解 3 步具体条件）；
+4. 第 3 幕 speaker="wolf"，visual="compare"（红狼故意给出小学生最容易犯的错误思路 bad 和正确突破口 good，并必须带 quiz 让孩子帮红狼找茬纠错）；
+5. 第 4 幕 speaker="weilong"，visual="formula"（完整分步正解板书 + 正确答案）；
+6. 第 5 幕 speaker="wolf"，visual="formula"（**举一反三变式小测验**：换个数字或场景出 1 道同类超简单 2 选 1 quiz 验收孩子真懂了没）；
+7. 第 6 幕 speaker="stinger"，visual="formula"（蜂医温柔总结 1 句必背通关口诀 + 夸奖）。
 
-JSON 严格格式：
+JSON 严格结构：
 {
-  "title": "🎬 简短有趣的6~12字课题名",
+  "title": "🎬 8~14字有趣课题名",
   "steps": [
-    {
-      "speaker": "weilong",
-      "visual": "steps",
-      "data": { "items": ["① ...", "② ...", "③ ..."] },
-      "caption": "黑板底部简短字幕",
-      "say": "威龙教官口语配音"
-    },
-    {
-      "speaker": "wolf",
-      "visual": "compare",
-      "data": { "bad": "红狼常见错法", "good": "正确思路提示" },
-      "caption": "红狼提问字幕",
-      "say": "红狼口语配音",
-      "quiz": {
-        "q": "随堂小问题？",
-        "opts": ["选项A", "选项B"],
-        "ans": 0,
-        "rightSay": "答对时的夸奖配音",
-        "wrongSay": "答错时的温柔提示配音"
-      }
-    },
-    {
-      "speaker": "weilong",
-      "visual": "formula",
-      "data": { "lines": ["步骤1...", "步骤2...", "✅ 答案：${ansText}"], "rule": "核心方法总结" },
-      "caption": "正解字幕",
-      "say": "威龙正解配音"
-    },
-    {
-      "speaker": "stinger",
-      "visual": "formula",
-      "data": { "lines": ["🏆 通关秘诀：..."], "rule": "💡 必背口诀：..." },
-      "caption": "蜂医口诀字幕",
-      "say": "蜂医口诀配音"
-    }
+    { "speaker":"weilong","visual":"story","data":{"badge":"第1幕·情境导入","headline":"...","body":"..."},"caption":"...","say":"..." },
+    { "speaker":"weilong","visual":"steps","data":{"items":["① ...","② ...","③ ..."]},"caption":"...","say":"..." },
+    { "speaker":"wolf","visual":"compare","data":{"bad":"...","good":"..."},"caption":"...","say":"...","quiz":{"q":"...","opts":["选项A","选项B"],"ans":0,"rightSay":"...","wrongSay":"..."} },
+    { "speaker":"weilong","visual":"formula","data":{"lines":["步骤1...","步骤2...","✅ 答案：${ansText}"],"rule":"..."},"caption":"...","say":"..." },
+    { "speaker":"wolf","visual":"formula","data":{"lines":["🔄 举一反三变式题：..."],"rule":"考考你真的掌握了吗？"},"caption":"...","say":"...","quiz":{"q":"变式题提问？","opts":["选项A","选项B"],"ans":0,"rightSay":"...","wrongSay":"..."} },
+    { "speaker":"stinger","visual":"formula","data":{"lines":["🏆 今日掌握：..."],"rule":"💡 必背口诀：..."},"caption":"...","say":"..." }
   ]
 }`;
     const raw = await Promise.race([
@@ -245,42 +310,90 @@ JSON 严格格式：
       new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
     ]);
     const parsed = extractJson(raw);
-    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('剧本解析失败');
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 4) throw new Error('剧本解析失败');
+    parsed.context = `题目：${String(q.q || '')}；答案：${ansText}；解析：${String(q.e || '')}`;
     parsed.source = 'ai';
     return parsed;
   }
 
-  async function generateLessonScriptAI(subName, unit) {
+  async function generateLessonScriptAI(subKey, subName, unit) {
     const gl = window.Course ? Course.gradeLabel() : '三年级';
     const pts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
-    const lessons = (unit.lessons || []).join('、').slice(0, 120);
-    const prompt = `你是小学${gl}《三角洲特训营》多角色互动微课导演。请为《${subName}》${unit.title} 编写 1 节 2 分钟、共 4 幕的“威龙教官(weilong) + 红狼战友(wolf) + 蜂医总结官(stinger)”互动白板预习微课，严格只输出纯 JSON：
+    const lessons = (unit.lessons || []).join('、').slice(0, 140);
+    const preferVis2 = (subKey === 'math' && /分数/.test(unit.title + pts))
+      ? 'fraction_lab（data 含 total:4~8, filled:1~3, prompt:"..."）'
+      : (subKey === 'chinese'
+        ? 'highlight_text（data 含真实课文好句 sentence 及 2~3 个 highlights:[{word,tip}]）'
+        : 'steps（data 含 3 条具体拆解步骤或例题）');
+    const prompt = `你是小学${gl}《三角洲特训营》OpenMAIC 多智能体互动课堂导演。请为《${subName}》${unit.title} 编写 1 节**真正有干货、结合真实课文好句或典型计算例题的 6 幕互动白板微课**（威龙教官 weilong 主讲、红狼 wolf 活泼同桌、蜂医 stinger 温柔总结），严格只输出纯 JSON：
 
+学科：${subName}
 单元：${unit.title}
 课文/专题：${lessons || '本单元核心内容'}
 核心要点：${pts || '本单元重点基础概念与应用'}
 
-要求：
-1. 适合小学${gl}孩子，每幕 say 口语配音 25~50 字，生动有趣；
-2. 第 1 幕 weilong（visual="steps"，列出本课2~3个核心目标）；
-3. 第 2 幕 wolf（visual="compare"，红狼提出本课最容易搞混的易错点，并带 1 道超简单的 2 选 1 随堂 quiz 互动）；
-4. 第 3 幕 weilong（visual="table"，headers 2列 + rows 3行，汇总重点知识/例题/字词）；
-5. 第 4 幕 stinger（visual="formula"，给出 1 句预习必背口诀）。
+严格要求：
+1. 禁止空喊口号念目录！必须写出具体的课文原句/词句、具体数学算式例题、或具体科学现象！每幕 say 口语配音 30~55 字；
+2. 第 1 幕 speaker="weilong"，visual="story"（生动生活故事导入本单元主题）；
+3. 第 2 幕 speaker="weilong"，visual="${preferVis2.split('（')[0]}"（${preferVis2}）；
+4. 第 3 幕 speaker="wolf"，visual="compare"（红狼故意犯一个本单元小学生最常犯的真实错误 bad，并给出正确方法 good，必须带 1 道 2 选 1 找茬 quiz）；
+5. 第 4 幕 speaker="weilong"，visual="table"（headers 2 列 + rows 3 行，必须列出 3 个具体例句/例题/核心词对比，绝不写空话）；
+6. 第 5 幕 speaker="wolf"，visual="formula"（当场出 1 道本单元典型随堂小测 quiz，2 选 1 验收）；
+7. 第 6 幕 speaker="stinger"，visual="formula"（蜂医温柔总结 1 句本单元必背通关口诀）。
 
-JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger", "visual": "steps|compare|table|formula", "data": {...}, "caption": "...", "say": "...", "quiz": ... } ] }`;
+输出纯 JSON：{ "title": "🎬 ...", "steps": [ ...6幕... ] }`;
     const raw = await Promise.race([
       AIHelper.askText(prompt),
       new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 26000))
     ]);
     const parsed = extractJson(raw);
-    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('微课解析失败');
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 4) throw new Error('微课解析失败');
+    parsed.context = `学科：${subName}；单元：${unit.title}；课文：${lessons}；要点：${pts}`;
     parsed.source = 'ai';
     return parsed;
   }
 
-  /** 渲染白板画面（同时兼容 OpenMAIC 5 类新画布 + 6 类奥数原生 SVG 动画，100% iOS 10 安全） */
-  function renderVisual(st) {
+  /** 渲染白板画面（支持 OpenMAIC 交互实验 + 原生奥数 SVG，100% 兼容 iOS 10.3.4） */
+  function renderVisual(st, interactiveState) {
     const d = st.data || {};
+    if (st.visual === 'story') {
+      return `<div class="maic-story">
+        <div class="maic-story-badge">${esc(d.badge || '🎯 战前情境导入')}</div>
+        <div class="maic-story-hd">${esc(d.headline || '')}</div>
+        <div class="maic-story-bd">${esc(d.body || '')}</div>
+      </div>`;
+    }
+    if (st.visual === 'fraction_lab') {
+      const total = interactiveState.fracTotal || Math.max(2, Math.min(8, Number(d.total) || 4));
+      const filled = Math.min(total, interactiveState.fracFilled != null ? interactiveState.fracFilled : Math.max(1, Number(d.filled) || 1));
+      const cells = [];
+      for (let i = 0; i < total; i++) {
+        cells.push(`<button type="button" class="maic-fcell ${i < filled ? 'on' : ''}" data-fcell="${i}">${i < filled ? '🍕' : ''}</button>`);
+      }
+      return `<div class="maic-flab">
+        <div class="maic-flab-top">
+          <span class="maic-flab-val">${filled} / ${total}</span>
+          <span class="maic-flab-desc">平均分成 <b>${total}</b> 份，涂色 <b>${filled}</b> 份（占 ${total} 分之 ${filled}）</span>
+        </div>
+        <div class="maic-flab-bar">${cells.join('')}</div>
+        <div class="maic-flab-ctrl">
+          <button type="button" class="btn small ghost" data-fadj="-1" style="background:#334155;color:#fff;border:none">➖ 少分1份</button>
+          <button type="button" class="btn small green" data-fadj="1">➕ 多分1份</button>
+        </div>
+        <div style="font-size:12px;color:#a7f3d0;margin-top:6px">${esc(d.prompt || '👆 点上方小方块切换涂色，按加减号改变总份数！')}</div>
+      </div>`;
+    }
+    if (st.visual === 'highlight_text') {
+      const sent = String(d.sentence || '');
+      const hls = Array.isArray(d.highlights) ? d.highlights : [];
+      const activeIdx = interactiveState.hlIdx != null ? interactiveState.hlIdx : 0;
+      const curTip = hls[activeIdx] ? `${hls[activeIdx].word}：${hls[activeIdx].tip}` : '点击上方彩色词卡查看名师赏析！';
+      return `<div class="maic-hl">
+        <div class="maic-hl-sent">「${esc(sent)}」</div>
+        <div class="maic-hl-chips">${hls.map((h, hi) => `<button type="button" class="maic-hl-chip ${hi === activeIdx ? 'on' : ''}" data-hl="${hi}">🔍 ${esc(h.word)}</button>`).join('')}</div>
+        <div class="maic-hl-tip">💡 ${esc(curTip)}</div>
+      </div>`;
+    }
     if (st.visual === 'steps') {
       const items = Array.isArray(d.items) ? d.items : [];
       return `<div class="maic-steps">${items.map((txt, i) => `
@@ -383,7 +496,6 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     </div>`;
   }
 
-  let timer = null;
   function ensureOverlay() {
     let ov = document.getElementById('chalkOverlay');
     if (!ov) {
@@ -404,12 +516,12 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
         <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 取消</button>
       </div>
       <div class="maic-squad-bar">
-        ${['weilong', 'wolf', 'stinger'].map(id => `<div class="maic-agent active"><img src="${ROLES[id].img}" alt="${ROLES[id].name}"><span>${ROLES[id].name}</span></div>`).join('')}
+        ${['weilong', 'wolf', 'stinger'].map(id => `<div class="maic-agent active"><img src="${ROLES[id].img}" alt="${ROLES[id].name}"><div><div class="maic-ag-name">${ROLES[id].name}</div><div class="maic-ag-tag" style="color:${ROLES[id].color}">${ROLES[id].tag}</div></div></div>`).join('')}
       </div>
-      <div class="chalk-stage" style="flex-direction:column;text-align:center;min-height:170px">
-        <div style="font-size:34px;margin-bottom:10px">🎬</div>
-        <div style="font-size:16px;font-weight:800;color:#fef08a">威龙教官 + 红狼 + 蜂医 正在联手绘制白板剧本…</div>
-        <div style="font-size:12.5px;color:#94a3b8;margin-top:6px">约需 3~6 秒，备课完成后自动开讲并同步语音</div>
+      <div class="chalk-stage" style="flex-direction:column;text-align:center;min-height:180px">
+        <div style="font-size:36px;margin-bottom:10px">🎬</div>
+        <div style="font-size:16px;font-weight:800;color:#fef08a">威龙教官 + 红狼 + 蜂医 正在联手编写 6 幕互动白板课…</div>
+        <div style="font-size:12.5px;color:#94a3b8;margin-top:6px">含真人多角色配音、动手互动演示、红狼找茬与举手答疑（约 5~10 秒）</div>
       </div>
     </div>`;
     const btn = document.getElementById('chalkClose');
@@ -422,15 +534,16 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     const ov = ensureOverlay();
     let idx = 0;
     const quizPassed = {};
+    let interactiveState = {};
+    let qaPanel = null; // { q, loading, answer, points, say }
 
-    const drawStep = () => {
-      if (timer) { clearTimeout(timer); timer = null; }
+    const drawStep = (skipSpeak) => {
       const st = steps[idx];
       const sp = ROLES[st.speaker] || ROLES.weilong;
       const pct = Math.round(((idx + 1) / steps.length) * 100);
       const hasQuiz = st.quiz && Array.isArray(st.quiz.opts) && st.quiz.opts.length >= 2;
       const needQuiz = hasQuiz && !quizPassed[idx];
-      const srcBadge = script.source === 'ai' ? '✨ AI 实时课堂' : (script.source === 'builtin' ? '🎬 矢量精讲' : '📚 小队精讲');
+      const srcBadge = script.source === 'ai' ? '✨ AI 深度微课' : (script.source === 'builtin' ? '🎬 矢量精讲' : '📚 小队精讲');
       const cleanCap = String(st.caption || st.say || '').replace(/^(威龙教官|红狼|蜂医)[：:]\s*/, '');
 
       ov.innerHTML = `<div class="chalk-box">
@@ -441,41 +554,84 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
         <div class="chalk-prog"><div style="width:${pct}%"></div></div>
         <div class="maic-squad-bar">
           ${['weilong', 'wolf', 'stinger'].map(id => {
-            const r = ROLES[id], on = r.id === sp.id;
+            const r = ROLES[id], on = (!qaPanel && r.id === sp.id) || (qaPanel && r.id === 'weilong');
             return `<div class="maic-agent ${on ? 'active' : ''}" style="${on ? 'border-color:' + r.color : ''}">
               <img src="${r.img}" alt="${r.name}">
-              <div><div class="maic-ag-name">${r.name}</div><div class="maic-ag-tag" style="color:${on ? r.color : '#94a3b8'}">${on ? '🎙 发言中' : r.tag}</div></div>
+              <div><div class="maic-ag-name">${r.name}</div><div class="maic-ag-tag" style="color:${on ? r.color : '#94a3b8'}">${on ? (qaPanel ? '🙋 现场答疑' : '🎙 发言中') : r.tag}</div></div>
             </div>`;
           }).join('')}
         </div>
-        <div class="chalk-stage">${renderVisual(st)}</div>
-        <div class="maic-dialogue" style="border-left:4px solid ${sp.color}">
-          <b style="color:${sp.color}">${sp.name}：</b>${esc(cleanCap)}
+
+        ${qaPanel ? `
+          <div class="chalk-stage" style="display:block;text-align:left">
+            <div style="font-size:12.5px;color:#fde68a;font-weight:800;margin-bottom:8px">🙋 特种兵刚刚举手提问：「${esc(qaPanel.q)}」</div>
+            ${qaPanel.loading
+              ? `<div style="padding:20px 0;text-align:center;color:#a7f3d0;font-size:14.5px;font-weight:700">🧑‍🏫 威龙教官正在结合白板为你组织通俗解答…</div>`
+              : `<div style="font-size:15px;line-height:1.65;color:#fef9c3;margin-bottom:10px">${esc(qaPanel.answer)}</div>
+                 ${(qaPanel.points && qaPanel.points.length) ? `<div class="maic-steps">${qaPanel.points.map((pt, pi) => `<div class="maic-step-row"><span class="maic-step-num">${pi + 1}</span><span class="maic-step-txt">${esc(pt)}</span></div>`).join('')}</div>` : ''}
+                 <div class="row" style="margin-top:12px">
+                   <button type="button" class="btn small green" id="qaReplayBtn">🔊 重听教官解答</button>
+                   <button type="button" class="btn small orange" id="qaResumeBtn">✅ 懂了，继续上课</button>
+                 </div>`}
+          </div>
+        ` : `
+          <div class="chalk-stage">${renderVisual(st, interactiveState)}</div>
+          <div class="maic-dialogue" style="border-left:4px solid ${sp.color}">
+            <b style="color:${sp.color}">${sp.name}：</b>${esc(cleanCap)}
+          </div>
+          ${hasQuiz ? `<div class="maic-quiz-box">
+            <div class="maic-quiz-q">${esc(st.quiz.q)}</div>
+            <div class="maic-quiz-opts">${st.quiz.opts.map((opt, oi) => `<button type="button" class="maic-qbtn ${quizPassed[idx] && oi === st.quiz.ans ? 'ok' : ''}" data-mq="${oi}">${'ABCD'[oi]}. ${esc(opt)}</button>`).join('')}</div>
+            <div class="maic-quiz-fb" id="maicQuizFb">${quizPassed[idx] ? '✅ 互动过关！点下方「下一幕」继续听讲' : '👆 请先点选答案解锁下一幕'}</div>
+          </div>` : ''}
+        `}
+
+        <div class="maic-ask-bar">
+          <input type="text" id="maicAskIn" placeholder="🙋 听不懂？点此打字或用键盘 🎙 问威龙教官…" autocomplete="off">
+          <button type="button" class="btn small purple" id="maicAskBtn" style="white-space:nowrap">🙋 举手问</button>
         </div>
-        ${hasQuiz ? `<div class="maic-quiz-box">
-          <div class="maic-quiz-q">${esc(st.quiz.q)}</div>
-          <div class="maic-quiz-opts">${st.quiz.opts.map((opt, oi) => `<button type="button" class="maic-qbtn ${quizPassed[idx] && oi === st.quiz.ans ? 'ok' : ''}" data-mq="${oi}">${'ABCD'[oi]}. ${esc(opt)}</button>`).join('')}</div>
-          <div class="maic-quiz-fb" id="maicQuizFb">${quizPassed[idx] ? '✅ 互动过关！点下方「下一幕」继续听讲' : '👆 请先点选答案解锁下一幕'}</div>
-        </div>` : ''}
+
         <div class="chalk-ctrl">
           <div>
-            <button type="button" class="btn small ghost" id="chalkPrev" style="background:#334155;color:#fff;border:none" ${idx === 0 ? 'disabled' : ''}>⏮ 上一幕</button>
-            <button type="button" class="btn small green" id="chalkReplay">🔊 重听</button>
-            <button type="button" class="btn small orange" id="chalkNext" ${needQuiz ? 'disabled' : ''}>${idx < steps.length - 1 ? '下一幕 ⏭' : '🔁 重播'}</button>
+            <button type="button" class="btn small ghost" id="chalkPrev" style="background:#334155;color:#fff;border:none" ${idx === 0 || qaPanel ? 'disabled' : ''}>⏮ 上一幕</button>
+            <button type="button" class="btn small green" id="chalkReplay" ${qaPanel ? 'disabled' : ''}>🔊 重听</button>
+            <button type="button" class="btn small orange" id="chalkNext" ${needQuiz || qaPanel ? 'disabled' : ''}>${idx < steps.length - 1 ? '下一幕 ⏭' : '🔁 重播'}</button>
           </div>
-          <span style="font-size:12px;color:#94a3b8">${needQuiz ? '🎯 请先答题解锁下一幕' : (idx < steps.length - 1 ? '听完点「下一幕 ⏭」继续' : '已到最后一幕')}</span>
+          <span style="font-size:12px;color:#94a3b8">${qaPanel ? '🙋 举手答疑中' : (needQuiz ? '🎯 请先答题解锁下一幕' : (idx < steps.length - 1 ? '听完点「下一幕 ⏭」继续' : '已到最后一幕'))}</span>
         </div>
       </div>`;
 
       document.getElementById('chalkClose').onclick = () => MAIC.close();
-      document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; drawStep(); } };
-      document.getElementById('chalkReplay').onclick = () => { if (st.say && window.Speech) Speech.speak(st.say, 'zh-CN'); };
+      document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; interactiveState = {}; drawStep(); } };
+      document.getElementById('chalkReplay').onclick = () => { if (st.say) speakRole(st.say, sp.id); };
       document.getElementById('chalkNext').onclick = () => {
-        if (idx < steps.length - 1) { idx++; drawStep(); }
-        else { idx = 0; drawStep(); }
+        if (idx < steps.length - 1) { idx++; interactiveState = {}; drawStep(); }
+        else { idx = 0; interactiveState = {}; drawStep(); }
       };
 
-      if (hasQuiz) {
+      // 交互白板事件：分数切分实验盘
+      ov.querySelectorAll('[data-fcell]').forEach(btn => btn.onclick = () => {
+        const ci = Number(btn.dataset.fcell);
+        const curF = interactiveState.fracFilled != null ? interactiveState.fracFilled : (Number((st.data || {}).filled) || 1);
+        interactiveState.fracFilled = (ci + 1 === curF) ? Math.max(0, ci) : (ci + 1);
+        drawStep(true);
+      });
+      ov.querySelectorAll('[data-fadj]').forEach(btn => btn.onclick = () => {
+        const delta = Number(btn.dataset.fadj);
+        const curT = interactiveState.fracTotal || (Number((st.data || {}).total) || 4);
+        const nextT = Math.max(2, Math.min(8, curT + delta));
+        interactiveState.fracTotal = nextT;
+        if (interactiveState.fracFilled != null && interactiveState.fracFilled > nextT) interactiveState.fracFilled = nextT;
+        drawStep(true);
+      });
+      // 交互白板事件：课文关键词点击拆解
+      ov.querySelectorAll('[data-hl]').forEach(btn => btn.onclick = () => {
+        interactiveState.hlIdx = Number(btn.dataset.hl);
+        drawStep(true);
+      });
+
+      // 随堂互动问答事件
+      if (hasQuiz && !qaPanel) {
         ov.querySelectorAll('[data-mq]').forEach(btn => btn.onclick = () => {
           const picked = Number(btn.dataset.mq);
           const fb = document.getElementById('maicQuizFb');
@@ -486,23 +642,68 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
             if (fb) fb.innerHTML = '🎉 <b style="color:#6ee7b7">' + esc(st.quiz.rightSay || '答对啦！继续前进！') + '</b>';
             const nxt = document.getElementById('chalkNext');
             if (nxt) nxt.disabled = false;
-            if (window.Speech && st.quiz.rightSay) Speech.speak(st.quiz.rightSay, 'zh-CN');
+            if (st.quiz.rightSay) speakRole(st.quiz.rightSay, sp.id);
           } else {
             btn.classList.add('bad');
             if (fb) fb.innerHTML = '💡 <b style="color:#fde047">' + esc(st.quiz.wrongSay || '再仔细看看白板提示，换一个试试！') + '</b>';
-            if (window.Speech && st.quiz.wrongSay) Speech.speak(st.quiz.wrongSay, 'zh-CN');
+            if (st.quiz.wrongSay) speakRole(st.quiz.wrongSay, 'weilong');
           }
         });
       }
 
-      if (st.say && window.Speech) Speech.speak(st.say, 'zh-CN');
+      // 随时举手向教官追问事件
+      const runAsk = async () => {
+        const inp = document.getElementById('maicAskIn');
+        const qTxt = (inp && inp.value || '').trim();
+        if (!qTxt) return window.UI && UI.toast('请先输入或用键盘 🎙 说出你不懂的问题');
+        if (window.Speech) Speech.stopAudio();
+        qaPanel = { q: qTxt, loading: true, answer: '', points: [], say: '' };
+        drawStep(true);
+        try {
+          const gl = window.Course ? Course.gradeLabel() : '三年级';
+          const askPrompt = `你是小学${gl}《三角洲特训营》的威龙教官。孩子正在听互动白板课，突然举手提问，请你用小学生一听就懂的温暖大白话现场答疑，严格只输出纯 JSON：
+当前课程：${script.title || ''}
+课程背景：${script.context || ''}
+当前第 ${idx + 1} 幕内容：${st.caption || st.say || ''}
+孩子的提问：${qTxt}
+
+输出格式：
+{"answer":"用 2~3 句亲切大白话直接回答孩子的疑惑（不要出现×÷符号，写乘/除以）","points":["重点板书1","重点板书2"]}`;
+          const raw = await Promise.race([
+            AIHelper.askText(askPrompt),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('答疑超时')), 22000))
+          ]);
+          const obj = extractJson(raw);
+          const ans = (obj && obj.answer) ? String(obj.answer) : String(raw || '').trim().slice(0, 180);
+          const pts = (obj && Array.isArray(obj.points)) ? obj.points.slice(0, 3) : [];
+          if (!qaPanel) return;
+          qaPanel = { q: qTxt, loading: false, answer: ans || '好问题！把这一步再对照黑板上的数字慢慢看一遍，就能明白啦！', points: pts, say: ans };
+          drawStep(true);
+          speakRole(qaPanel.say, 'weilong');
+        } catch (e) {
+          if (!qaPanel) return;
+          const fbAns = '好问题！威龙教官建议你先看看黑板上的关键条件，把数字和要求一一对应起来，慢慢想一步就能解开！';
+          qaPanel = { q: qTxt, loading: false, answer: fbAns, points: ['① 圈出题目里最关键的 2 个信息', '② 可以再点「重听」听一遍这一幕'], say: fbAns };
+          drawStep(true);
+          speakRole(fbAns, 'weilong');
+        }
+      };
+      const askBtn = document.getElementById('maicAskBtn');
+      const askIn = document.getElementById('maicAskIn');
+      if (askBtn) askBtn.onclick = runAsk;
+      if (askIn) askIn.onkeydown = e => { if (e.key === 'Enter') runAsk(); };
+      const qaRep = document.getElementById('qaReplayBtn');
+      if (qaRep) qaRep.onclick = () => { if (qaPanel && qaPanel.say) speakRole(qaPanel.say, 'weilong'); };
+      const qaRes = document.getElementById('qaResumeBtn');
+      if (qaRes) qaRes.onclick = () => { qaPanel = null; drawStep(true); };
+
+      if (!skipSpeak && !qaPanel && st.say) speakRole(st.say, sp.id);
     };
     drawStep();
   }
 
   const MAIC = {
     close() {
-      if (timer) { clearTimeout(timer); timer = null; }
       if (window.Speech) Speech.stopAudio();
       const ov = document.getElementById('chalkOverlay');
       if (ov) { ov.classList.add('hidden'); ov.innerHTML = ''; }
@@ -513,16 +714,16 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       if (q.anim && Array.isArray(q.anim.steps) && q.anim.steps.length) {
         return playScript(enrichBuiltInAnim(q, !!opts.hintOnly));
       }
-      const cacheKey = 'q_' + String(q.q || '').slice(0, 60) + '_' + String(q.a || '');
+      const cacheKey = 'q2_' + String(q.q || '').slice(0, 60) + '_' + String(q.a || '');
       const cached = getCache(cacheKey);
       if (cached) return playScript(cached);
 
-      showLoading('📡 召唤三角洲小队备课中…');
+      showLoading('📡 召唤三角洲小队编写 6 幕互动课…');
       try {
         if (!window.AIHelper || !AIHelper.askText) throw new Error('无 AI 模块');
         const script = await generateQuestionScriptAI(q);
         const ov = document.getElementById('chalkOverlay');
-        if (!ov || ov.classList.contains('hidden')) return; // 用户中途点了取消
+        if (!ov || ov.classList.contains('hidden')) return;
         saveCache(cacheKey, script);
         playScript(script);
       } catch (e) {
@@ -531,17 +732,25 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
         playScript(fallbackQuestionScript(q));
       }
     },
+    async openHomeworkMistake(taskText, subName, feedback) {
+      const q = {
+        q: `【${subName}作业错题】${taskText}`,
+        a: '按正确思路订正',
+        e: String(feedback || '').replace(/【[^】]+】/g, '').trim().slice(0, 180)
+      };
+      return MAIC.openQuestion(q, { hintOnly: false });
+    },
     async openLesson(subKey, subName, unit) {
       if (!unit) return;
       const g = window.Course ? Course.grade() : 3;
-      const cacheKey = `lesson_g${g}_${subKey}_${unit.id}`;
+      const cacheKey = `lesson2_g${g}_${subKey}_${unit.id}`;
       const cached = getCache(cacheKey);
       if (cached) return playScript(cached);
 
       showLoading(`📡 小队正在备课：${unit.title}…`);
       try {
         if (!window.AIHelper || !AIHelper.askText) throw new Error('无 AI 模块');
-        const script = await generateLessonScriptAI(subName, unit);
+        const script = await generateLessonScriptAI(subKey, subName, unit);
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
         saveCache(cacheKey, script);
@@ -549,7 +758,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       } catch (e) {
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
-        playScript(fallbackLessonScript(subName, unit));
+        playScript(fallbackLessonScript(subKey, subName, unit));
       }
     }
   };

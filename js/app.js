@@ -888,10 +888,11 @@
       const lines = String(fb || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
       return lines[lines.length - 1] || fb;
     };
-    const renderFbFold = (fb, title) => {
+    const renderFbFold = (fb, title, itemObj) => {
       if (!fb) return '';
       const b = fbBadge(fb);
       const isMismatch = b.cls === 'red';
+      const hasErrors = b.cls === 'orange' || /错题较多/.test(fb);
       return `<details style="margin-top:8px"${isMismatch ? ' open' : ''}>
         <summary style="cursor:pointer;font-weight:bold;color:${b.color};user-select:none">
           <span class="pill ${b.cls}">${b.label}</span> ${title}（点击展开/收起评语）
@@ -900,6 +901,7 @@
           <div class="row" style="margin-top:8px;gap:8px">
             <button type="button" class="btn small green" data-read-fb="${esc(extractPraise(fb))}">🔊 听鼓励表扬</button>
             <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}">🔊 听完整评语</button>
+            ${hasErrors && itemObj ? `<button type="button" class="btn small purple" data-maic-hw="${esc(itemObj.id)}">🎬 召唤小队白板讲错题</button>` : ''}
           </div>
         </div>
       </details>`;
@@ -921,7 +923,7 @@
               ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
             </div>
           </div>
-          ${renderFbFold(item.feedback, 'AI 教官批改')}
+          ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`).join('')}
       </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
         <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持拍照 AI 批改错题）。</div>
@@ -945,7 +947,7 @@
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
-          ${renderFbFold(item.feedback, 'AI 教官批改')}
+          ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`;
         }).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
       </div>`;
@@ -1062,7 +1064,12 @@
       go(act);
     });
     v.querySelectorAll('[data-pre-sub]').forEach(b => b.onclick = () => { learnState.sub = b.dataset.preSub; go('learn'); });
-    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN'));
+    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN', 1.0, 'stinger'));
+    v.querySelectorAll('[data-maic-hw]').forEach(b => b.onclick = () => {
+      const id = b.dataset.maicHw;
+      const it = plan.school.find(x => x.id === id) || plan.extra.find(x => x.id === id);
+      if (it && window.MAIC) MAIC.openHomeworkMistake(it.text, (C.semesters.up.subjects[it.subject] && subName(it.subject)) || '综合', it.feedback);
+    });
   };
   window.startHomework = sub => {
     const day = Store.day();

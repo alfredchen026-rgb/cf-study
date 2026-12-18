@@ -77,8 +77,8 @@
         if (idx < urlsList.length) playStep(0);
       };
       audio.onerror = failNext;
-      // 4.5 秒防卡死看门狗（避免老 iPad 冷启动建连慢被误杀），超时自动切换备用源
-      activeWatchdog = setTimeout(failNext, 4500);
+      // 5.5 秒防卡死看门狗（兼顾微软神经语音冷启动与老 iPad TLS 建连），超时自动切换备用源
+      activeWatchdog = setTimeout(failNext, 5500);
       try {
         audio.src = url;
         const p = audio.play();
@@ -122,13 +122,14 @@
     getAccent() { return accent; },
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
 
-    /** 英语播放有道真人发音，中文优先播放柔和自然的女声真人级合成音频，断网自动回退本地语音 */
-    speak(text, lang, rate) {
+    /** 英语优先微软真人美/英音（有道/百度自动兜底）；中文优先微软真人多角色音色（weilong云希男师 / wolf云夏少年 / stinger晓晓温柔女师），断网自动回退本地语音 */
+    speak(text, lang, rate, role) {
       if (!text) return;
       Speech.stopAudio();
       const token = ++playToken;
       lang = lang || (/[\u4e00-\u9fa5]/.test(text) ? 'zh-CN' : 'en-US');
       rate = rate || 1.0;
+      const CB_TTS = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync?action=tts';
 
       // 每次新点击新建独立 Audio（不提前设 preload/playbackRate，避免 iOS 10.3.4 静音 Bug）
       const audio = new Audio();
@@ -139,6 +140,9 @@
         if (!cleanEn) return;
         const type = accent === 'uk' ? 1 : 2;
         const spdEn = rate < 0.75 ? 2 : 3;
+        const enRole = accent === 'uk' ? 'en_gb' : 'en_us';
+        const enRate = rate < 0.75 ? -28 : -5;
+        const cbEn = CB_TTS + '&role=' + enRole + '&rate=' + enRate + '&text=' + encodeURIComponent(cleanEn);
         const expanded = cleanEn
           .replace(/\bIt's\b/gi, 'It is').replace(/\bI'm\b/gi, 'I am')
           .replace(/\bWhat's\b/gi, 'What is').replace(/\bWho's\b/gi, 'Who is')
@@ -150,9 +154,9 @@
         const ydType = 'https://dict.youdao.com/dictvoice?audio=' + plus + '&type=' + type;
         const ydEng = 'https://dict.youdao.com/dictvoice?audio=' + plus + '&le=eng';
         const bdEn = 'https://fanyi.baidu.com/gettts?lan=en&text=' + encodeURIComponent(cleanEn) + '&spd=' + spdEn + '&source=web';
-        // 1. 有道标准美/英音 → 2. 有道句子引擎(le=eng) → 3. 百度英语(保底绝不哑火) → 4. 系统语音
+        // 1. 微软真人神经英语 → 2. 有道美/英音 → 3. 有道句子引擎 → 4. 百度英语 → 5. 系统语音
         try {
-          playChunksOnAudio(audio, [[ydType, ydEng, bdEn]], rate < 0.75 ? 0.78 : 1.0, token, () => {
+          playChunksOnAudio(audio, [[cbEn, ydType, ydEng, bdEn]], rate < 0.75 ? 0.88 : 1.0, token, () => {
             speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
           });
           return;
@@ -162,16 +166,18 @@
         }
       }
 
-      // 中文：首选百度柔和女声（带 503 自动重试），次选有道去标点中文女声，断网兜底本地语音
+      // 中文：首选腾讯云微软真人多角色神经语音（支持 weilong/wolf/stinger），次选百度柔和女声、有道中文，断网兜底本地语音
       const clean = stripEmojiSafe(text);
+      const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
+      const zhRate = rate < 0.8 ? -18 : (zhRole === 'wolf' ? 4 : -4);
       const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
       const chunks = [];
       let buf = '';
       rawParts.forEach(part => {
-        if (part.length > 60) {
+        if (part.length > 75) {
           if (buf) { chunks.push(buf); buf = ''; }
-          for (let i = 0; i < part.length; i += 60) chunks.push(part.slice(i, i + 60));
-        } else if ((buf + part).length <= 60) {
+          for (let i = 0; i < part.length; i += 75) chunks.push(part.slice(i, i + 75));
+        } else if ((buf + part).length <= 75) {
           buf += part;
         } else {
           if (buf) chunks.push(buf);
@@ -184,13 +190,15 @@
       const urlsList = chunks.map((ch, ci) => {
         const enc = encodeURIComponent(ch);
         const plainZh = ch.replace(/[，。！？、：；《》“”‘’·.,!?;:'"()（）\s]+/g, '');
+        const cbZh = CB_TTS + '&role=' + zhRole + '&rate=' + zhRate + '&text=' + enc;
         return [
+          cbZh,
           'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=web',
           'https://fanyi.baidu.com/gettts?lan=zh&text=' + enc + '&spd=' + spd + '&source=wise&r=' + ci,
           'https://dict.youdao.com/dictvoice?audio=' + encodeURIComponent(plainZh || ch) + '&le=zh'
         ];
       });
-      playChunksOnAudio(audio, urlsList, rate < 0.8 ? 0.85 : 1.0, token, fromIdx => {
+      playChunksOnAudio(audio, urlsList, 1.0, token, fromIdx => {
         speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
       });
     },
