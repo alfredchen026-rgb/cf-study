@@ -5645,6 +5645,13 @@ ${recentChat}
     { lv: 5, min: 110, name: '黄金统帅柴', rank: '少校/巅峰统帅',  img: 'assets/pet/pet_lv5.jpg', line: '黄金双翼展开！你已经是全营最强的学习小统帅啦！' }
   ];
 
+  const AURAS = [
+    { id: 'none',    min: 0,   name: '基础状态',   ico: '🐾', cls: '' },
+    { id: 'star',    min: 30,  name: '星光守护环', ico: '✨', cls: 'pet-aura-star' },
+    { id: 'fire',    min: 80,  name: '疾风能量环', ico: '🔥', cls: 'pet-aura-fire' },
+    { id: 'rainbow', min: 150, name: '幻彩荣耀环', ico: '🌈', cls: 'pet-aura-rainbow' }
+  ];
+
   const CHEERS = [
     '汪汪！摸摸头好舒服，今天也要元气满满哦！',
     '太棒啦！每认真做完一题，我都会离下一阶进化更近一步！',
@@ -5675,7 +5682,25 @@ ${recentChat}
     if (typeof p.intimacy !== 'number') p.intimacy = 10;
     if (typeof p.focusMins !== 'number') p.focusMins = 0;
     if (typeof p.lastStage !== 'number') p.lastStage = 1;
+    if (!p.aura) p.aura = 'auto';
     return p;
+  }
+
+  function getActiveAura(p) {
+    const unlocked = AURAS.filter(function (a) { return (p.intimacy || 0) >= a.min; });
+    const best = unlocked[unlocked.length - 1] || AURAS[0];
+    if (p.aura && p.aura !== 'auto') {
+      const picked = unlocked.find(function (a) { return a.id === p.aura; });
+      if (picked) return picked;
+    }
+    return best;
+  }
+
+  function nextAuraInfo(p) {
+    for (let i = 0; i < AURAS.length; i++) {
+      if ((p.intimacy || 0) < AURAS[i].min) return AURAS[i];
+    }
+    return null;
   }
 
   function getStageInfo() {
@@ -5776,12 +5801,16 @@ ${recentChat}
         if (eb) eb.onclick = function () { p.collapsed = false; if (window.Store) Store.save(); Pet.renderDock(); sayBubble(nextMissionTip(), 4000); };
         return;
       }
+      const aura = getActiveAura(p);
       dock.className = 'pet-dock';
       dock.innerHTML = `
         <div id="petBubble" class="pet-bubble hidden"></div>
         <div class="pet-card" id="petAvatarBtn">
           <button type="button" class="pet-fold" id="petFoldBtn" title="收起桌宠">−</button>
-          <img src="${info.cur.img}" alt="${esc(info.cur.name)}" class="pet-img">
+          <div class="pet-img-wrap ${aura.cls}">
+            <img src="${info.cur.img}" alt="${esc(info.cur.name)}" class="pet-img">
+            ${aura.id !== 'none' ? `<span class="pet-aura-ico">${aura.ico}</span>` : ''}
+          </div>
           <div class="pet-badge">Lv.${info.cur.lv} ${esc(p.name)}</div>
           ${focusRemainSec > 0 ? `<div class="pet-timer-pill" id="petTimerTag">🍅 ${fmtSec(focusRemainSec)}</div>` : ''}
         </div>`;
@@ -5818,6 +5847,8 @@ ${recentChat}
         ? ('距进化 <b>Lv.' + info.next.lv + ' ' + info.next.name + '</b> 还差 <b>' + Math.max(0, info.next.min - info.pts).toFixed(2) + '</b> 积分')
         : '👑 已达满阶形态「黄金统帅柴」！';
 
+      const aura = getActiveAura(p);
+      const nxtAura = nextAuraInfo(p);
       const html = `<div class="pet-house">
         <div class="row space" style="align-items:center;margin-bottom:10px">
           <h3 style="margin:0">🐾 ${esc(p.name)} 的学习小屋 <span class="pill orange">Lv.${info.cur.lv} ${esc(info.cur.name)}</span></h3>
@@ -5825,9 +5856,11 @@ ${recentChat}
         </div>
 
         <div class="pet-hero">
-          <img src="${info.cur.img}" alt="${esc(info.cur.name)}" class="pet-hero-img" id="petHeroImg">
+          <div class="pet-hero-wrap ${aura.cls}">
+            <img src="${info.cur.img}" alt="${esc(info.cur.name)}" class="pet-hero-img" id="petHeroImg">
+          </div>
           <div class="pet-hero-info">
-            <div style="font-size:13px;color:#64748b;margin-bottom:4px">对应军衔：<b>${esc(info.cur.rank)}</b></div>
+            <div style="font-size:13px;color:#64748b;margin-bottom:4px">对应军衔：<b>${esc(info.cur.rank)}</b> · 特效：<b>${aura.ico} ${esc(aura.name)}</b></div>
             <div style="font-size:13.5px;color:#0f172a;margin-bottom:6px">${nextHint}</div>
             <div class="pet-prog"><div style="width:${pct}%"></div></div>
             <div class="pet-stats">
@@ -5850,6 +5883,15 @@ ${recentChat}
           <button type="button" class="btn small" id="petNextBtn" style="margin:0 0 8px 0">🎯 下一步做什么？</button>
         </div>
         ${focusRemainSec > 0 ? `<div id="petHouseTimer" style="padding:8px 10px;border-radius:9px;background:#fef3c7;color:#92400e;font-weight:800;font-size:13.5px;margin-bottom:10px">🍅 番茄伴读进行中：${fmtSec(focusRemainSec)}</div>` : ''}
+
+        <div style="font-size:13px;font-weight:900;color:#334155;margin:8px 0 6px">✨ 亲密度光环特效 ${nxtAura ? `<span class="muted" style="font-weight:600">（再喂能量果到 ${nxtAura.min} 亲密度解锁 ${nxtAura.ico}${nxtAura.name}）</span>` : '<span style="color:#059669">（已全部解锁！）</span>'}</div>
+        <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+          ${AURAS.map(function (a) {
+            const ok = (p.intimacy || 0) >= a.min;
+            const on = aura.id === a.id;
+            return `<button type="button" class="btn small ${on ? 'orange' : 'ghost'}" data-aura="${a.id}" ${ok ? '' : 'disabled'} style="margin:0 6px 6px 0;opacity:${ok ? '1' : '0.45'}">${a.ico} ${esc(a.name)}${ok ? (on ? ' ✓' : '') : ' (🔒' + a.min + ')'}</button>`;
+          }).join('')}
+        </div>
 
         <div style="font-size:13.5px;font-weight:900;color:#334155;margin:10px 0 8px">🌟 5 阶军衔进化图鉴（随本学期积分自动解锁）</div>
         <div class="pet-evo-row">
@@ -5898,13 +5940,29 @@ ${recentChat}
           return;
         }
         p.snacks -= 1;
+        const oldAura = getActiveAura(p).id;
         p.intimacy += 10;
+        const newAura = getActiveAura(p);
+        if (newAura.id !== oldAura) {
+          p.aura = newAura.id;
+          if (window.UI) UI.toast('🎉 亲密度达标！解锁全新桌宠特效：' + newAura.ico + ' ' + newAura.name + '！', 'points');
+        }
         if (window.Store) Store.save();
         if (window.SoundFX) SoundFX.success();
+        Pet.renderDock();
         Pet.openHouse();
         const s2 = document.getElementById('petHouseSay');
         if (s2) s2.textContent = '💬 啊呜！能量果真好吃！亲密度 +10，感觉浑身充满力量！';
       };
+
+      document.querySelectorAll('[data-aura]').forEach(function (ab) {
+        ab.onclick = function () {
+          p.aura = ab.dataset.aura;
+          if (window.Store) Store.save();
+          Pet.renderDock();
+          Pet.openHouse();
+        };
+      });
 
       const renBtn = document.getElementById('petRenameBtn');
       if (renBtn) renBtn.onclick = function () {
