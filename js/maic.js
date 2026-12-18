@@ -439,11 +439,13 @@
 
   async function generateLessonPart1AI(subKey, subName, unit, focusLesson) {
     const gl = window.Course ? Course.gradeLabel() : '三年级';
-    const pts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
+    const rawPts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
+    // 关键：选定具体单篇课文时（如《25 掌声》），绝不把含其他课文名的整单元要点塞进 prompt，防止 AI 被带偏讲成《司马光》！
+    const pts = focusLesson ? `专讲《${focusLesson}》这一篇课文的真实故事情节、重点词句与人物品质` : rawPts;
     const lessons = focusLesson ? String(focusLesson) : (unit.lessons || []).join('、').slice(0, 140);
     const topicTitle = focusLesson ? `${focusLesson}（${unit.title}）` : unit.title;
     const isSimaguang = focusLesson ? /司马光/.test(focusLesson) : /司马光/.test(unit.title);
-    const focusGuard = focusLesson ? `【重要】本课只专讲《${focusLesson}》这一篇课文，绝对不要讲本单元其他课文！` : '';
+    const focusGuard = focusLesson ? `【铁律】本节课只专讲《${focusLesson}》这一篇课文，严禁提及或讲成《司马光》或本单元其他课文！` : '';
     const isMathFrac = subKey === 'math' && /分数/.test(topicTitle + pts);
     const isMathPeri = subKey === 'math' && /周长|长方形|正方形/.test(topicTitle + pts);
 
@@ -558,10 +560,10 @@
       const frames = Array.isArray(d.frames) ? d.frames.slice(0, 3) : [];
       return `<div class="maic-svg-wrap" style="padding:10px">
         ${frames.length ? `<div style="display:flex;justify-content:space-between;margin-bottom:8px">${frames.map((fr, fi) => `
-          <div class="${laserIdx === fi ? 'maic-laser' : ''}" style="width:31.5%;background:rgba(30,41,59,0.9);border:1.5px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 6px;text-align:center">
+          <div class="maic-frame-card ${laserIdx === fi ? 'maic-laser' : ''}" style="width:31.5%;background:rgba(30,41,59,0.9);border:1.5px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 6px;text-align:center">
             <div style="font-size:20px;margin-bottom:3px">${esc(fr.icon || (fi + 1))}</div>
-            <div style="font-size:12.5px;font-weight:800;color:#fde047;margin-bottom:3px">${laserIdx === fi ? '<span class="maic-laser-dot"></span>' : ''}${esc(fr.title || '')}</div>
-            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45">${esc(fr.desc || '')}</div>
+            <div style="font-size:12.5px;font-weight:800;color:#fde047;margin-bottom:3px"><span class="maic-laser-dot" style="display:${laserIdx === fi ? 'inline-block' : 'none'}"></span>${esc(toText(fr.title))}</div>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45">${esc(toText(fr.desc))}</div>
           </div>`).join('')}</div>` : ''}
         ${d.text ? `<div class="maic-svg-sub">📖 ${esc(d.text)}</div>` : ''}
         ${d.trans ? `<div style="margin-top:8px;text-align:left"><button type="button" class="btn small green" data-trans="1">${showTrans ? '🙈 收起解析/译文' : '🔄 点我看白话译文/原理'}</button></div>` : ''}
@@ -1205,11 +1207,17 @@ ${recentChat}
             ovCur.querySelectorAll('.maic-turn-row').forEach(el => {
               el.classList.toggle('speaking', Number(el.dataset.tidx) === ti);
             });
-            // 激光笔同步聚焦：按轮次高亮对应步骤/对比框/表格行/公式行
+            // 激光笔同步聚焦：按轮次高亮对应步骤/分镜卡/对比框/表格行/公式行
             ovCur.querySelectorAll('.maic-step-row, .maic-tbl-row, .maic-form-line').forEach((el, si) => {
               el.classList.toggle('maic-laser', si === ti);
               const num = el.querySelector('.maic-step-num');
               if (num) num.textContent = (si === ti) ? '🔴' : String(si + 1);
+            });
+            ovCur.querySelectorAll('.maic-frame-card').forEach((el, fi) => {
+              const on = fi === ti;
+              el.classList.toggle('maic-laser', on);
+              const dot = el.querySelector('.maic-laser-dot');
+              if (dot) dot.style.display = on ? 'inline-block' : 'none';
             });
             ovCur.querySelectorAll('.maic-cmp-box').forEach((el, ci) => {
               el.classList.toggle('maic-laser', (ti === 0 && ci === 0) || (ti >= 1 && ci === 1));
@@ -1343,7 +1351,7 @@ ${recentChat}
 
       const g = window.Course ? Course.grade() : 3;
       const focusKey = focusLesson ? '_' + String(focusLesson).slice(0, 12) : '_all';
-      const cacheKey = `lesson6_g${g}_${subKey}_${unit.id}${focusKey}`;
+      const cacheKey = `lesson7_g${g}_${subKey}_${unit.id}${focusKey}`;
       if (!forceFresh) {
         const cached = getCache(cacheKey);
         if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {

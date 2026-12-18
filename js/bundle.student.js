@@ -4620,11 +4620,13 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
 
   async function generateLessonPart1AI(subKey, subName, unit, focusLesson) {
     const gl = window.Course ? Course.gradeLabel() : '三年级';
-    const pts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
+    const rawPts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
+    // 关键：选定具体单篇课文时（如《25 掌声》），绝不把含其他课文名的整单元要点塞进 prompt，防止 AI 被带偏讲成《司马光》！
+    const pts = focusLesson ? `专讲《${focusLesson}》这一篇课文的真实故事情节、重点词句与人物品质` : rawPts;
     const lessons = focusLesson ? String(focusLesson) : (unit.lessons || []).join('、').slice(0, 140);
     const topicTitle = focusLesson ? `${focusLesson}（${unit.title}）` : unit.title;
     const isSimaguang = focusLesson ? /司马光/.test(focusLesson) : /司马光/.test(unit.title);
-    const focusGuard = focusLesson ? `【重要】本课只专讲《${focusLesson}》这一篇课文，绝对不要讲本单元其他课文！` : '';
+    const focusGuard = focusLesson ? `【铁律】本节课只专讲《${focusLesson}》这一篇课文，严禁提及或讲成《司马光》或本单元其他课文！` : '';
     const isMathFrac = subKey === 'math' && /分数/.test(topicTitle + pts);
     const isMathPeri = subKey === 'math' && /周长|长方形|正方形/.test(topicTitle + pts);
 
@@ -4739,10 +4741,10 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
       const frames = Array.isArray(d.frames) ? d.frames.slice(0, 3) : [];
       return `<div class="maic-svg-wrap" style="padding:10px">
         ${frames.length ? `<div style="display:flex;justify-content:space-between;margin-bottom:8px">${frames.map((fr, fi) => `
-          <div class="${laserIdx === fi ? 'maic-laser' : ''}" style="width:31.5%;background:rgba(30,41,59,0.9);border:1.5px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 6px;text-align:center">
+          <div class="maic-frame-card ${laserIdx === fi ? 'maic-laser' : ''}" style="width:31.5%;background:rgba(30,41,59,0.9);border:1.5px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 6px;text-align:center">
             <div style="font-size:20px;margin-bottom:3px">${esc(fr.icon || (fi + 1))}</div>
-            <div style="font-size:12.5px;font-weight:800;color:#fde047;margin-bottom:3px">${laserIdx === fi ? '<span class="maic-laser-dot"></span>' : ''}${esc(fr.title || '')}</div>
-            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45">${esc(fr.desc || '')}</div>
+            <div style="font-size:12.5px;font-weight:800;color:#fde047;margin-bottom:3px"><span class="maic-laser-dot" style="display:${laserIdx === fi ? 'inline-block' : 'none'}"></span>${esc(toText(fr.title))}</div>
+            <div style="font-size:11.5px;color:#cbd5e1;line-height:1.45">${esc(toText(fr.desc))}</div>
           </div>`).join('')}</div>` : ''}
         ${d.text ? `<div class="maic-svg-sub">📖 ${esc(d.text)}</div>` : ''}
         ${d.trans ? `<div style="margin-top:8px;text-align:left"><button type="button" class="btn small green" data-trans="1">${showTrans ? '🙈 收起解析/译文' : '🔄 点我看白话译文/原理'}</button></div>` : ''}
@@ -5386,11 +5388,17 @@ ${recentChat}
             ovCur.querySelectorAll('.maic-turn-row').forEach(el => {
               el.classList.toggle('speaking', Number(el.dataset.tidx) === ti);
             });
-            // 激光笔同步聚焦：按轮次高亮对应步骤/对比框/表格行/公式行
+            // 激光笔同步聚焦：按轮次高亮对应步骤/分镜卡/对比框/表格行/公式行
             ovCur.querySelectorAll('.maic-step-row, .maic-tbl-row, .maic-form-line').forEach((el, si) => {
               el.classList.toggle('maic-laser', si === ti);
               const num = el.querySelector('.maic-step-num');
               if (num) num.textContent = (si === ti) ? '🔴' : String(si + 1);
+            });
+            ovCur.querySelectorAll('.maic-frame-card').forEach((el, fi) => {
+              const on = fi === ti;
+              el.classList.toggle('maic-laser', on);
+              const dot = el.querySelector('.maic-laser-dot');
+              if (dot) dot.style.display = on ? 'inline-block' : 'none';
             });
             ovCur.querySelectorAll('.maic-cmp-box').forEach((el, ci) => {
               el.classList.toggle('maic-laser', (ti === 0 && ci === 0) || (ti >= 1 && ci === 1));
@@ -5524,7 +5532,7 @@ ${recentChat}
 
       const g = window.Course ? Course.grade() : 3;
       const focusKey = focusLesson ? '_' + String(focusLesson).slice(0, 12) : '_all';
-      const cacheKey = `lesson6_g${g}_${subKey}_${unit.id}${focusKey}`;
+      const cacheKey = `lesson7_g${g}_${subKey}_${unit.id}${focusKey}`;
       if (!forceFresh) {
         const cached = getCache(cacheKey);
         if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {
@@ -6338,31 +6346,44 @@ ${recentChat}
           <ul class="unit-list">${subj.units.map((x, i) => `<li class="${i === uIdx ? 'current' : ''} ${i < curIdx ? 'done' : ''}" data-u="${i}" style="cursor:pointer"><span>${esc(x.title)}</span>${i === curIdx ? '<span class="pill">当前进度</span>' : i < curIdx ? '<span class="pill green">已学</span>' : ''}</li>`).join('')}</ul>
         </div>
         <div class="card b-${learnState.sub}" id="learnDetailCard">
-          <div class="row space"><h2 style="margin:0">${esc(u.title)}</h2><div class="row"><button class="btn small purple" id="maicLessonBtn">🎬 2分钟小队微课</button><button class="btn small ghost" id="readKp">🔊 读给我听</button></div></div>
-          <h3 style="margin-top:16px">本单元内容</h3>
-          <div class="row">${u.lessons.map(l => `<span class="pill">${esc(l)}</span>`).join('')}</div>
-          <h3 style="margin-top:18px">💡 知识要点</h3>
-          <ol class="kp">${u.keypoints.map(k => `<li>${esc(k)}</li>`).join('')}</ol>
-          <div class="row" style="margin-top:20px">
-            ${uIdx === curIdx ? (read
-              ? `<span class="pill green" style="padding:8px 14px;font-size:14px">✅ 今日预习已完成</span>`
-              : `<button class="btn green" id="previewBtn">🎯 开始预习闯关（5 题，做完 +¥${fmt(Points.val('lessonRead'))}）</button>`) : ''}
-            <button class="btn orange" id="xylBtn">📘 《学与练》同步练习</button>
-            <button class="btn ${uIdx === curIdx && !read ? 'ghost' : ''}" id="practiceBtn">✏️ 练习本单元（10 题）</button>
-            ${learnState.sub === 'english' ? `<button class="btn purple" onclick="go('repeat')">🎧 英语无线电复读</button>` : ''}
-            <button class="btn ghost" id="bookBtn">📖 打开电子课本</button>
-          </div>
-          <div id="xylPanel" class="hidden" style="margin-top:12px;padding:12px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px">
-            <div style="font-weight:bold;color:#c2410c;margin-bottom:8px">📘 《学与练》分层特训（${Course.semester().label} ${subName(learnState.sub)} · ${esc(u.title)}）</div>
-            <div class="row" style="gap:8px;flex-wrap:wrap">
-              <button type="button" class="btn small green" id="xylBase">① 基础过关（6题）</button>
-              <button type="button" class="btn small" id="xylMid">② 能力提升（8题）</button>
-              <button type="button" class="btn small purple" id="xylHard">③ 思维拓展（6题）</button>
-              <label class="btn small orange" style="margin:0">📸 拍纸质《学与练》AI批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+          <div class="row space" style="align-items:center">
+            <h2 style="margin:0;font-size:20px">${esc(u.title)}</h2>
+            <div class="row">
+              <button class="btn small purple" id="maicLessonBtn">🎬 小队动画微课</button>
+              <button class="btn small ghost" id="readKp">🔊 读给我听</button>
+              ${learnState.sub === 'english' ? `<button class="btn small purple" onclick="go('repeat')">🎧 英语复读</button>` : ''}
+              <button class="btn small ghost" id="bookBtn">📖 电子课本</button>
             </div>
+          </div>
+
+          <div style="margin-top:16px">
+            <div style="font-size:15px;font-weight:900;color:#1e293b;margin-bottom:8px">📚 本单元课文 / 专题 <span class="muted" style="font-size:12px;font-weight:600">（点任意一篇直接进入名师动画精讲）</span></div>
+            <div class="row" style="flex-wrap:wrap">
+              ${u.lessons.map((l, li) => `<button type="button" class="btn small ghost" data-lesson-idx="${li}" style="font-size:15px;font-weight:800;padding:8px 14px;background:#fff;border:1.5px solid #cbd5e1;color:#0f172a;margin:0 8px 8px 0">📖 ${esc(l)}</button>`).join('')}
+            </div>
+          </div>
+
+          <div style="margin-top:14px;padding:12px 14px;background:rgba(255,255,255,0.65);border:1px solid #e2e8f0;border-radius:12px">
+            <div style="font-size:14.5px;font-weight:900;color:#334155;margin-bottom:8px">💡 本单元核心知识目标</div>
+            <ol class="kp" style="margin:0;padding-left:20px;font-size:14.5px;line-height:1.7;color:#1e293b">${u.keypoints.map(k => `<li style="margin-bottom:4px">${esc(k)}</li>`).join('')}</ol>
+          </div>
+
+          <div id="xylPanel" style="margin-top:16px;padding:14px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:14px">
+            <div class="row space" style="margin-bottom:10px;align-items:center">
+              <div style="font-size:15.5px;font-weight:900;color:#c2410c">📘 《学与练》同步分层特训（${Course.semester().label} · ${subName(learnState.sub)}）</div>
+              ${uIdx === curIdx ? (read
+                ? `<span class="pill green" style="font-size:12.5px">✅ 今日预复习已达标</span>`
+                : `<span class="pill orange" style="font-size:12.5px">🎁 完成任意一关即领 +¥${fmt(Points.val('lessonRead'))}</span>`) : ''}
+            </div>
+            <div class="row" style="flex-wrap:wrap">
+              <button type="button" class="btn green" id="xylBase" style="margin:0 8px 8px 0">① 基础过关（6题 · +¥${fmt(Points.val('lessonRead'))}）</button>
+              <button type="button" class="btn" id="xylMid" style="margin:0 8px 8px 0">② 能力提升（8题 · +¥0.08）</button>
+              <button type="button" class="btn purple" id="xylHard" style="margin:0 8px 8px 0">③ 思维拓展（6题 · +¥0.10）</button>
+              <label class="btn orange" style="margin:0 0 8px 0">📸 拍纸质《学与练》AI批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+            </div>
+            <div class="muted" style="font-size:12.5px;margin-top:4px">📌 完成「① 基础过关」即算本科目今日课本预复习通关（解锁下一步作战任务）；②/③ 关正确率 ≥80% 额外再领分层赏金！</div>
             <div id="xylFbBox" class="hidden" style="margin-top:10px"></div>
           </div>
-          ${uIdx === curIdx && !read ? '<div class="muted" style="margin-top:8px">📌 必须看完要点并把 5 道预习题全部做完，才算预习完成并获得赏金！</div>' : ''}
         </div>
       </div>`;
     v.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { learnState = { sub: b.dataset.sub, unit: null }; go('learn'); });
@@ -6373,23 +6394,14 @@ ${recentChat}
     });
     $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
     if ($('#maicLessonBtn')) $('#maicLessonBtn').onclick = () => window.MAIC && MAIC.openLesson(learnState.sub, subName(learnState.sub), u);
-    if ($('#previewBtn')) $('#previewBtn').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 预习闯关`, questions: QB.make(learnState.sub, u.id, 5) });
-    $('#practiceBtn').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `${subName(learnState.sub)} · ${u.title} · 练习`, questions: QB.make(learnState.sub, u.id, 10) });
-    $('#xylBtn').onclick = () => {
-      const p = $('#xylPanel');
-      if (p) {
-        p.classList.toggle('hidden');
-        if (!p.classList.contains('hidden')) {
-          setTimeout(() => {
-            const top = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-            window.scrollTo(0, top);
-          }, 50);
-        }
-      }
-    };
-    if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
-    if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
-    if ($('#xylHard')) $('#xylHard').onclick = () => startQuiz({ mode: 'practice', subject: learnState.sub, title: `《学与练·思维拓展》${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) });
+    v.querySelectorAll('[data-lesson-idx]').forEach(btn => btn.onclick = () => {
+      const li = Number(btn.dataset.lessonIdx);
+      const lName = u.lessons[li] || '';
+      if (window.MAIC) MAIC.openLesson(learnState.sub, subName(learnState.sub), u, false, lName);
+    });
+    if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
+    if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'mapop', subject: learnState.sub, missionKey: 'xyl_mid_' + learnState.sub + '_' + u.id, reward: 0.08, passScore: 80, markPreview: true, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
+    if ($('#xylHard')) $('#xylHard').onclick = () => startQuiz({ mode: 'mapop', subject: learnState.sub, missionKey: 'xyl_hard_' + learnState.sub + '_' + u.id, reward: 0.10, passScore: 80, markPreview: true, title: `《学与练·思维拓展》${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) });
     if ($('#xylPhotoIn')) $('#xylPhotoIn').onchange = async e => {
       const files = e.target.files; if (!files || !files.length) return;
       const box = $('#xylFbBox');
@@ -6399,7 +6411,8 @@ ${recentChat}
         const urls = [];
         for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
         const fb = await AIHelper.checkHomeworkPhoto(`《学与练》${u.title} 同步练习`, subName(learnState.sub), urls);
-        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>`;
+        const gotPrev = Points.lessonRead(learnState.sub);
+        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质《学与练》批改完成，已同步点亮今日预复习并奖励 +¥${fmt(gotPrev)}！</div>` : ''}`;
       } catch (err) {
         box.innerHTML = `<div style="color:var(--red)">❌ ${esc(err.message)}</div>`;
       }
@@ -6784,6 +6797,7 @@ ${recentChat}
       Store.save();
     }
     if (s.mode === 'mapop') {
+      if (s.markPreview && answered === qs.length) Points.lessonRead(s.subject);
       const passNeed = s.passScore || 80;
       if (score >= passNeed) {
         got = Points.mapMissionDone(s.missionKey, s.title, s.reward, true);
