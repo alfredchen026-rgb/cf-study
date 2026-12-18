@@ -4633,7 +4633,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     const vis1Rule = isSimaguang
       ? `第1幕 visual="story_stage", data:{"scene":"simaguang","text":"群儿戏于庭，一儿登瓮，足跌没水中。众皆弃去，光持石击瓮破之，水迸，儿得活。","trans":"一群小孩在庭院里玩耍，一个小孩爬上大水缸，失足掉进水里淹没了。其他小孩都吓得抛下他跑了，只有司马光拿起石头砸破大水缸，水猛地涌出来，小孩得救了。"}`
       : (subKey === 'chinese' || subKey === 'english'
-        ? `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课真实核心原文/句型","trans":"完整白话译文/中文意思","frames":[{"icon":"1️⃣","title":"起因/场景","desc":"20字具体画面"},{"icon":"2️⃣","title":"经过/关键动作","desc":"20字具体画面"},{"icon":"3️⃣","title":"结果/启发","desc":"20字具体画面"}]}（必须填满3个frames，台词里说“看屏幕上的三格分镜”，不要说“看这幅漫画”）`
+        ? `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课真实核心原文/句型","trans":"完整白话译文/中文意思","frames":[{"icon":"🌅","title":"起因/场景","desc":"20字具体画面"},{"icon":"⚡","title":"经过/关键动作","desc":"20字具体画面"},{"icon":"🌟","title":"结果/启发","desc":"20字具体画面"}]}（必须填满3个frames，台词里说“看白板上的三张故事卡片”，不要说“看漫画”或“看分镜”）`
         : (isMathPeri
           ? `第1幕 visual="rect_perimeter", data:{"w":8,"h":5,"unit":"厘米","label":"长方形训练场"}`
           : (isMathFrac
@@ -6363,7 +6363,7 @@ ${recentChat}
               <button class="btn small purple" id="maicLessonBtn">🎬 小队动画微课</button>
               <button class="btn small ghost" id="readKp">🔊 读给我听</button>
               ${learnState.sub === 'english' ? `<button class="btn small purple" onclick="go('repeat')">🎧 英语复读</button>` : ''}
-              <button class="btn small ghost" id="bookBtn">📖 电子课本</button>
+              <button class="btn small ghost" id="bookBtn">🌐 智慧教材</button>
             </div>
           </div>
 
@@ -6381,7 +6381,7 @@ ${recentChat}
 
           <div id="xylPanel" style="margin-top:16px;padding:14px;background:#fff7ed;border:1.5px solid #fdba74;border-radius:14px">
             <div class="row space" style="margin-bottom:10px;align-items:center">
-              <div style="font-size:15.5px;font-weight:900;color:#c2410c">📘 《学与练》同步分层特训（${Course.semester().label} · ${subName(learnState.sub)}）</div>
+              <div style="font-size:15.5px;font-weight:900;color:#c2410c">📘 同步分层特训（${Course.semester().label} · ${subName(learnState.sub)}）</div>
               ${uIdx === curIdx ? (read
                 ? `<span class="pill green" style="font-size:12.5px">✅ 今日预复习已达标</span>`
                 : `<span class="pill orange" style="font-size:12.5px">🎁 完成任意一关即领 +${fmt(Points.val('lessonRead'))} 分</span>`) : ''}
@@ -6390,7 +6390,7 @@ ${recentChat}
               <button type="button" class="btn green" id="xylBase" style="margin:0 8px 8px 0">① 基础过关（6题 · +${fmt(Points.val('lessonRead'))} 分）</button>
               <button type="button" class="btn" id="xylMid" style="margin:0 8px 8px 0">② 能力提升（8题 · +0.08 分）</button>
               <button type="button" class="btn purple" id="xylHard" style="margin:0 8px 8px 0">③ 思维拓展（6题 · +0.10 分）</button>
-              <label class="btn orange" style="margin:0 0 8px 0">📸 拍纸质《学与练》AI批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+              <label class="btn orange" style="margin:0 0 8px 0">📸 拍纸质练习册 AI 批改<input type="file" id="xylPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
             </div>
             <div class="muted" style="font-size:12.5px;margin-top:4px">📌 完成「① 基础过关」即算本科目今日课本预复习通关（解锁下一步作战任务）；②/③ 关正确率 ≥80% 额外再领分层赏金！</div>
             <div id="xylFbBox" class="hidden" style="margin-top:10px"></div>
@@ -6410,20 +6410,20 @@ ${recentChat}
       const lName = u.lessons[li] || '';
       if (window.MAIC) MAIC.openLesson(learnState.sub, subName(learnState.sub), u, false, lName);
     });
-    if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `《学与练·基础过关》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
-    if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'mapop', subject: learnState.sub, missionKey: 'xyl_mid_' + learnState.sub + '_' + u.id, reward: 0.08, passScore: 80, markPreview: true, title: `《学与练·能力提升》${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
-    if ($('#xylHard')) $('#xylHard').onclick = () => startQuiz({ mode: 'mapop', subject: learnState.sub, missionKey: 'xyl_hard_' + learnState.sub + '_' + u.id, reward: 0.10, passScore: 80, markPreview: true, title: `《学与练·思维拓展》${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) });
+    if ($('#xylBase')) $('#xylBase').onclick = () => startQuiz({ mode: 'preview', subject: learnState.sub, title: `同步分层练·基础过关 · ${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 6) });
+    if ($('#xylMid')) $('#xylMid').onclick = () => startQuiz({ mode: 'mapop', subject: learnState.sub, missionKey: 'xyl_mid_' + learnState.sub + '_' + u.id, reward: 0.08, passScore: 80, markPreview: true, title: `同步分层练·能力提升 · ${subName(learnState.sub)} · ${u.title}`, questions: QB.make(learnState.sub, u.id, 8) });
+    if ($('#xylHard')) $('#xylHard').onclick = () => startQuiz({ mode: 'mapop', subject: learnState.sub, missionKey: 'xyl_hard_' + learnState.sub + '_' + u.id, reward: 0.10, passScore: 80, markPreview: true, title: `同步分层练·思维拓展 · ${subName(learnState.sub)} · ${u.title}`, questions: QB.homework(learnState.sub, 6) });
     if ($('#xylPhotoIn')) $('#xylPhotoIn').onchange = async e => {
       const files = e.target.files; if (!files || !files.length) return;
       const box = $('#xylFbBox');
       box.classList.remove('hidden');
-      box.innerHTML = `<div class="muted">🤖 AI 教官正在批改你的《学与练》，请稍等 5~10 秒...</div>`;
+      box.innerHTML = `<div class="muted">🤖 AI 教官正在批改你的纸质练习册，请稍等 5~10 秒...</div>`;
       try {
         const urls = [];
         for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
-        const fb = await AIHelper.checkHomeworkPhoto(`《学与练》${u.title} 同步练习`, subName(learnState.sub), urls);
+        const fb = await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls);
         const gotPrev = Points.lessonRead(learnState.sub);
-        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质《学与练》批改完成，已同步点亮今日预复习并奖励 +${fmt(gotPrev)} 分！</div>` : ''}`;
+        box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质练习批改完成，已同步点亮今日预复习并奖励 +${fmt(gotPrev)} 分！</div>` : ''}`;
       } catch (err) {
         box.innerHTML = `<div style="color:var(--red)">❌ ${esc(err.message)}</div>`;
       }
@@ -6433,7 +6433,7 @@ ${recentChat}
       const fileName = subName(learnState.sub) + '.pdf';
       const local = `../textbooks/${semDir}/${fileName}`;
       if (window.AndroidBridge && window.AndroidBridge.openPdf) {
-        UI.modal(`<h3>📖 打开电子课本（${semDir} · ${subName(learnState.sub)}）</h3>
+        UI.modal(`<h3>🌐 国家中小学智慧教育平台（${semDir} · ${subName(learnState.sub)}）</h3>
           <p><a class="btn green big" style="width:100%;text-align:center" href="${C.officialLinks.platform}" target="_blank">🌐 在线免费看官方正版课本（免下载）</a></p>
           <p class="muted">在国家中小学智慧教育平台选择：小学 → ${Course.gradeLabel()} → ${subName(learnState.sub)} → ${esc(subj.edition)}</p>
           <hr style="border:none;border-top:1px solid var(--border);margin:14px 0">

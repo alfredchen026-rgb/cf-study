@@ -452,7 +452,7 @@
     const vis1Rule = isSimaguang
       ? `第1幕 visual="story_stage", data:{"scene":"simaguang","text":"群儿戏于庭，一儿登瓮，足跌没水中。众皆弃去，光持石击瓮破之，水迸，儿得活。","trans":"一群小孩在庭院里玩耍，一个小孩爬上大水缸，失足掉进水里淹没了。其他小孩都吓得抛下他跑了，只有司马光拿起石头砸破大水缸，水猛地涌出来，小孩得救了。"}`
       : (subKey === 'chinese' || subKey === 'english'
-        ? `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课真实核心原文/句型","trans":"完整白话译文/中文意思","frames":[{"icon":"1️⃣","title":"起因/场景","desc":"20字具体画面"},{"icon":"2️⃣","title":"经过/关键动作","desc":"20字具体画面"},{"icon":"3️⃣","title":"结果/启发","desc":"20字具体画面"}]}（必须填满3个frames，台词里说“看屏幕上的三格分镜”，不要说“看这幅漫画”）`
+        ? `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课真实核心原文/句型","trans":"完整白话译文/中文意思","frames":[{"icon":"🌅","title":"起因/场景","desc":"20字具体画面"},{"icon":"⚡","title":"经过/关键动作","desc":"20字具体画面"},{"icon":"🌟","title":"结果/启发","desc":"20字具体画面"}]}（必须填满3个frames，台词里说“看白板上的三张故事卡片”，不要说“看漫画”或“看分镜”）`
         : (isMathPeri
           ? `第1幕 visual="rect_perimeter", data:{"w":8,"h":5,"unit":"厘米","label":"长方形训练场"}`
           : (isMathFrac
