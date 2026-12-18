@@ -461,6 +461,7 @@
       sw.onclick = () => UI.chooseWeapon();
     }
     $('#sidePoints').innerHTML = `特战积分<br><b>${fmt(s.points.balance)} 分</b><br>连续报到 ${Points.streak()} 天${syncBadgeHtml()}`;
+    if (window.Pet && Pet.mount) Pet.mount();
     const sb = $('#syncBtn');
     if (sb) sb.onclick = () => {
       const fc = Store.getFamilyCode();

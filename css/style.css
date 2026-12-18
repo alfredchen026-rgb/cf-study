@@ -784,6 +784,41 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .maic-qa-item.u { background: rgba(139,92,246,0.22); border: 1px solid rgba(167,139,250,0.45); color: #ede9fe; }
 .maic-qa-item.a { background: rgba(16,185,129,0.16); border: 1px solid rgba(52,211,153,0.45); color: #fef9c3; }
 .maic-qa-item.w { background: rgba(245,158,11,0.15); border: 1px solid rgba(251,191,36,0.4); color: #fde68a; font-size: 12.5px; }
+
+/* 单机版学习桌宠（兼容 iOS 10.3.4，绝不遮挡底部导航） */
+.pet-dock { position: fixed; right: 16px; bottom: 20px; z-index: 60; text-align: right; }
+.pet-dock.mini { right: 12px; }
+.pet-card { position: relative; display: inline-block; width: 76px; background: #fffdf7; border: 2px solid #f59e0b; border-radius: 16px; padding: 5px 5px 4px; box-shadow: 0 6px 18px rgba(15,23,42,0.18); cursor: pointer; text-align: center; }
+.pet-img { width: 62px; height: 62px; border-radius: 12px; display: block; margin: 0 auto; object-fit: cover; -webkit-animation: maicFloat 3s ease-in-out infinite; animation: maicFloat 3s ease-in-out infinite; }
+.pet-badge { font-size: 10.5px; font-weight: 900; color: #92400e; background: #fef3c7; border-radius: 99px; padding: 1px 4px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pet-fold { position: absolute; top: -8px; left: -8px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #cbd5e1; background: #fff; color: #475569; font-size: 14px; font-weight: 900; line-height: 18px; cursor: pointer; padding: 0; }
+.pet-mini-btn { padding: 8px 12px; border-radius: 999px; border: 2px solid #f59e0b; background: #fffdf7; color: #92400e; font-size: 16px; font-weight: 800; box-shadow: 0 4px 12px rgba(15,23,42,0.16); cursor: pointer; font-family: inherit; }
+.pet-mini-t { font-size: 11px; margin-left: 4px; color: #b45309; }
+.pet-timer-pill { margin-top: 3px; font-size: 10px; font-weight: 800; color: #fff; background: #dc2626; border-radius: 99px; padding: 1px 5px; }
+.pet-bubble { position: absolute; right: 0; bottom: 104%; width: 205px; background: #1e293b; color: #fef9c3; font-size: 12px; font-weight: 700; line-height: 1.45; padding: 8px 10px; border-radius: 12px; border: 1.5px solid #f59e0b; box-shadow: 0 6px 16px rgba(0,0,0,0.22); text-align: left; pointer-events: none; }
+.pet-house { text-align: left; }
+.pet-hero { display: flex; align-items: center; background: #f2efe8; border: 1.5px solid #e2ddd0; border-radius: 14px; padding: 10px; margin-bottom: 10px; }
+.pet-hero-img { width: 96px; height: 96px; border-radius: 14px; object-fit: cover; margin-right: 12px; border: 2px solid #f59e0b; background: #f2efe8; flex-shrink: 0; }
+.pet-hero-img.pet-hop { -webkit-animation: maicBounce 0.45s ease-in-out 2; animation: maicBounce 0.45s ease-in-out 2; }
+.pet-hero-info { flex: 1; min-width: 0; }
+.pet-prog { height: 9px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
+.pet-prog > div { height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); border-radius: 99px; }
+.pet-stats { font-size: 12.5px; color: #334155; }
+.pet-stats span { display: inline-block; margin-right: 10px; }
+.pet-say { padding: 8px 11px; border-radius: 10px; background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; font-size: 13px; font-weight: 700; line-height: 1.5; }
+.pet-evo-row { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.pet-evo-card { width: 18.8%; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 5px 3px; text-align: center; margin-bottom: 6px; }
+.pet-evo-card img { width: 100%; border-radius: 7px; display: block; margin-bottom: 3px; }
+.pet-evo-card.lock img { opacity: 0.35; -webkit-filter: grayscale(100%); filter: grayscale(100%); }
+.pet-evo-card.cur { border-color: #f59e0b; background: #fffbeb; box-shadow: 0 0 0 2px rgba(245,158,11,0.28); }
+.pet-evo-lv { font-size: 10.5px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pet-evo-req { font-size: 10px; color: #64748b; margin-top: 1px; }
+@media (max-width: 820px) {
+  .pet-dock { bottom: 82px; right: 10px; }
+  .pet-card { width: 68px; }
+  .pet-img { width: 54px; height: 54px; }
+  .pet-evo-card { width: 31.5%; }
+}
 @media (max-width: 560px) {
   .maic-agent { padding: 5px 5px; margin-right: 4px; }
   .maic-agent img { width: 28px; height: 28px; margin-right: 5px; }

@@ -122,6 +122,9 @@
       Store.save();
       if (!silent && window.UI) UI.toast((pts > 0 ? '+' : '') + fmt(pts) + ' 积分（' + fmt(Math.abs(pts)) + '）　' + (note || RULES[rule].name), 'points');
       Points.checkBadges();
+      if (pts > 0 && rule !== 'redeem' && window.Pet && Pet.onTaskReward) {
+        try { Pet.onTaskReward(); } catch (e) {}
+      }
       listeners.forEach(f => f());
       return pts;
     },
