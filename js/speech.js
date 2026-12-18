@@ -90,39 +90,52 @@
       return startBuf(ttsBufferCache.get(url));
     }
 
-    try {
-      const xhr = new XMLHttpRequest();
-      activeXhr = xhr;
-      xhr.open('GET', url, true);
-      xhr.responseType = 'arraybuffer';
-      xhr.timeout = 8000;
-      xhr.onload = () => {
-        if (activeXhr === xhr) activeXhr = null;
-        if (token !== playToken) return;
-        if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300) {
-          return onFail('http_' + xhr.status);
-        }
-        try {
-          ctx.decodeAudioData(
-            xhr.response.slice(0),
-            (audioBuf) => {
-              if (token !== playToken) return;
-              if (ttsBufferCache.size >= 40) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
-              ttsBufferCache.set(url, audioBuf);
-              startBuf(audioBuf);
-            },
-            () => onFail('decode')
-          );
-        } catch (e) {
-          onFail('decode_ex');
-        }
-      };
-      xhr.onerror = () => { if (activeXhr === xhr) activeXhr = null; onFail('xhr_err'); };
-      xhr.ontimeout = () => { if (activeXhr === xhr) activeXhr = null; onFail('timeout'); };
-      xhr.send();
-    } catch (e) {
-      onFail('send_ex');
-    }
+    const attemptLoad = (retryLeft) => {
+      if (token !== playToken) return;
+      try {
+        const xhr = new XMLHttpRequest();
+        activeXhr = xhr;
+        xhr.open('GET', url, true);
+        xhr.responseType = 'arraybuffer';
+        xhr.timeout = 10000;
+        const handleErr = (code) => {
+          if (activeXhr === xhr) activeXhr = null;
+          if (token !== playToken) return;
+          if (retryLeft > 0) {
+            setTimeout(() => attemptLoad(retryLeft - 1), 350);
+          } else {
+            onFail(code);
+          }
+        };
+        xhr.onload = () => {
+          if (activeXhr === xhr) activeXhr = null;
+          if (token !== playToken) return;
+          if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300) {
+            return handleErr('http_' + xhr.status);
+          }
+          try {
+            ctx.decodeAudioData(
+              xhr.response.slice(0),
+              (audioBuf) => {
+                if (token !== playToken) return;
+                if (ttsBufferCache.size >= 60) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
+                ttsBufferCache.set(url, audioBuf);
+                startBuf(audioBuf);
+              },
+              () => handleErr('decode')
+            );
+          } catch (e) {
+            handleErr('decode_ex');
+          }
+        };
+        xhr.onerror = () => handleErr('xhr_err');
+        xhr.ontimeout = () => handleErr('timeout');
+        xhr.send();
+      } catch (e) {
+        onFail('send_ex');
+      }
+    };
+    attemptLoad(1);
   }
 
   function stripEmojiSafe(str) {
@@ -177,7 +190,7 @@
       // 云端微软神经语音（cf-sync?action=tts）走 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版)，
       // 100% 兼容 iOS 10.3.4 Safari，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！
       if (url.indexOf('action=tts') !== -1) {
-        activeWatchdog = setTimeout(() => failNext(), 9500);
+        activeWatchdog = setTimeout(() => failNext(), 16000);
         playCloudTtsWebAudio(
           url,
           rate,
@@ -245,6 +258,34 @@
     canRecord: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder),
     getAccent() { return accent; },
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
+
+    /** 后台静默预加载并解码下一轮微软真人语音，确保多角色接力对话 0 延迟不落兜底 */
+    prefetch(text, role) {
+      const clean = stripEmojiSafe(text);
+      if (!clean || !ttsCtx) return;
+      const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
+      const zhRate = zhRole === 'wolf' ? 4 : -4;
+      const CB_TTS = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync?action=tts';
+      const chunk = clean.length > 75 ? clean.slice(0, 75) : clean;
+      const url = CB_TTS + '&role=' + zhRole + '&rate=' + zhRate + '&text=' + encodeURIComponent(chunk);
+      if (ttsBufferCache.has(url)) return;
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.responseType = 'arraybuffer';
+        xhr.timeout = 9000;
+        xhr.onload = () => {
+          if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300 || !ttsCtx) return;
+          try {
+            ttsCtx.decodeAudioData(xhr.response.slice(0), (audioBuf) => {
+              if (ttsBufferCache.size >= 60) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
+              ttsBufferCache.set(url, audioBuf);
+            }, () => {});
+          } catch (e) {}
+        };
+        xhr.send();
+      } catch (e) {}
+    },
 
     /** 英语优先微软真人美/英音（有道/百度自动兜底）；中文优先微软真人多角色音色（weilong云希男师 / wolf云夏少年 / stinger晓晓温柔女师），断网自动回退本地语音 */
     speak(text, lang, rate, role, onComplete) {

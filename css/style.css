@@ -764,6 +764,26 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .maic-anim-splash { -webkit-animation: maicSplash 1.2s ease-in-out infinite; animation: maicSplash 1.2s ease-in-out infinite; transform-origin: center; }
 .maic-anim-shake { -webkit-animation: maicShake 0.6s ease-in-out infinite; animation: maicShake 0.6s ease-in-out infinite; }
 .maic-anim-fly { -webkit-animation: maicFly 1.8s ease-out infinite; animation: maicFly 1.8s ease-out infinite; }
+.maic-laser { position: relative; box-shadow: 0 0 0 2px #facc15, 0 0 14px rgba(250,204,21,0.45) !important; border-color: #facc15 !important; }
+.maic-laser-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px #ef4444; margin-right: 6px; vertical-align: middle; -webkit-animation: maicSplash 0.9s ease-in-out infinite; animation: maicSplash 0.9s ease-in-out infinite; }
+.maic-picker { width: 100%; text-align: left; }
+.maic-pick-btn { display: block; width: 100%; text-align: left; padding: 11px 13px; margin-bottom: 8px; border-radius: 11px; border: 1.5px solid rgba(56,189,248,0.45); background: rgba(15,23,42,0.72); color: #f8fafc; font-size: 14.5px; font-weight: 800; cursor: pointer; font-family: inherit; }
+.maic-pick-btn:hover { background: rgba(30,58,95,0.9); border-color: #38bdf8; }
+.maic-pick-btn small { display: block; font-size: 12px; font-weight: 600; color: #94a3b8; margin-top: 2px; }
+.maic-match-grid { display: flex; justify-content: space-between; width: 100%; }
+.maic-match-col { width: 48%; }
+.maic-mcard { display: block; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 7px; border-radius: 9px; border: 1.5px solid rgba(56,189,248,0.5); background: rgba(15,23,42,0.78); color: #e2e8f0; font-size: 13px; font-weight: 800; cursor: pointer; font-family: inherit; line-height: 1.35; }
+.maic-mcard.sel { background: #1d4ed8; border-color: #93c5fd; color: #fff; }
+.maic-mcard.ok { background: rgba(16,185,129,0.28); border-color: #34d399; color: #6ee7b7; }
+.maic-mcard.err { background: rgba(239,68,68,0.3); border-color: #fca5a5; color: #fecaca; }
+.maic-trans-box { margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.45); color: #e0f2fe; font-size: 13px; line-height: 1.6; text-align: left; }
+.maic-math-box { width: 100%; background: #0f172a; border-radius: 12px; border: 1.5px solid rgba(52,211,153,0.4); padding: 10px; text-align: center; }
+.maic-math-box svg { width: 100%; max-width: 420px; height: auto; display: block; margin: 0 auto; }
+.maic-qa-hist { max-height: 185px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-bottom: 8px; }
+.maic-qa-item { padding: 7px 10px; border-radius: 9px; margin-bottom: 6px; font-size: 13.5px; line-height: 1.55; }
+.maic-qa-item.u { background: rgba(139,92,246,0.22); border: 1px solid rgba(167,139,250,0.45); color: #ede9fe; }
+.maic-qa-item.a { background: rgba(16,185,129,0.16); border: 1px solid rgba(52,211,153,0.45); color: #fef9c3; }
+.maic-qa-item.w { background: rgba(245,158,11,0.15); border: 1px solid rgba(251,191,36,0.4); color: #fde68a; font-size: 12.5px; }
 @media (max-width: 560px) {
   .maic-agent { padding: 5px 5px; margin-right: 4px; }
   .maic-agent img { width: 28px; height: 28px; margin-right: 5px; }
