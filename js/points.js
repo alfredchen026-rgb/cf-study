@@ -160,20 +160,90 @@
       return { base, bonus, total: round2(base + bonus) };
     },
 
-    /** 今日作业完成率（百分比 0~100）：按【学校作业 + 拓展作业】实际完成项数 / 总项数计算，必须全部做完才为 100% */
-    homeworkPlanRate(date) {
+    /** 4 地图线性主线闯关状态机（平日 9 步 / 周六日 10 步，严格按顺序解锁，全通撤离 = 100% 作业完成率） */
+    campaignProgress(date) {
       const today = Store.today();
       const d = date || today;
-      const p = (d === today && Store.plan) ? Store.plan(today) : (Store.state.schoolPlan && Store.state.schoolPlan[d]);
-      if (!p) return 0;
+      const s = S();
+      const day = s.daily[d] || { homework: {}, flags: {} };
+      const flags = day.flags || {};
+      const subs = window.Course ? Course.enabledSubjects() : ['chinese', 'math', 'english', 'science'];
+      const p = (d === today && Store.plan) ? Store.plan(today) : (s.schoolPlan && s.schoolPlan[d]) || { school: [], extra: [] };
       const sch = Array.isArray(p.school) ? p.school : [];
       const ext = Array.isArray(p.extra) ? p.extra : [];
-      const total = sch.length + ext.length;
-      if (!total) return 0;
-      const done = sch.filter(x => x && x.done).length + ext.filter(x => x && x.done).length;
-      if (done <= 0) return 0;
-      if (done >= total) return 100;
-      return Math.min(99, Math.round(done / total * 100));
+      const schDone = sch.filter(x => x && x.done).length;
+      const extDone = ext.filter(x => x && x.done).length;
+      const prevDone = subs.filter(sub => flags.lesson && flags.lesson[sub]).length;
+      const syncDone = subs.filter(sub => day.homework && day.homework[sub] && day.homework[sub].submitted).length;
+      const rep = s.repeatStats && s.repeatStats[d];
+      const repCount = rep ? (rep.count || 0) : 0;
+      const oralDone = !!(flags.oralPlayed || flags.oralPts > 0);
+      const examDone = !!flags.examPlayed;
+      const misCount = d === today ? (Array.isArray(s.mistakes) ? s.mistakes.length : 0) : 0;
+      const dow = new Date(d + 'T00:00:00').getDay();
+      const isWeekend = (dow === 0 || dow === 6);
+
+      const rawSteps = [
+        { id: 'checkin', map: 'dam', num: '①', name: '战前签到', rawDone: s.checkins.includes(d), label: s.checkins.includes(d) ? '① 战前签到 ✅' : '① 战前签到' },
+        { id: 'preview', map: 'dam', num: '②', name: '课本预复习', rawDone: subs.length > 0 && prevDone >= subs.length, label: `② 课本预复习 ${prevDone}/${subs.length}`, prevDone, subsLen: subs.length },
+        { id: 'school',  map: 'valley', num: '③', name: '学校作业', rawDone: sch.length === 0 || schDone >= sch.length, autoPass: sch.length === 0, label: sch.length ? `③ 学校作业 ${schDone}/${sch.length}` : '③ 学校作业(免填)', schDone, schTotal: sch.length },
+        { id: 'extra',   map: 'valley', num: '④', name: '拓展作业', rawDone: ext.length === 0 || extDone >= ext.length, autoPass: ext.length === 0, label: `④ 拓展作业 ${extDone}/${ext.length}`, extDone, extTotal: ext.length },
+        { id: 'sync',    map: 'bakkesh', num: '⑤', name: '同步巩固', rawDone: subs.length > 0 && syncDone >= subs.length, label: `⑤ 同步巩固 ${syncDone}/${subs.length}`, syncDone, subsLen: subs.length },
+        { id: 'oral',    map: 'bakkesh', num: '⑥', name: '极速口算', rawDone: oralDone, label: oralDone ? '⑥ 极速口算 ✅' : '⑥ 极速口算' },
+        { id: 'repeat',  map: 'bakkesh', num: '⑦', name: '英语复读', rawDone: repCount >= 10, label: `⑦ 英语复读 ${Math.min(repCount, 10)}/10`, repCount }
+      ];
+      if (isWeekend) {
+        rawSteps.push({ id: 'exam', map: 'space', num: '⑧', name: '考卷实战', rawDone: examDone, label: examDone ? '⑧ 考卷实战 ✅' : '⑧ 周末考卷实战' });
+      }
+      rawSteps.push({
+        id: 'mistakes', map: 'space', num: isWeekend ? '⑨' : '⑧', name: '错题排雷',
+        rawDone: d === today ? (misCount === 0 || !!flags.mistakesCleared) : !!flags.mistakesCleared,
+        autoPass: d === today && misCount === 0,
+        label: misCount > 0 ? `${isWeekend ? '⑨' : '⑧'} 错题排雷 ${misCount}题` : `${isWeekend ? '⑨' : '⑧'} 错题排雷(0错题)`,
+        misCount
+      });
+      rawSteps.push({
+        id: 'extract', map: 'space', num: isWeekend ? '⑩' : '⑨', name: '撤离领赏金',
+        rawDone: !!flags.extracted,
+        label: flags.extracted ? `${isWeekend ? '⑩' : '⑨'} 已撤离领奖 ✅` : `${isWeekend ? '⑩' : '⑨'} 撤离领赏金`
+      });
+
+      let firstUndone = null;
+      const steps = rawSteps.map(st => {
+        const unlocked = !firstUndone;
+        // 自动放行项（如无校内作业或 0 错题）仅在解锁到本步时才自动点亮，避免一早未签到就虚高显示完成率
+        const done = st.autoPass ? (unlocked && st.rawDone) : (unlocked && st.rawDone);
+        const lockedBy = firstUndone;
+        if (!done && !firstUndone) firstUndone = st;
+        return Object.assign({}, st, { unlocked, done, lockedBy });
+      });
+
+      const doneCount = steps.filter(x => x.done).length;
+      const totalCount = steps.length;
+      const rate = doneCount <= 0 ? 0 : (doneCount >= totalCount ? 100 : Math.min(99, Math.round(doneCount / totalCount * 100)));
+      const mapOrder = ['dam', 'valley', 'bakkesh', 'space'];
+      const mapStatus = {};
+      mapOrder.forEach(mid => {
+        const ms = steps.filter(x => x.map === mid);
+        const allDone = ms.length > 0 && ms.every(x => x.done);
+        const anyUnlocked = ms.some(x => x.unlocked);
+        mapStatus[mid] = {
+          done: allDone,
+          unlocked: anyUnlocked,
+          cleared: ms.filter(x => x.done).length,
+          total: ms.length
+        };
+      });
+      const activeStep = steps.find(x => !x.done) || steps[steps.length - 1];
+      const activeMapId = activeStep ? activeStep.map : 'space';
+      const byId = {};
+      steps.forEach(x => { byId[x.id] = x; });
+      return { date: d, isWeekend, steps, byId, doneCount, totalCount, rate, mapStatus, activeStep, activeMapId };
+    },
+
+    /** 今日作业完成率（百分比 0~100）：完成 4 张地图全部主线任务并撤离才算 100% */
+    homeworkPlanRate(date) {
+      return Points.campaignProgress(date).rate;
     },
 
     /** 今日软件同步巩固题完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算 */
@@ -279,6 +349,7 @@
     },
     examSubmitted(paperId, subject, score, title) {
       const s = S(); const rec = s.exams[paperId];
+      Store.day().flags.examPlayed = true;
       let got = 0;
       if (!rec) {
         s.exams[paperId] = { first: score, best: score, attempts: 1, date: Store.today(), subject, title };

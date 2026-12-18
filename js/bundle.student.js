@@ -2671,23 +2671,23 @@ BANK.science = {
       return words.concat(sents); // 单词为主，单词排在前面，句子排在后面
     },
 
-    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本（统一 6-8 题） ---------------- */
+    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本 ---------------- */
     MAP_MISSIONS: {
       dam: {
-        conf:   { name: '大坝基础巩固', count: 6, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（6题，≥80%通关）' },
-        secret: { name: '大坝易错提速', count: 6, pass: 85, reward: 0.08, desc: '本单元语/数/英易错变式（6题，≥85%通关）' }
+        conf:   { name: '大坝基础巩固', count: 5, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（5题，≥80%通关）' },
+        secret: { name: '大坝易错提速', count: 5, pass: 80, reward: 0.08, desc: '本单元语/数/英易错提速（5题，≥80%通关）' }
       },
       valley: {
-        conf:   { name: '溪谷能力提升', count: 7, pass: 80, reward: 0.08, desc: '语/数/英同步能力提升（7题，≥80%通关）' },
-        secret: { name: '溪谷综合拉练', count: 7, pass: 85, reward: 0.12, desc: '已学多单元综合拉练（7题，≥85%通关）' }
+        conf:   { name: '溪谷能力提升', count: 5, pass: 80, reward: 0.08, desc: '本单元语/数/英能力提升（5题，≥80%通关）' },
+        secret: { name: '溪谷综合拉练', count: 5, pass: 80, reward: 0.12, desc: '本单元全科综合拉练（5题，≥80%通关）' }
       },
       bakkesh: {
-        conf:   { name: '巴克什思维攻坚', count: 7, pass: 85, reward: 0.10, desc: '跨单元综合攻坚训练（7题，≥85%通关）' },
-        secret: { name: '尖塔数科突围', count: 7, pass: 90, reward: 0.15, desc: '数学应用 + 科学探究突围（7题，≥90%通关）' }
+        conf:   { name: '巴克什思维攻坚', count: 5, pass: 80, reward: 0.10, desc: '跨单元（当前+已学）混合攻坚（5题，≥80%通关）' },
+        secret: { name: '尖塔数科突围', count: 5, pass: 80, reward: 0.15, desc: '数学+科学高阶应用突围（5题，≥80%通关）' }
       },
       space: {
-        conf:   { name: '航天超前侦察', count: 8, pass: 85, reward: 0.15, desc: '含下一单元超纲基础题 + 课本页码秘诀（8题，≥85%通关）' },
-        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日 1 道精选小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
+        conf:   { name: '航天超前侦察', count: 2, pass: 100, reward: 0.15, desc: '下一单元超纲基础题 + 课本页码秘诀（2题，全对通关）' },
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
       }
     },
 
@@ -2720,34 +2720,32 @@ BANK.science = {
 
       if (mapId === 'dam' && mode === 'conf') {
         addFrom('chinese', Course.unitIndex('chinese'), 3);
-        addFrom('math', Course.unitIndex('math'), 3);
+        addFrom('math', Course.unitIndex('math'), 2);
       } else if (mapId === 'dam' && mode === 'secret') {
         addFrom('chinese', Course.unitIndex('chinese'), 2);
         addFrom('math', Course.unitIndex('math'), 2);
-        addFrom('english', Course.unitIndex('english'), 2);
+        addFrom('english', Course.unitIndex('english'), 1);
       } else if (mapId === 'valley' && mode === 'conf') {
-        addFrom('english', Course.unitIndex('english'), 3);
+        addFrom('english', Course.unitIndex('english'), 2);
         addFrom('chinese', Course.unitIndex('chinese'), 2);
-        addFrom('math', Course.unitIndex('math'), 2);
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'valley' && mode === 'secret') {
-        subs.forEach(sub => {
-          const cur = Course.unitIndex(sub);
-          const pickIdx = cur > 0 ? Math.floor(Math.random() * (cur + 1)) : 0;
-          addFrom(sub, pickIdx, 2);
-        });
+        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'bakkesh' && mode === 'conf') {
         subs.forEach(sub => {
           const cur = Course.unitIndex(sub);
-          const prevIdx = Math.max(0, cur - 1);
-          addFrom(sub, cur, 1);
-          addFrom(sub, prevIdx, 1);
+          const pickIdx = cur > 0 ? Math.max(0, cur - 1) : 0;
+          addFrom(sub, pickIdx, 1);
         });
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'bakkesh' && mode === 'secret') {
-        addFrom('math', Course.unitIndex('math'), 4);
-        addFrom('science', Course.unitIndex('science'), 3);
+        addFrom('math', Course.unitIndex('math'), 3);
+        addFrom('science', Course.unitIndex('science'), 2);
       } else if (mapId === 'space' && mode === 'conf') {
-        // 航天基地 · 机密行动：4 道下一单元超纲基础题（带课本页码通关秘诀） + 4 道当前综合题
-        subs.forEach(sub => {
+        // 航天基地 · 机密行动：2 道下一单元超纲基础题（带课本页码通关秘诀）
+        const pickedSubs = shuffle(subs.slice()).slice(0, 2);
+        pickedSubs.forEach(sub => {
           const cur = Course.unitIndex(sub);
           const units = Course.subject(sub).units;
           const nextIdx = Math.min(units.length - 1, cur + 1);
@@ -2756,7 +2754,6 @@ BANK.science = {
             hint: `📖 通关秘诀（超前侦察）：这是一道超纲预习题！翻开《${subCn(sub)}》课本 ${estPage(sub, idx, total)}《${u.title}》就能找到答案线索！`
           }));
         });
-        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
       } else if (mapId === 'space' && mode === 'secret') {
         // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
         if (BANK.olympiad) {
@@ -2944,20 +2941,90 @@ BANK.science = {
       return { base, bonus, total: round2(base + bonus) };
     },
 
-    /** 今日作业完成率（百分比 0~100）：按【学校作业 + 拓展作业】实际完成项数 / 总项数计算，必须全部做完才为 100% */
-    homeworkPlanRate(date) {
+    /** 4 地图线性主线闯关状态机（平日 9 步 / 周六日 10 步，严格按顺序解锁，全通撤离 = 100% 作业完成率） */
+    campaignProgress(date) {
       const today = Store.today();
       const d = date || today;
-      const p = (d === today && Store.plan) ? Store.plan(today) : (Store.state.schoolPlan && Store.state.schoolPlan[d]);
-      if (!p) return 0;
+      const s = S();
+      const day = s.daily[d] || { homework: {}, flags: {} };
+      const flags = day.flags || {};
+      const subs = window.Course ? Course.enabledSubjects() : ['chinese', 'math', 'english', 'science'];
+      const p = (d === today && Store.plan) ? Store.plan(today) : (s.schoolPlan && s.schoolPlan[d]) || { school: [], extra: [] };
       const sch = Array.isArray(p.school) ? p.school : [];
       const ext = Array.isArray(p.extra) ? p.extra : [];
-      const total = sch.length + ext.length;
-      if (!total) return 0;
-      const done = sch.filter(x => x && x.done).length + ext.filter(x => x && x.done).length;
-      if (done <= 0) return 0;
-      if (done >= total) return 100;
-      return Math.min(99, Math.round(done / total * 100));
+      const schDone = sch.filter(x => x && x.done).length;
+      const extDone = ext.filter(x => x && x.done).length;
+      const prevDone = subs.filter(sub => flags.lesson && flags.lesson[sub]).length;
+      const syncDone = subs.filter(sub => day.homework && day.homework[sub] && day.homework[sub].submitted).length;
+      const rep = s.repeatStats && s.repeatStats[d];
+      const repCount = rep ? (rep.count || 0) : 0;
+      const oralDone = !!(flags.oralPlayed || flags.oralPts > 0);
+      const examDone = !!flags.examPlayed;
+      const misCount = d === today ? (Array.isArray(s.mistakes) ? s.mistakes.length : 0) : 0;
+      const dow = new Date(d + 'T00:00:00').getDay();
+      const isWeekend = (dow === 0 || dow === 6);
+
+      const rawSteps = [
+        { id: 'checkin', map: 'dam', num: '①', name: '战前签到', rawDone: s.checkins.includes(d), label: s.checkins.includes(d) ? '① 战前签到 ✅' : '① 战前签到' },
+        { id: 'preview', map: 'dam', num: '②', name: '课本预复习', rawDone: subs.length > 0 && prevDone >= subs.length, label: `② 课本预复习 ${prevDone}/${subs.length}`, prevDone, subsLen: subs.length },
+        { id: 'school',  map: 'valley', num: '③', name: '学校作业', rawDone: sch.length === 0 || schDone >= sch.length, autoPass: sch.length === 0, label: sch.length ? `③ 学校作业 ${schDone}/${sch.length}` : '③ 学校作业(免填)', schDone, schTotal: sch.length },
+        { id: 'extra',   map: 'valley', num: '④', name: '拓展作业', rawDone: ext.length === 0 || extDone >= ext.length, autoPass: ext.length === 0, label: `④ 拓展作业 ${extDone}/${ext.length}`, extDone, extTotal: ext.length },
+        { id: 'sync',    map: 'bakkesh', num: '⑤', name: '同步巩固', rawDone: subs.length > 0 && syncDone >= subs.length, label: `⑤ 同步巩固 ${syncDone}/${subs.length}`, syncDone, subsLen: subs.length },
+        { id: 'oral',    map: 'bakkesh', num: '⑥', name: '极速口算', rawDone: oralDone, label: oralDone ? '⑥ 极速口算 ✅' : '⑥ 极速口算' },
+        { id: 'repeat',  map: 'bakkesh', num: '⑦', name: '英语复读', rawDone: repCount >= 10, label: `⑦ 英语复读 ${Math.min(repCount, 10)}/10`, repCount }
+      ];
+      if (isWeekend) {
+        rawSteps.push({ id: 'exam', map: 'space', num: '⑧', name: '考卷实战', rawDone: examDone, label: examDone ? '⑧ 考卷实战 ✅' : '⑧ 周末考卷实战' });
+      }
+      rawSteps.push({
+        id: 'mistakes', map: 'space', num: isWeekend ? '⑨' : '⑧', name: '错题排雷',
+        rawDone: d === today ? (misCount === 0 || !!flags.mistakesCleared) : !!flags.mistakesCleared,
+        autoPass: d === today && misCount === 0,
+        label: misCount > 0 ? `${isWeekend ? '⑨' : '⑧'} 错题排雷 ${misCount}题` : `${isWeekend ? '⑨' : '⑧'} 错题排雷(0错题)`,
+        misCount
+      });
+      rawSteps.push({
+        id: 'extract', map: 'space', num: isWeekend ? '⑩' : '⑨', name: '撤离领赏金',
+        rawDone: !!flags.extracted,
+        label: flags.extracted ? `${isWeekend ? '⑩' : '⑨'} 已撤离领奖 ✅` : `${isWeekend ? '⑩' : '⑨'} 撤离领赏金`
+      });
+
+      let firstUndone = null;
+      const steps = rawSteps.map(st => {
+        const unlocked = !firstUndone;
+        // 自动放行项（如无校内作业或 0 错题）仅在解锁到本步时才自动点亮，避免一早未签到就虚高显示完成率
+        const done = st.autoPass ? (unlocked && st.rawDone) : (unlocked && st.rawDone);
+        const lockedBy = firstUndone;
+        if (!done && !firstUndone) firstUndone = st;
+        return Object.assign({}, st, { unlocked, done, lockedBy });
+      });
+
+      const doneCount = steps.filter(x => x.done).length;
+      const totalCount = steps.length;
+      const rate = doneCount <= 0 ? 0 : (doneCount >= totalCount ? 100 : Math.min(99, Math.round(doneCount / totalCount * 100)));
+      const mapOrder = ['dam', 'valley', 'bakkesh', 'space'];
+      const mapStatus = {};
+      mapOrder.forEach(mid => {
+        const ms = steps.filter(x => x.map === mid);
+        const allDone = ms.length > 0 && ms.every(x => x.done);
+        const anyUnlocked = ms.some(x => x.unlocked);
+        mapStatus[mid] = {
+          done: allDone,
+          unlocked: anyUnlocked,
+          cleared: ms.filter(x => x.done).length,
+          total: ms.length
+        };
+      });
+      const activeStep = steps.find(x => !x.done) || steps[steps.length - 1];
+      const activeMapId = activeStep ? activeStep.map : 'space';
+      const byId = {};
+      steps.forEach(x => { byId[x.id] = x; });
+      return { date: d, isWeekend, steps, byId, doneCount, totalCount, rate, mapStatus, activeStep, activeMapId };
+    },
+
+    /** 今日作业完成率（百分比 0~100）：完成 4 张地图全部主线任务并撤离才算 100% */
+    homeworkPlanRate(date) {
+      return Points.campaignProgress(date).rate;
     },
 
     /** 今日软件同步巩固题完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算 */
@@ -3063,6 +3130,7 @@ BANK.science = {
     },
     examSubmitted(paperId, subject, score, title) {
       const s = S(); const rec = s.exams[paperId];
+      Store.day().flags.examPlayed = true;
       let got = 0;
       if (!rec) {
         s.exams[paperId] = { first: score, best: score, attempts: 1, date: Store.today(), subject, title };
@@ -5027,13 +5095,14 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
   /* ================= 首页：作战指挥部 ================= */
   routes.home = v => {
     const s = Store.state, today = Store.today(), day = Store.day(), av = curAvatar();
-    const checked = s.checkins.includes(today);
     const lv = Points.level();
     const pct = lv.next ? Math.min(100, Math.round((lv.seasonPts - lv.min) / (lv.next[0] - lv.min) * 100)) : 100;
-    const rate = Points.completionRate();
-    const rep = s.repeatStats[today];
+    const camp = Points.campaignProgress();
+    const rate = camp.rate;
     const hour = new Date().getHours();
     const hello = hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
+    // 默认自动定位到当前正在闯关的那张地图
+    let activeViewMapId = camp.activeMapId;
     v.innerHTML = `
       ${!Store.getFamilyCode() ? `<div class="card" id="inlineBindCard" style="margin-bottom:14px;background:#f0fdf4;border:2px solid #22c55e">
         <div class="row space" style="gap:10px">
@@ -5067,12 +5136,14 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
         <div class="cf-banner-left">
           <div>
             <div class="cf-tag">🔺 ${esc(av.name)} · ${lv.name} · 🔫 ${esc(curWeapon().name)}</div>
-            <h1>${hello}，${esc(s.profile.name)}！准备空降特训！</h1>
-            <div class="sub">${today} · ${Course.semester().label} · 第 ${Course.weekNo()} 周 · 每日目标：稳赚 ¥1.00 赏金</div>
+            <h1>${hello}，${esc(s.profile.name)}！按地图顺序闯关领赏金！</h1>
+            <div class="sub">${today}${camp.isWeekend ? '（周末特训）' : ''} · ${Course.semester().label} · 主线进度 ${camp.doneCount}/${camp.totalCount} 步（作业完成率 ${rate}%）</div>
           </div>
         </div>
         <div class="cf-banner-right">
-          <button class="btn ${checked ? 'ghost' : 'orange'}" id="checkinBtn" ${checked ? 'disabled' : ''}>${checked ? '✅ 已报到' : '🎯 战前签到 +¥' + fmt(Points.val('checkin'))}</button>
+          <div style="text-align:right;font-size:12.5px;color:#fde68a;font-weight:700;background:rgba(15,23,42,0.55);padding:6px 10px;border-radius:10px;border:1px solid rgba(251,191,36,0.35)">
+            ${rate === 100 ? '🏆 今日全图通关！' : `🎯 下一步：${camp.activeStep.num} ${esc(camp.activeStep.name)}`}
+          </div>
           <img class="cf-hero-img" id="heroSwitch" src="${av.img}" alt="${esc(av.name)}" title="点击更换三角洲特战干员">
         </div>
       </div>
@@ -5092,7 +5163,6 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       await Store.switchChild(b.dataset.pickChild);
       go('home');
     });
-    $('#checkinBtn').onclick = () => { Points.checkin(); go('home'); };
     if ($('#inlineFamilyBtn')) {
       $('#inlineFamilyBtn').onclick = async () => {
         const c = ($('#inlineFamilyIn').value || '').trim();
@@ -5104,71 +5174,61 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       };
     }
     $('#heroSwitch').onclick = () => UI.chooseAvatar();
+
+    const pinMeta = {
+      checkin:  { cls: 'preview', ico: '🎯', run: () => { Points.checkin(); go('home'); } },
+      preview:  { cls: 'preview', ico: '📖', run: () => {
+        const subs = Course.enabledSubjects();
+        const nextUnprev = subs.find(sub => !(day.flags.lesson && day.flags.lesson[sub])) || subs[0];
+        go('learn', nextUnprev);
+      } },
+      school:   { cls: 'school',  ico: '🏫', run: () => go('homework', 'school') },
+      extra:    { cls: 'sync',    ico: '🚀', run: () => go('homework', 'extra') },
+      sync:     { cls: 'sync',    ico: '⚔️', run: () => go('homework', 'sync') },
+      oral:     { cls: 'special', ico: '⚡', run: () => go('oral') },
+      repeat:   { cls: 'special', ico: '🎧', run: () => go('repeat') },
+      exam:     { cls: 'school',  ico: '📝', run: () => go('exam') },
+      mistakes: { cls: 'special', ico: '💣', run: () => go('mistakes') },
+      extract:  { cls: 'extract', ico: '🚁', run: () => {
+        Store.day().flags.extracted = true;
+        Store.save();
+        UI.celebrateExtract('全战区 4 大地图', Points.todayPoints());
+        go('home');
+      } }
+    };
+
     const renderTacticalMap = () => {
       const box = $('#tacticalMapBox');
       if (!box) return;
-      const mp = getCurMap();
-      const subs = Course.enabledSubjects();
-      const plan = Store.plan();
-      const schoolTotal = plan.school.length;
-      const schoolDone = plan.school.filter(x => x.done).length;
-      const schoolOk = schoolTotal > 0 && schoolDone === schoolTotal;
-      const prevDone = subs.filter(sub => day.flags.lesson && day.flags.lesson[sub]).length;
-      const prevOk = prevDone >= subs.length;
-      const nextUnprev = subs.find(sub => !(day.flags.lesson && day.flags.lesson[sub])) || subs[0];
-      const syncDone = subs.filter(sub => day.homework[sub] && day.homework[sub].submitted).length;
-      const syncOk = syncDone >= subs.length;
-      const repCount = rep ? rep.count : 0;
-      const repOk = repCount >= 3;
-      const misCount = s.mistakes.length;
-      const oralBest = s.oral.best || 0;
-      const oralPlayedToday = !!(day.flags && (day.flags.oralPlayed || day.flags.oralPts > 0));
-      const specOk = misCount === 0 && oralPlayedToday;
-      const totalPins = schoolTotal > 0 ? 5 : 4;
-      const cleared = (schoolOk ? 1 : 0) + (prevOk ? 1 : 0) + (syncOk ? 1 : 0) + (repOk ? 1 : 0) + (specOk ? 1 : 0);
-      const canExtract = (schoolTotal === 0 || schoolOk) && prevOk && syncOk;
-
-      const pins = [
-        {
-          id: 'school', x: 18, y: 27, cls: 'school' + (schoolOk ? ' done' : ''),
-          ico: schoolOk ? '✅' : '🏫',
-          label: schoolTotal ? `学校作业 ${schoolDone}/${schoolTotal}` : '学校作业(待发布)',
-          act: () => go('homework')
-        },
-        {
-          id: 'preview', x: 48, y: 24, cls: 'preview' + (prevOk ? ' done' : ''),
-          ico: prevOk ? '✅' : '📖',
-          label: `课本预习 ${prevDone}/${subs.length}`,
-          act: () => go('learn', nextUnprev)
-        },
-        {
-          id: 'sync', x: 77, y: 28, cls: 'sync' + (syncOk ? ' done' : ''),
-          ico: syncOk ? '✅' : (prevDone === 0 ? '🔒' : '⚔️'),
-          label: prevDone === 0 ? '同步题(先预习)' : `同步作战 ${syncDone}/${subs.length}`,
-          act: () => go('homework')
-        },
-        {
-          id: 'repeat', x: 22, y: 74, cls: 'special' + (repOk ? ' done' : ''),
-          ico: repOk ? '✅' : '🎧',
-          label: `英语复读 ${repCount}句`,
-          act: () => go('repeat')
-        },
-        {
-          id: 'special', x: 52, y: 74, cls: 'special' + (specOk ? ' done' : ''),
-          ico: specOk ? '✅' : (misCount ? '💣' : '⚡'),
-          label: misCount ? `错题排雷 ${misCount}题` : `极速口算(${oralBest})`,
-          act: () => go(misCount ? 'mistakes' : 'oral')
-        },
-        {
-          id: 'extract', x: 83, y: 72, cls: 'extract' + (canExtract ? ' ready' : ''),
-          ico: '🚁',
-          label: canExtract ? '撤离点·点击撤离!' : '撤离点(待清剿)',
+      const c = Points.campaignProgress();
+      const mp = DELTA_MAPS.find(m => m.id === activeViewMapId) || DELTA_MAPS[0];
+      const mSteps = c.steps.filter(st => st.map === mp.id);
+      const coords = mSteps.length === 2
+        ? [{ x: 28, y: 54 }, { x: 72, y: 46 }]
+        : [{ x: 20, y: 58 }, { x: 50, y: 38 }, { x: 80, y: 56 }];
+      const pins = mSteps.map((st, idx) => {
+        const meta = pinMeta[st.id] || { cls: 'special', ico: '🎯', run: () => {} };
+        const pos = coords[idx] || { x: 50, y: 50 };
+        const isExtractReady = st.id === 'extract' && st.unlocked && !st.done;
+        return {
+          id: st.id, x: pos.x, y: pos.y,
+          cls: meta.cls + (st.done ? ' done' : (isExtractReady ? ' ready' : '')),
+          ico: st.done ? '✅' : (!st.unlocked ? '🔒' : meta.ico),
+          label: st.label,
+          st,
           act: () => {
-            if (canExtract) UI.celebrateExtract(mp.name, Points.todayPoints());
-            else UI.toast('🚁 请先完成「学校作业」和「课本预习/同步作战」，再呼叫直升机撤离！');
+            if (!st.unlocked && st.lockedBy) {
+              UI.toast(`🔒 请先完成上一步：【${st.lockedBy.num} ${st.lockedBy.name}】！`);
+              activeViewMapId = st.lockedBy.map;
+              renderTacticalMap();
+              return;
+            }
+            meta.run();
           }
-        }
-      ];
+        };
+      });
+      const polyPts = pins.map(p => `${p.x},${p.y}`).join(' ');
+      const ms = c.mapStatus[mp.id] || { cleared: 0, total: pins.length, done: false, unlocked: false };
 
       const mode = getCurMapMode();
       const mapOps = (day.flags && day.flags.mapOps) || {};
@@ -5181,11 +5241,15 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       box.innerHTML = `<div class="tmap-card">
         <div class="tmap-head">
           <div>
-            <div class="tmap-title">🗺️ 三角洲战术行动地图 · ${mp.stars} ${esc(mp.name)}</div>
-            <div style="font-size:12px;color:#94a3b8;margin-top:2px">${esc(mp.desc)}</div>
+            <div class="tmap-title">🗺️ 三角洲闯关导航 · ${mp.stars} ${esc(mp.name)}</div>
+            <div style="font-size:12px;color:#94a3b8;margin-top:2px">全图主线总进度：<b>${c.doneCount}/${c.totalCount} 步（${c.rate}%）</b>${c.isWeekend ? ' · 含周末必练考卷' : ''} · 按顺序做完上一步解锁下一步</div>
           </div>
           <div class="tmap-tabs">
-            ${DELTA_MAPS.map(m => `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${m.stars} ${esc(m.name)}</button>`).join('')}
+            ${DELTA_MAPS.map(m => {
+              const stM = c.mapStatus[m.id] || {};
+              const badge = stM.done ? ' ✅' : (stM.unlocked ? '' : ' 🔒');
+              return `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${m.stars} ${esc(m.name)}${badge}</button>`;
+            }).join('')}
           </div>
         </div>
         <div class="tmap-mode-bar">
@@ -5193,32 +5257,33 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
             <button type="button" class="tmap-mode-btn ${mode === 'conf' ? 'on-conf' : ''}" data-mapmode="conf">🟠 机密行动${confDone ? ' ✅' : ''}</button>
             <button type="button" class="tmap-mode-btn ${mode === 'secret' ? 'on-secret' : ''}" data-mapmode="secret">🔴 绝密行动${secDone ? ' ✅' : ''}</button>
           </div>
-          <span style="font-size:11.5px;color:#94a3b8">本战区双难度：${(confDone ? 1 : 0) + (secDone ? 1 : 0)}/2 通关</span>
+          <span style="font-size:11.5px;color:#94a3b8">选修副本：${(confDone ? 1 : 0) + (secDone ? 1 : 0)}/2 通关</span>
         </div>
         <div class="tmap-stage" style="background-image:url('${mp.img}')">
-          <div class="tmap-hud">📡 战区进度：已占领 ${cleared}/${totalPins} 个据点 · ${canExtract ? '🟢 撤离直升机已就绪' : '🟡 行动进行中'}</div>
+          <div class="tmap-hud">📡 本图进度：${ms.cleared}/${ms.total} 步 · ${ms.done ? '🟢 本图已通关，请前往下一战区' : (ms.unlocked ? '🟡 当前作战中 · 点击亮起据点出发' : '🔒 请先通关前序战区解锁')}</div>
           <svg class="tmap-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <polyline points="18,27 48,24 77,28 83,72 52,74 22,74 18,27" fill="none" stroke="rgba(52,211,153,0.68)" stroke-width="0.7" stroke-dasharray="2.4,1.8"/>
+            <polyline points="${polyPts}" fill="none" stroke="rgba(52,211,153,0.78)" stroke-width="0.9" stroke-dasharray="2.4,1.8"/>
           </svg>
-          ${pins.map(p => `<button type="button" class="tmap-pin ${p.cls}" data-pin="${p.id}" style="left:${p.x}%;top:${p.y}%">
+          ${pins.map(p => `<button type="button" class="tmap-pin ${p.cls}" data-pin="${p.id}" style="left:${p.x}%;top:${p.y}%;${!p.st.unlocked && !p.st.done ? 'opacity:0.72;' : ''}">
             <span class="tmap-dot">${p.ico}</span>
             <span class="tmap-label">${esc(p.label)}</span>
           </button>`).join('')}
         </div>
         <div class="tmap-op-strip ${mode === 'secret' ? 'secret-mode' : ''}">
           <div class="tmap-op-info">
-            <div class="tmap-op-name">${mode === 'secret' ? '🔴 绝密拓展副本' : '🟠 机密拓展副本'} · ${esc(mCfg.name)}（+¥${fmt(mCfg.reward)}）</div>
+            <div class="tmap-op-name">${mode === 'secret' ? '🔴 绝密选修副本' : '🟠 机密选修副本'} · ${esc(mCfg.name)}（+¥${fmt(mCfg.reward)}）</div>
             <div class="tmap-op-desc">${esc(mCfg.desc)}</div>
           </div>
           <button type="button" class="btn small ${mDone ? 'green' : (mode === 'secret' ? 'red' : 'orange')}" id="startMapOpBtn">${mDone ? '✅ 今日已清剿 · 再练' : '🚀 立即出击'}</button>
         </div>
         <div class="tmap-foot">
-          <span>🔴 红色=学校作业　🔵 蓝色=课本预习　🟠 橙色=同步题　🟢 绿色=已占领</span>
+          <span>🔒 按顺序通关 4 张地图（${c.doneCount}/${c.totalCount}步）全部完成并撤离即达 100% 作业完成率</span>
           <span style="color:#fbbf24;font-weight:bold">今日已带出：¥${fmt(Points.todayPoints())}</span>
         </div>
       </div>`;
       box.querySelectorAll('[data-mapid]').forEach(btn => btn.onclick = () => {
-        setCurMap(btn.dataset.mapid);
+        activeViewMapId = btn.dataset.mapid;
+        setCurMap(activeViewMapId);
         renderTacticalMap();
       });
       box.querySelectorAll('[data-mapmode]').forEach(btn => btn.onclick = () => {
@@ -5359,9 +5424,11 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     };
   };
 
-  /* ================= 每日作战作业（先学校钉钉清单 + 拍照AI指导 → 再课外清单 → 软件同步题） ================= */
-  routes.homework = v => {
+  /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
+  routes.homework = (v, section) => {
     const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
+    const camp = Points.campaignProgress();
+    const prereqBlock = !camp.byId.school.unlocked ? camp.byId.school.lockedBy : null;
     const schoolDone = plan.school.filter(x => x.done).length;
     const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
@@ -5396,7 +5463,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     };
 
     const schoolCardHtml = plan.school.length ? `
-      <div class="card" style="border-top:4px solid #0284c7;margin-bottom:16px">
+      <div class="card" id="hwSecSchool" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
           ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +¥' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+¥' + fmt(Points.val('schoolHwAll')) + '）</span>'}
@@ -5441,16 +5508,30 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
       </div>`;
 
     v.innerHTML = `<h1>✏️ 每日作战作业</h1>
+      <div class="card" style="margin-bottom:14px;padding:12px 14px">
+        <div class="row space"><b>🗺️ 今日全图作业完成率：${camp.rate}%（${camp.doneCount}/${camp.totalCount} 步）</b><span class="pill ${camp.rate === 100 ? 'green' : 'orange'}">${camp.rate === 100 ? '✅ 全部通关' : '当前：' + camp.activeStep.num + ' ' + esc(camp.activeStep.name)}</span></div>
+        <div class="progress" style="margin-top:8px"><div style="width:${camp.rate}%"></div></div>
+      </div>
+      ${prereqBlock ? `<div class="card" style="margin-bottom:16px;background:#fef2f2;border:2px solid #f87171">
+        <div class="row space" style="gap:10px;flex-wrap:wrap">
+          <div>
+            <b style="font-size:16px;color:#b91c1c">🔒 请先完成上一步：【${prereqBlock.num} ${esc(prereqBlock.name)}】！</b>
+            <div class="muted" style="font-size:13px;margin-top:4px">必须按地图顺序先完成战前签到与课本预复习，后面的学校作业、拓展作业与同步巩固才会解锁哦。</div>
+          </div>
+          <button type="button" class="btn orange" id="goPrereqBtn">🚀 立刻去做【${prereqBlock.num} ${esc(prereqBlock.name)}】</button>
+        </div>
+      </div>` : ''}
+      <div style="${prereqBlock ? 'opacity:0.45;pointer-events:none;user-select:none;' : ''}">
       ${planHtml}
-      <h2>🎯 软件同步巩固题（每科 ${Store.state.settings.perSubject} 题）</h2>
+      <h2 id="hwSecSync">🎯 第三关：同步巩固（每科 ${Store.state.settings.perSubject} 题）</h2>
       <div class="card" style="background:#fffbeb;border-left:5px solid #f59e0b;margin-bottom:12px;padding:12px 14px">
-        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">🔒 作战规则：必须<b>先完成【课本预习（5题）】</b>，才能解锁对应的同步巩固作战训练！</div>
+        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">🔒 作战规则：必须<b>先完成【课本预复习】</b>，才能解锁对应的同步巩固训练！</div>
         <div class="muted" style="font-size:13px">当前进度：${Course.enabledSubjects().map(sub => {
           const u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
           return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习解锁' : '🔒需先预习'})`;
         }).join(' ｜ ')}</div>
       </div>
-      <div class="sub"><b>规则：当天作业完成率必须高于 95% 才有积分拿（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；低于或等于 95% 为 0 分！</b></div>
+      <div class="sub"><b>规则：同步巩固完成率高于 95% 额外发放达标赏金（+¥${fmt(Points.val('homeworkPass'))}，每科全对再 +¥${fmt(Points.val('perfectHomework'))}）；全部完成才算完成本步主线！</b></div>
       <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
         const hw = day.homework[sub], u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
         return `<div class="card b-${sub}">
@@ -5458,13 +5539,26 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
           <h3 style="margin-top:10px">${esc(u.title)}</h3>
           <div class="row" style="margin-top:8px;gap:8px">
             ${!read ? `<button type="button" class="btn small green" data-pre-sub="${sub}">📖 1. 先去预习（5题）</button>` : ''}
-            <button class="btn ${read ? '' : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次（不计分）' : '✏️ 2. 开始作战训练') : '🔒 预习后解锁做题'}</button>
+            <button class="btn ${read ? '' : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次（不计分）' : '✏️ 2. 开始同步巩固') : '🔒 预习后解锁做题'}</button>
           </div></div>`;
       }).join('')}</div>
       <div class="card" style="margin-top:16px">
-        <div class="row space"><b>今日同步题完成率：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，暂未获得作业积分（做完所有科目即可达标）</span>'}</div>
+        <div class="row space"><b>同步巩固进度：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，做完所有科目即可达标领赏金</span>'}</div>
         <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
+      </div>
       </div>`;
+    if ($('#goPrereqBtn')) $('#goPrereqBtn').onclick = () => {
+      if (prereqBlock.id === 'checkin') go('home');
+      else {
+        const subs = Course.enabledSubjects();
+        const nextUnprev = subs.find(sub => !(day.flags.lesson && day.flags.lesson[sub])) || subs[0];
+        go('learn', nextUnprev);
+      }
+    };
+    if (!prereqBlock && section) {
+      const targetEl = section === 'sync' ? $('#hwSecSync') : (section === 'school' ? $('#hwSecSchool') : null);
+      if (targetEl && targetEl.scrollIntoView) setTimeout(() => targetEl.scrollIntoView(true), 60);
+    }
 
     // 拍照/多选照片 AI 批改与错题指导（学校作业 / 课外作业）
     const handlePhoto = async (files, item, isExtra) => {
@@ -5674,6 +5768,7 @@ JSON 格式同：{ "title": "...", "steps": [ { "speaker": "weilong|wolf|stinger
     }
     if (s.mode === 'mistake') {
       results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
+      if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
       Store.save();
     }
     if (s.mode === 'mapop') {

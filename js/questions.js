@@ -223,23 +223,23 @@
       return words.concat(sents); // 单词为主，单词排在前面，句子排在后面
     },
 
-    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本（统一 6-8 题） ---------------- */
+    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本 ---------------- */
     MAP_MISSIONS: {
       dam: {
-        conf:   { name: '大坝基础巩固', count: 6, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（6题，≥80%通关）' },
-        secret: { name: '大坝易错提速', count: 6, pass: 85, reward: 0.08, desc: '本单元语/数/英易错变式（6题，≥85%通关）' }
+        conf:   { name: '大坝基础巩固', count: 5, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（5题，≥80%通关）' },
+        secret: { name: '大坝易错提速', count: 5, pass: 80, reward: 0.08, desc: '本单元语/数/英易错提速（5题，≥80%通关）' }
       },
       valley: {
-        conf:   { name: '溪谷能力提升', count: 7, pass: 80, reward: 0.08, desc: '语/数/英同步能力提升（7题，≥80%通关）' },
-        secret: { name: '溪谷综合拉练', count: 7, pass: 85, reward: 0.12, desc: '已学多单元综合拉练（7题，≥85%通关）' }
+        conf:   { name: '溪谷能力提升', count: 5, pass: 80, reward: 0.08, desc: '本单元语/数/英能力提升（5题，≥80%通关）' },
+        secret: { name: '溪谷综合拉练', count: 5, pass: 80, reward: 0.12, desc: '本单元全科综合拉练（5题，≥80%通关）' }
       },
       bakkesh: {
-        conf:   { name: '巴克什思维攻坚', count: 7, pass: 85, reward: 0.10, desc: '跨单元综合攻坚训练（7题，≥85%通关）' },
-        secret: { name: '尖塔数科突围', count: 7, pass: 90, reward: 0.15, desc: '数学应用 + 科学探究突围（7题，≥90%通关）' }
+        conf:   { name: '巴克什思维攻坚', count: 5, pass: 80, reward: 0.10, desc: '跨单元（当前+已学）混合攻坚（5题，≥80%通关）' },
+        secret: { name: '尖塔数科突围', count: 5, pass: 80, reward: 0.15, desc: '数学+科学高阶应用突围（5题，≥80%通关）' }
       },
       space: {
-        conf:   { name: '航天超前侦察', count: 8, pass: 85, reward: 0.15, desc: '含下一单元超纲基础题 + 课本页码秘诀（8题，≥85%通关）' },
-        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日 1 道精选小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
+        conf:   { name: '航天超前侦察', count: 2, pass: 100, reward: 0.15, desc: '下一单元超纲基础题 + 课本页码秘诀（2题，全对通关）' },
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
       }
     },
 
@@ -272,34 +272,32 @@
 
       if (mapId === 'dam' && mode === 'conf') {
         addFrom('chinese', Course.unitIndex('chinese'), 3);
-        addFrom('math', Course.unitIndex('math'), 3);
+        addFrom('math', Course.unitIndex('math'), 2);
       } else if (mapId === 'dam' && mode === 'secret') {
         addFrom('chinese', Course.unitIndex('chinese'), 2);
         addFrom('math', Course.unitIndex('math'), 2);
-        addFrom('english', Course.unitIndex('english'), 2);
+        addFrom('english', Course.unitIndex('english'), 1);
       } else if (mapId === 'valley' && mode === 'conf') {
-        addFrom('english', Course.unitIndex('english'), 3);
+        addFrom('english', Course.unitIndex('english'), 2);
         addFrom('chinese', Course.unitIndex('chinese'), 2);
-        addFrom('math', Course.unitIndex('math'), 2);
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'valley' && mode === 'secret') {
-        subs.forEach(sub => {
-          const cur = Course.unitIndex(sub);
-          const pickIdx = cur > 0 ? Math.floor(Math.random() * (cur + 1)) : 0;
-          addFrom(sub, pickIdx, 2);
-        });
+        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'bakkesh' && mode === 'conf') {
         subs.forEach(sub => {
           const cur = Course.unitIndex(sub);
-          const prevIdx = Math.max(0, cur - 1);
-          addFrom(sub, cur, 1);
-          addFrom(sub, prevIdx, 1);
+          const pickIdx = cur > 0 ? Math.max(0, cur - 1) : 0;
+          addFrom(sub, pickIdx, 1);
         });
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'bakkesh' && mode === 'secret') {
-        addFrom('math', Course.unitIndex('math'), 4);
-        addFrom('science', Course.unitIndex('science'), 3);
+        addFrom('math', Course.unitIndex('math'), 3);
+        addFrom('science', Course.unitIndex('science'), 2);
       } else if (mapId === 'space' && mode === 'conf') {
-        // 航天基地 · 机密行动：4 道下一单元超纲基础题（带课本页码通关秘诀） + 4 道当前综合题
-        subs.forEach(sub => {
+        // 航天基地 · 机密行动：2 道下一单元超纲基础题（带课本页码通关秘诀）
+        const pickedSubs = shuffle(subs.slice()).slice(0, 2);
+        pickedSubs.forEach(sub => {
           const cur = Course.unitIndex(sub);
           const units = Course.subject(sub).units;
           const nextIdx = Math.min(units.length - 1, cur + 1);
@@ -308,7 +306,6 @@
             hint: `📖 通关秘诀（超前侦察）：这是一道超纲预习题！翻开《${subCn(sub)}》课本 ${estPage(sub, idx, total)}《${u.title}》就能找到答案线索！`
           }));
         });
-        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
       } else if (mapId === 'space' && mode === 'secret') {
         // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
         if (BANK.olympiad) {

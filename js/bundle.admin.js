@@ -2324,23 +2324,23 @@ BANK.science = {
       return words.concat(sents); // 单词为主，单词排在前面，句子排在后面
     },
 
-    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本（统一 6-8 题） ---------------- */
+    /* ---------------- 4 大地图 × 机密/绝密 双层难度拓展副本 ---------------- */
     MAP_MISSIONS: {
       dam: {
-        conf:   { name: '大坝基础巩固', count: 6, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（6题，≥80%通关）' },
-        secret: { name: '大坝易错提速', count: 6, pass: 85, reward: 0.08, desc: '本单元语/数/英易错变式（6题，≥85%通关）' }
+        conf:   { name: '大坝基础巩固', count: 5, pass: 80, reward: 0.05, desc: '本单元语/数基础巩固（5题，≥80%通关）' },
+        secret: { name: '大坝易错提速', count: 5, pass: 80, reward: 0.08, desc: '本单元语/数/英易错提速（5题，≥80%通关）' }
       },
       valley: {
-        conf:   { name: '溪谷能力提升', count: 7, pass: 80, reward: 0.08, desc: '语/数/英同步能力提升（7题，≥80%通关）' },
-        secret: { name: '溪谷综合拉练', count: 7, pass: 85, reward: 0.12, desc: '已学多单元综合拉练（7题，≥85%通关）' }
+        conf:   { name: '溪谷能力提升', count: 5, pass: 80, reward: 0.08, desc: '本单元语/数/英能力提升（5题，≥80%通关）' },
+        secret: { name: '溪谷综合拉练', count: 5, pass: 80, reward: 0.12, desc: '本单元全科综合拉练（5题，≥80%通关）' }
       },
       bakkesh: {
-        conf:   { name: '巴克什思维攻坚', count: 7, pass: 85, reward: 0.10, desc: '跨单元综合攻坚训练（7题，≥85%通关）' },
-        secret: { name: '尖塔数科突围', count: 7, pass: 90, reward: 0.15, desc: '数学应用 + 科学探究突围（7题，≥90%通关）' }
+        conf:   { name: '巴克什思维攻坚', count: 5, pass: 80, reward: 0.10, desc: '跨单元（当前+已学）混合攻坚（5题，≥80%通关）' },
+        secret: { name: '尖塔数科突围', count: 5, pass: 80, reward: 0.15, desc: '数学+科学高阶应用突围（5题，≥80%通关）' }
       },
       space: {
-        conf:   { name: '航天超前侦察', count: 8, pass: 85, reward: 0.15, desc: '含下一单元超纲基础题 + 课本页码秘诀（8题，≥85%通关）' },
-        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日 1 道精选小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
+        conf:   { name: '航天超前侦察', count: 2, pass: 100, reward: 0.15, desc: '下一单元超纲基础题 + 课本页码秘诀（2题，全对通关）' },
+        secret: { name: '航天奥数试炼', count: 1, pass: 100, reward: 0.20, desc: '每日精选 1 道小学奥数思维题 + 黑板动画讲解（做对即奖 +¥0.20）' }
       }
     },
 
@@ -2373,34 +2373,32 @@ BANK.science = {
 
       if (mapId === 'dam' && mode === 'conf') {
         addFrom('chinese', Course.unitIndex('chinese'), 3);
-        addFrom('math', Course.unitIndex('math'), 3);
+        addFrom('math', Course.unitIndex('math'), 2);
       } else if (mapId === 'dam' && mode === 'secret') {
         addFrom('chinese', Course.unitIndex('chinese'), 2);
         addFrom('math', Course.unitIndex('math'), 2);
-        addFrom('english', Course.unitIndex('english'), 2);
+        addFrom('english', Course.unitIndex('english'), 1);
       } else if (mapId === 'valley' && mode === 'conf') {
-        addFrom('english', Course.unitIndex('english'), 3);
+        addFrom('english', Course.unitIndex('english'), 2);
         addFrom('chinese', Course.unitIndex('chinese'), 2);
-        addFrom('math', Course.unitIndex('math'), 2);
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'valley' && mode === 'secret') {
-        subs.forEach(sub => {
-          const cur = Course.unitIndex(sub);
-          const pickIdx = cur > 0 ? Math.floor(Math.random() * (cur + 1)) : 0;
-          addFrom(sub, pickIdx, 2);
-        });
+        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'bakkesh' && mode === 'conf') {
         subs.forEach(sub => {
           const cur = Course.unitIndex(sub);
-          const prevIdx = Math.max(0, cur - 1);
-          addFrom(sub, cur, 1);
-          addFrom(sub, prevIdx, 1);
+          const pickIdx = cur > 0 ? Math.max(0, cur - 1) : 0;
+          addFrom(sub, pickIdx, 1);
         });
+        addFrom('math', Course.unitIndex('math'), 1);
       } else if (mapId === 'bakkesh' && mode === 'secret') {
-        addFrom('math', Course.unitIndex('math'), 4);
-        addFrom('science', Course.unitIndex('science'), 3);
+        addFrom('math', Course.unitIndex('math'), 3);
+        addFrom('science', Course.unitIndex('science'), 2);
       } else if (mapId === 'space' && mode === 'conf') {
-        // 航天基地 · 机密行动：4 道下一单元超纲基础题（带课本页码通关秘诀） + 4 道当前综合题
-        subs.forEach(sub => {
+        // 航天基地 · 机密行动：2 道下一单元超纲基础题（带课本页码通关秘诀）
+        const pickedSubs = shuffle(subs.slice()).slice(0, 2);
+        pickedSubs.forEach(sub => {
           const cur = Course.unitIndex(sub);
           const units = Course.subject(sub).units;
           const nextIdx = Math.min(units.length - 1, cur + 1);
@@ -2409,7 +2407,6 @@ BANK.science = {
             hint: `📖 通关秘诀（超前侦察）：这是一道超纲预习题！翻开《${subCn(sub)}》课本 ${estPage(sub, idx, total)}《${u.title}》就能找到答案线索！`
           }));
         });
-        subs.forEach(sub => addFrom(sub, Course.unitIndex(sub), 1));
       } else if (mapId === 'space' && mode === 'secret') {
         // 航天基地 · 绝密行动：每日 1 道精选奥数思维题（带动态黑板动画讲解，做对即奖 +¥0.20）
         if (BANK.olympiad) {
@@ -2597,20 +2594,90 @@ BANK.science = {
       return { base, bonus, total: round2(base + bonus) };
     },
 
-    /** 今日作业完成率（百分比 0~100）：按【学校作业 + 拓展作业】实际完成项数 / 总项数计算，必须全部做完才为 100% */
-    homeworkPlanRate(date) {
+    /** 4 地图线性主线闯关状态机（平日 9 步 / 周六日 10 步，严格按顺序解锁，全通撤离 = 100% 作业完成率） */
+    campaignProgress(date) {
       const today = Store.today();
       const d = date || today;
-      const p = (d === today && Store.plan) ? Store.plan(today) : (Store.state.schoolPlan && Store.state.schoolPlan[d]);
-      if (!p) return 0;
+      const s = S();
+      const day = s.daily[d] || { homework: {}, flags: {} };
+      const flags = day.flags || {};
+      const subs = window.Course ? Course.enabledSubjects() : ['chinese', 'math', 'english', 'science'];
+      const p = (d === today && Store.plan) ? Store.plan(today) : (s.schoolPlan && s.schoolPlan[d]) || { school: [], extra: [] };
       const sch = Array.isArray(p.school) ? p.school : [];
       const ext = Array.isArray(p.extra) ? p.extra : [];
-      const total = sch.length + ext.length;
-      if (!total) return 0;
-      const done = sch.filter(x => x && x.done).length + ext.filter(x => x && x.done).length;
-      if (done <= 0) return 0;
-      if (done >= total) return 100;
-      return Math.min(99, Math.round(done / total * 100));
+      const schDone = sch.filter(x => x && x.done).length;
+      const extDone = ext.filter(x => x && x.done).length;
+      const prevDone = subs.filter(sub => flags.lesson && flags.lesson[sub]).length;
+      const syncDone = subs.filter(sub => day.homework && day.homework[sub] && day.homework[sub].submitted).length;
+      const rep = s.repeatStats && s.repeatStats[d];
+      const repCount = rep ? (rep.count || 0) : 0;
+      const oralDone = !!(flags.oralPlayed || flags.oralPts > 0);
+      const examDone = !!flags.examPlayed;
+      const misCount = d === today ? (Array.isArray(s.mistakes) ? s.mistakes.length : 0) : 0;
+      const dow = new Date(d + 'T00:00:00').getDay();
+      const isWeekend = (dow === 0 || dow === 6);
+
+      const rawSteps = [
+        { id: 'checkin', map: 'dam', num: '①', name: '战前签到', rawDone: s.checkins.includes(d), label: s.checkins.includes(d) ? '① 战前签到 ✅' : '① 战前签到' },
+        { id: 'preview', map: 'dam', num: '②', name: '课本预复习', rawDone: subs.length > 0 && prevDone >= subs.length, label: `② 课本预复习 ${prevDone}/${subs.length}`, prevDone, subsLen: subs.length },
+        { id: 'school',  map: 'valley', num: '③', name: '学校作业', rawDone: sch.length === 0 || schDone >= sch.length, autoPass: sch.length === 0, label: sch.length ? `③ 学校作业 ${schDone}/${sch.length}` : '③ 学校作业(免填)', schDone, schTotal: sch.length },
+        { id: 'extra',   map: 'valley', num: '④', name: '拓展作业', rawDone: ext.length === 0 || extDone >= ext.length, autoPass: ext.length === 0, label: `④ 拓展作业 ${extDone}/${ext.length}`, extDone, extTotal: ext.length },
+        { id: 'sync',    map: 'bakkesh', num: '⑤', name: '同步巩固', rawDone: subs.length > 0 && syncDone >= subs.length, label: `⑤ 同步巩固 ${syncDone}/${subs.length}`, syncDone, subsLen: subs.length },
+        { id: 'oral',    map: 'bakkesh', num: '⑥', name: '极速口算', rawDone: oralDone, label: oralDone ? '⑥ 极速口算 ✅' : '⑥ 极速口算' },
+        { id: 'repeat',  map: 'bakkesh', num: '⑦', name: '英语复读', rawDone: repCount >= 10, label: `⑦ 英语复读 ${Math.min(repCount, 10)}/10`, repCount }
+      ];
+      if (isWeekend) {
+        rawSteps.push({ id: 'exam', map: 'space', num: '⑧', name: '考卷实战', rawDone: examDone, label: examDone ? '⑧ 考卷实战 ✅' : '⑧ 周末考卷实战' });
+      }
+      rawSteps.push({
+        id: 'mistakes', map: 'space', num: isWeekend ? '⑨' : '⑧', name: '错题排雷',
+        rawDone: d === today ? (misCount === 0 || !!flags.mistakesCleared) : !!flags.mistakesCleared,
+        autoPass: d === today && misCount === 0,
+        label: misCount > 0 ? `${isWeekend ? '⑨' : '⑧'} 错题排雷 ${misCount}题` : `${isWeekend ? '⑨' : '⑧'} 错题排雷(0错题)`,
+        misCount
+      });
+      rawSteps.push({
+        id: 'extract', map: 'space', num: isWeekend ? '⑩' : '⑨', name: '撤离领赏金',
+        rawDone: !!flags.extracted,
+        label: flags.extracted ? `${isWeekend ? '⑩' : '⑨'} 已撤离领奖 ✅` : `${isWeekend ? '⑩' : '⑨'} 撤离领赏金`
+      });
+
+      let firstUndone = null;
+      const steps = rawSteps.map(st => {
+        const unlocked = !firstUndone;
+        // 自动放行项（如无校内作业或 0 错题）仅在解锁到本步时才自动点亮，避免一早未签到就虚高显示完成率
+        const done = st.autoPass ? (unlocked && st.rawDone) : (unlocked && st.rawDone);
+        const lockedBy = firstUndone;
+        if (!done && !firstUndone) firstUndone = st;
+        return Object.assign({}, st, { unlocked, done, lockedBy });
+      });
+
+      const doneCount = steps.filter(x => x.done).length;
+      const totalCount = steps.length;
+      const rate = doneCount <= 0 ? 0 : (doneCount >= totalCount ? 100 : Math.min(99, Math.round(doneCount / totalCount * 100)));
+      const mapOrder = ['dam', 'valley', 'bakkesh', 'space'];
+      const mapStatus = {};
+      mapOrder.forEach(mid => {
+        const ms = steps.filter(x => x.map === mid);
+        const allDone = ms.length > 0 && ms.every(x => x.done);
+        const anyUnlocked = ms.some(x => x.unlocked);
+        mapStatus[mid] = {
+          done: allDone,
+          unlocked: anyUnlocked,
+          cleared: ms.filter(x => x.done).length,
+          total: ms.length
+        };
+      });
+      const activeStep = steps.find(x => !x.done) || steps[steps.length - 1];
+      const activeMapId = activeStep ? activeStep.map : 'space';
+      const byId = {};
+      steps.forEach(x => { byId[x.id] = x; });
+      return { date: d, isWeekend, steps, byId, doneCount, totalCount, rate, mapStatus, activeStep, activeMapId };
+    },
+
+    /** 今日作业完成率（百分比 0~100）：完成 4 张地图全部主线任务并撤离才算 100% */
+    homeworkPlanRate(date) {
+      return Points.campaignProgress(date).rate;
     },
 
     /** 今日软件同步巩固题完成率（百分比 0~100）：按开启的科目实际已作答题数 / 总应做题数计算 */
@@ -2716,6 +2783,7 @@ BANK.science = {
     },
     examSubmitted(paperId, subject, score, title) {
       const s = S(); const rec = s.exams[paperId];
+      Store.day().flags.examPlayed = true;
       let got = 0;
       if (!rec) {
         s.exams[paperId] = { first: score, best: score, attempts: 1, date: Store.today(), subject, title };
