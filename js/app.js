@@ -1500,14 +1500,14 @@
     const list = Store.state.mistakes;
     v.innerHTML = `<h1>💣 错题排雷本</h1>
       <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（每日上限 ${fmt(Points.val('mistakeFixCap'))} 分）。</div>
-      ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键排雷（最多 20 题）</button></div>
+      ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键全量排雷（共 ${list.length} 题）</button></div>
       ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><span class="muted">${m.date}</span></div></div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
       : '<div class="card" style="text-align:center;font-size:20px">🎉 战场已清空，没有任何错题地雷！</div>'}`;
     v.querySelectorAll('[data-maic-m]').forEach(b => b.onclick = () => UI.playChalkboard(list[Number(b.dataset.maicM)], false));
     v.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => {
       const s = b.dataset.redo;
-      const qs = list.filter(m => s === 'all' || m.subject === s).slice(0, 20).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
+      const qs = list.filter(m => s === 'all' || m.subject === s).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
       startQuiz({ mode: 'mistake', subject: s === 'all' ? qs[0].subject : s, title: '错题排雷行动', questions: qs });
     });
   };
