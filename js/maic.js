@@ -459,10 +459,10 @@
               : `第1幕 visual="story_stage", data:{"scene":"comic","text":"本课核心科学现象","trans":"背后的通俗科学原理","frames":[{"icon":"🔬","title":"观察现象","desc":"..."},{"icon":"⚗️","title":"动手实验","desc":"..."},{"icon":"💡","title":"科学结论","desc":"..."}]}`))));
 
     const vis2Rule = (subKey === 'chinese' || subKey === 'english')
-      ? `第2幕 visual="word_match", data:{"prompt":"把左边的难懂字词/单词，和右边正确的意思配对连起来！","pairs":[{"word":"词1","tip":"通俗解释1"},{"word":"词2","tip":"通俗解释2"},{"word":"词3","tip":"通俗解释3"},{"word":"词4","tip":"通俗解释4"}]}`
+      ? `第2幕 speaker="weilong", visual="word_match", data:{"prompt":"把左边的难懂字词/单词，和右边正确的意思配对连起来！","pairs":[{"word":"词1","tip":"通俗解释1"},{"word":"词2","tip":"通俗解释2"},{"word":"词3","tip":"通俗解释3"},{"word":"词4","tip":"通俗解释4"}]}, turns:[{"speaker":"weilong","say":"先来玩词义连连看，把重点词记牢！"},{"speaker":"wolf","say":"教官，这几个词里哪个最容易考呀？"},{"speaker":"weilong","say":"把四个词都配对成功，等会儿做题就能一秒选对！"}]`
       : (isMathFrac
-        ? `第2幕 visual="steps", data:{"items":["① 分母（下面的数）= 总共平均分成几份","② 分子（上面的数）= 涂色取了其中几份","③ 必须“平均分”才能用分数表示！"]}`
-        : `第2幕 visual="steps", data:{"items":["① 具体审题条件","② 具体列式/推理步骤","③ 验算与单位检查"]}`);
+        ? `第2幕 speaker="weilong", visual="steps", data:{"items":["分母：下面的数表示总共平均分成几份","分子：上面的数表示取了其中几份","平均分：必须每份大小完全相同才能用分数表示"]}, turns:[{"speaker":"weilong","say":"记住分数的三要素！分母在下面，表示一共平均分成几份。"},{"speaker":"wolf","say":"教官，那分子和分母我老搞混，怎么一眼记住呀？"},{"speaker":"weilong","say":"记住口诀：妈妈在下面托着孩子！分母在下面，分子在上面，而且必须平均分！"}]`
+        : `第2幕 speaker="weilong", visual="steps", data:{"items":["① 具体审题条件","② 具体列式/推理步骤","③ 验算与单位检查"]}, turns:[{"speaker":"weilong","say":"第一步先找准题目里的关键条件和数字！"},{"speaker":"wolf","say":"教官，第二步列式的时候最容易在哪出错呀？"},{"speaker":"weilong","say":"千万别漏掉单位和括号，算完再用第三步倒推验算一遍！"}]`);
 
     const prompt = `你是小学${gl}《${subName}》特级名师，正在用 OpenMAIC 多角色互动课堂精讲《${topicTitle}》（要点：${pts || '本课核心内容'}）。
 严禁说目录废话！必须讲真实原文/例题，且不要出现×÷符号（写乘/除以）。
@@ -729,16 +729,16 @@
     }
     if (st.visual === 'compare') {
       return `<div class="maic-cmp">
-        <div class="maic-cmp-box bad"><div class="maic-cmp-hd">❌ 红狼常见误区</div><div class="maic-cmp-bd">${esc(d.bad || '')}</div></div>
-        <div class="maic-cmp-box good"><div class="maic-cmp-hd">✅ 威龙正确思路</div><div class="maic-cmp-bd">${esc(d.good || '')}</div></div>
+        <div class="maic-cmp-box bad ${laserIdx === 0 ? 'maic-laser' : ''}"><div class="maic-cmp-hd">${laserIdx === 0 ? '<span class="maic-laser-dot"></span>' : ''}❌ 红狼常见误区</div><div class="maic-cmp-bd">${esc(toText(d.bad))}</div></div>
+        <div class="maic-cmp-box good ${laserIdx >= 1 ? 'maic-laser' : ''}"><div class="maic-cmp-hd">${laserIdx >= 1 ? '<span class="maic-laser-dot"></span>' : ''}✅ 威龙正确思路</div><div class="maic-cmp-bd">${esc(toText(d.good))}</div></div>
       </div>`;
     }
     if (st.visual === 'table') {
       const h = Array.isArray(d.headers) ? d.headers : ['重点', '要点'];
       const rows = Array.isArray(d.rows) ? d.rows : [];
       return `<table class="maic-tbl">
-        <tr>${h.map(x => `<th>${esc(x)}</th>`).join('')}</tr>
-        ${rows.map(r => `<tr>${(Array.isArray(r) ? r : [r, '']).map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}
+        <tr>${h.map(x => `<th>${esc(toText(x))}</th>`).join('')}</tr>
+        ${rows.map((r, ri) => `<tr class="maic-tbl-row ${laserIdx === ri ? 'maic-laser' : ''}">${(Array.isArray(r) ? r : [r, '']).map((c, ci) => `<td>${(ci === 0 && laserIdx === ri) ? '<span class="maic-laser-dot"></span>' : ''}${esc(toText(c))}</td>`).join('')}</tr>`).join('')}
       </table>`;
     }
     if (st.visual === 'trees') {
@@ -816,9 +816,65 @@
       return svg + `</svg>`;
     }
     return `<div style="width:100%;text-align:left;padding:4px 8px">
-      ${(d.lines || []).map(l => `<div style="font-size:16px;font-weight:800;color:#fef08a;margin:7px 0;line-height:1.5">${esc(l)}</div>`).join('')}
-      ${d.rule ? `<div style="margin-top:10px;padding:8px 12px;border-radius:9px;background:rgba(52,211,153,0.18);border:1px solid #34d399;color:#a7f3d0;font-size:13.5px;font-weight:bold">${esc(d.rule)}</div>` : ''}
+      ${(d.lines || []).map((l, li) => `<div class="maic-form-line ${laserIdx === li ? 'maic-laser' : ''}" style="font-size:16px;font-weight:800;color:#fef08a;margin:7px 0;line-height:1.5;padding:4px 6px;border-radius:7px">${laserIdx === li ? '<span class="maic-laser-dot"></span>' : ''}${esc(toText(l))}</div>`).join('')}
+      ${d.rule ? `<div style="margin-top:10px;padding:8px 12px;border-radius:9px;background:rgba(52,211,153,0.18);border:1px solid #34d399;color:#a7f3d0;font-size:13.5px;font-weight:bold">${esc(toText(d.rule))}</div>` : ''}
     </div>`;
+  }
+
+  /** 强校验补全每一幕台词与多轮对话，彻底杜绝 AI 漏写 say/turns 导致的“显示发言中却静音” */
+  function normalizeStep(st) {
+    if (!st || typeof st !== 'object') return st;
+    if (!st.speaker || !ROLES[st.speaker]) st.speaker = 'weilong';
+    const d = st.data || {};
+    const hasTurns = Array.isArray(st.turns) && st.turns.filter(t => t && toText(t.say).trim()).length >= 2;
+    if (hasTurns) {
+      st.turns = st.turns.filter(t => t && toText(t.say).trim()).map(t => ({
+        speaker: ROLES[t.speaker] ? t.speaker : st.speaker,
+        say: toText(t.say).trim()
+      }));
+      if (!st.say) st.say = st.turns[0].say;
+      if (!st.caption) st.caption = st.turns[0].say;
+      return st;
+    }
+    let say = toText(st.say).trim();
+    if (!say) {
+      if (st.visual === 'steps' && Array.isArray(d.items) && d.items.length) {
+        const txts = d.items.map(toText).filter(Boolean);
+        if (txts.length >= 2) {
+          st.turns = [
+            { speaker: 'weilong', say: '先看第一条核心要点：' + txts[0] },
+            { speaker: 'wolf', say: '教官，那下面这一条也很关键吧：' + txts[1] },
+            { speaker: 'weilong', say: txts[2] ? ('没错！再加上第三条：' + txts[2] + '，全部记住就稳了！') : '没错！把这两条结合起来理解，做题绝对不会错！' }
+          ];
+          say = st.turns[0].say;
+        } else {
+          say = '请看白板上的核心步骤：' + txts.join('。');
+        }
+      } else if (st.visual === 'word_match' && Array.isArray(d.pairs) && d.pairs.length) {
+        say = '来玩词义连连看！先点左边的重点词，再点右边正确的解释，把它们全部配对连起来！';
+      } else if (st.visual === 'compare') {
+        st.turns = [
+          { speaker: 'wolf', say: '教官救命，我刚才犯了个错：' + toText(d.bad) },
+          { speaker: 'weilong', say: '红狼别急，正确的思路是：' + toText(d.good) + '。特种兵快来选出正确答案帮红狼纠错！' }
+        ];
+        say = st.turns[0].say;
+      } else if (st.visual === 'table' && Array.isArray(d.rows) && d.rows.length) {
+        say = '快看白板上的重点对照表：' + d.rows.slice(0, 3).map(r => toText(r)).join('；');
+      } else if (st.visual === 'formula') {
+        say = toText((d.lines || []).join('。')) + (d.rule ? '。' + toText(d.rule) : '');
+      } else if (st.visual === 'fraction_lab') {
+        say = '动手点一点中间的小方块给披萨涂色，或者按加减号，亲眼看看分数怎么变化！';
+      } else if (st.visual === 'bar_model') {
+        say = '跟着威龙教官看数学动态线段图，先找数量关系再列算式！';
+      } else if (st.visual === 'rect_perimeter') {
+        say = '看小蚂蚁沿着四条边爬一圈，四条边加起来的总长度就是周长！';
+      } else {
+        say = toText(st.caption || d.headline || d.body || d.text || '请跟着白板一起学习本幕的核心重点！');
+      }
+    }
+    st.say = say.replace(/×/g, '乘').replace(/÷/g, '除以');
+    if (!st.caption) st.caption = st.say;
+    return st;
   }
 
   function ensureOverlay() {
@@ -855,7 +911,7 @@
 
   function playScript(script, opts) {
     opts = opts || {};
-    const steps = (script && Array.isArray(script.steps)) ? script.steps : [];
+    const steps = (script && Array.isArray(script.steps)) ? script.steps.map(normalizeStep) : [];
     if (!steps.length) return;
     const ov = ensureOverlay();
     let idx = 0;
@@ -864,6 +920,8 @@
     let qaPanel = null; // { loading, history: [{ role:'u'|'a'|'w', text, points }] }
     let qaHistory = [];
     let turnToken = 0;
+    let animTimer = null;
+    const clearAnimTimer = () => { if (animTimer) { clearInterval(animTimer); animTimer = null; } };
 
     window.onSpeechEngineChange = function (eng) {
       const tag = document.getElementById('maicVoiceTag');
@@ -964,12 +1022,13 @@
         </div>
       </div>`;
 
-      document.getElementById('chalkClose').onclick = () => { turnToken++; MAIC.close(); };
+      document.getElementById('chalkClose').onclick = () => { turnToken++; clearAnimTimer(); MAIC.close(); };
       const retryBtn = document.getElementById('maicRetryAI');
-      if (retryBtn && opts.onRetryAI) retryBtn.onclick = () => opts.onRetryAI();
-      document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; interactiveState = {}; drawStep(); } };
-      document.getElementById('chalkReplay').onclick = () => { if (st.say) speakRole(st.say, sp.id); };
+      if (retryBtn && opts.onRetryAI) retryBtn.onclick = () => { clearAnimTimer(); opts.onRetryAI(); };
+      document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { clearAnimTimer(); idx--; interactiveState = {}; drawStep(); } };
+      document.getElementById('chalkReplay').onclick = () => { playStepSpeech(); };
       document.getElementById('chalkNext').onclick = () => {
+        clearAnimTimer();
         if (idx < steps.length - 1) { idx++; interactiveState = {}; drawStep(); }
         else { idx = 0; interactiveState = {}; drawStep(); }
       };
@@ -1145,9 +1204,14 @@ ${recentChat}
             ovCur.querySelectorAll('.maic-turn-row').forEach(el => {
               el.classList.toggle('speaking', Number(el.dataset.tidx) === ti);
             });
-            // 激光笔同步聚焦：按轮次高亮对应步骤/分镜
-            ovCur.querySelectorAll('.maic-step-row').forEach((el, si) => {
+            // 激光笔同步聚焦：按轮次高亮对应步骤/对比框/表格行/公式行
+            ovCur.querySelectorAll('.maic-step-row, .maic-tbl-row, .maic-form-line').forEach((el, si) => {
               el.classList.toggle('maic-laser', si === ti);
+              const num = el.querySelector('.maic-step-num');
+              if (num) num.textContent = (si === ti) ? '🔴' : String(si + 1);
+            });
+            ovCur.querySelectorAll('.maic-cmp-box').forEach((el, ci) => {
+              el.classList.toggle('maic-laser', (ti === 0 && ci === 0) || (ti >= 1 && ci === 1));
             });
             ovCur.querySelectorAll('.maic-agent').forEach((el, ei) => {
               const id = ['weilong', 'wolf', 'stinger'][ei];
@@ -1171,13 +1235,38 @@ ${recentChat}
       const replayBtn = document.getElementById('chalkReplay');
       if (replayBtn) replayBtn.onclick = () => playStepSpeech();
 
-      if (!skipSpeak && !qaPanel) playStepSpeech();
+      // 数学线段图 & 周长蚂蚁爬圈：首次进入该幕时自动播放一遍分步动画！
+      if (!skipSpeak && !qaPanel) {
+        clearAnimTimer();
+        if (st.visual === 'bar_model' && interactiveState.barStep == null) {
+          const totalB = ((st.data && st.data.bars) || []).length || 2;
+          interactiveState.barStep = 1;
+          drawStep(true);
+          animTimer = setInterval(() => {
+            if (interactiveState.barStep < totalB) {
+              interactiveState.barStep++;
+              interactiveState.laserIdx = interactiveState.barStep - 1;
+              drawStep(true);
+            } else { clearAnimTimer(); }
+          }, 900);
+        } else if (st.visual === 'rect_perimeter' && interactiveState.periSide == null) {
+          interactiveState.periSide = 1;
+          drawStep(true);
+          animTimer = setInterval(() => {
+            if (interactiveState.periSide < 4) {
+              interactiveState.periSide++;
+              drawStep(true);
+            } else { clearAnimTimer(); }
+          }, 750);
+        }
+        playStepSpeech();
+      }
     };
     drawStep();
     return {
       appendSteps(extraSteps) {
         if (!Array.isArray(extraSteps) || !extraSteps.length) return;
-        extraSteps.forEach(s => steps.push(s));
+        extraSteps.forEach(s => steps.push(normalizeStep(s)));
         script.expectTotal = steps.length;
         const ovNow = document.getElementById('chalkOverlay');
         if (ovNow && !ovNow.classList.contains('hidden')) {
@@ -1253,7 +1342,7 @@ ${recentChat}
 
       const g = window.Course ? Course.grade() : 3;
       const focusKey = focusLesson ? '_' + String(focusLesson).slice(0, 12) : '_all';
-      const cacheKey = `lesson5_g${g}_${subKey}_${unit.id}${focusKey}`;
+      const cacheKey = `lesson6_g${g}_${subKey}_${unit.id}${focusKey}`;
       if (!forceFresh) {
         const cached = getCache(cacheKey);
         if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {
