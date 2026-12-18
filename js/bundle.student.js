@@ -5639,13 +5639,187 @@ ${recentChat}
 })();
 
 ;
+/* === js\pet_cards.js === */
+/*
+ * 132 张动物科普战斗卡库（12 SSR 十二生肖 + 40 SR 珍稀动物 + 80 R 身边萌宠）
+ * 四维属性：[攻击 atk, 防御 def, 精神 spi, 体力 hp]（根据真实动物特征差异化设计，为好友卡片对战预留完整数值体系）
+ * 上限等级：R 最高 Lv.4，SR 最高 Lv.7，SSR 最高 Lv.9
+ */
+(function () {
+  function pack(rarity, rows) {
+    return rows.map(function (r) {
+      return {
+        id: r[0],
+        rarity: rarity,
+        ico: r[1],
+        name: r[2],
+        tag: r[3],
+        atk: r[4],
+        def: r[5],
+        spi: r[6],
+        hp: r[7],
+        fact: r[8],
+        img: r[9] || ''
+      };
+    });
+  }
+
+  // ===== 12 张 SSR · 十二生肖传说卡（Lv.1 四维总和 ~370~410，最高 Lv.9）=====
+  const SSR_CARDS = pack('SSR', [
+    ['ssr_rat',     '🐭', '灵机鼠',   '十二生肖·子鼠', 78,  70, 122,  85, '老鼠门牙终生生长，嗅觉和听觉极度灵敏，是机智灵巧的代表！'],
+    ['ssr_ox',      '🐮', '铁甲牛',   '十二生肖·丑牛', 84, 115,  72, 118, '牛有四个胃室，吃草先吞下休息时再反刍，力大无穷耐力惊人！'],
+    ['ssr_tiger',   '🐯', '霸王虎',   '十二生肖·寅虎', 120, 82,  80, 102, '每只老虎条纹像指纹一样独一无二，爆发力极强且擅长游泳！'],
+    ['ssr_rabbit',  '🐰', '月宫玉兔', '十二生肖·卯兔', 74,  78, 120,  96, '兔子长耳朵既能听清远方动静，夏天还能帮忙快速散热降温！'],
+    ['ssr_dragon',  '🐲', '苍穹神龙', '十二生肖·辰龙', 105, 95, 118,  98, '中华祥瑞图腾，融合鹿角、鱼鳞、鹰爪等特征，攻防精神全能！'],
+    ['ssr_snake',   '🐍', '翠影灵蛇', '十二生肖·巳蛇', 112, 68, 114,  82, '蛇吐信子是在收集空气中的气味分子，借此精准锁定周围动静！'],
+    ['ssr_horse',   '🐴', '追风骏马', '十二生肖·午马', 98,  84,  88, 118, '马能站着睡觉，腿部关节有锁定结构，遇险可瞬间全速起跑！'],
+    ['ssr_goat',    '🐑', '云朵绵羊', '十二生肖·未羊', 68, 108, 112, 102, '羊的瞳孔是长方形的，拥有接近 320 度的超广角安全视野！'],
+    ['ssr_monkey',  '🐵', '齐天金猴', '十二生肖·申猴', 108, 78, 116,  88, '猴子非常聪明，会使用树枝和石头等工具获取食物，身手矫健！'],
+    ['ssr_rooster', '🐓', '晨曦金鸡', '十二生肖·酉鸡', 94,  75, 116,  86, '公鸡体内有精准生物钟，天快亮时准时打鸣唤醒大地！'],
+    ['ssr_dog',     '🐶', '忠诚神犬', '十二生肖·戌狗', 96, 102,  94, 102, '狗狗嗅觉细胞是人类 40 倍以上，鼻纹独一无二，忠诚守护主人！'],
+    ['ssr_pig',     '🐷', '福气金猪', '十二生肖·亥猪', 76, 104,  82, 128, '猪的智商在动物界排前十，爱干净，泥潭打滚是为了防晒降温！']
+  ]);
+
+  // ===== 40 张 SR · 珍稀保护/大型野生动物（Lv.1 四维总和 ~260~290，最高 Lv.7）=====
+  const SR_CARDS = pack('SR', [
+    ['sr_panda',     '🐼', '大熊猫',     '中国国宝',   62, 82, 64, 84, '大熊猫前爪有一根“伪拇指”，专门用来稳稳抓握竹竿！'],
+    ['sr_koala',     '🐨', '树袋熊',     '澳洲萌宝',   45, 72, 76, 78, '考拉以桉树叶为食，每天睡 18~20 小时节省能量，几乎不喝水！'],
+    ['sr_fox',       '🦊', '北极狐',     '极地精灵',   68, 56, 86, 62, '北极狐冬天毛色雪白、夏天换灰褐夏装，是极地伪装大师！'],
+    ['sr_penguin',   '🐧', '帝企鹅',     '南极绅士',   58, 78, 68, 76, '帝企鹅虽不会飞却是游泳健将，而且由企鹅爸爸负责孵蛋！'],
+    ['sr_giraffe',   '🦒', '长颈鹿',     '陆地最高',   66, 64, 68, 86, '长颈鹿脖子长达 2 米，但颈椎骨和人类一样都只有 7 块！'],
+    ['sr_elephant',  '🐘', '非洲象',     '陆地巨人',   76, 88, 60, 92, '大象鼻子有 4 万多块肌肉，既能拔大树也能轻柔捡起花生！'],
+    ['sr_lion',      '🦁', '草原雄狮',   '草原之王',   90, 68, 62, 74, '狮子是唯一群居猫科动物，雄狮吼声在草原可传 8 公里外！'],
+    ['sr_dolphin',   '🐬', '宽吻海豚',   '海洋智者',   64, 58, 92, 68, '海豚睡觉只让一半大脑休息，另一半保持清醒随时换气！'],
+    ['sr_owl',       '🦉', '雪鸮',       '夜空哨兵',   72, 54, 90, 58, '猫头鹰羽毛边缘呈锯齿状，飞行几乎无声，脖子能转 270 度！'],
+    ['sr_flamingo',  '🦩', '火烈鸟',     '粉红舞者',   54, 58, 84, 68, '火烈鸟出生时是灰白色，吃了富含虾青素的藻和小虾才变粉红！'],
+    ['sr_kangaroo',  '🦘', '红袋鼠',     '跳远冠军',   82, 62, 58, 78, '袋鼠粗壮尾巴像第三条腿，全力一跃能跳出 8~9 米远！'],
+    ['sr_turtle',    '🐢', '绿海龟',     '海洋航海家', 48, 94, 68, 82, '绿海龟能感知地球磁场，游几千公里仍能精准回到出生沙滩！'],
+    ['sr_polarbear', '🐻‍❄️', '北极熊',   '冰原霸主',   86, 80, 54, 86, '北极熊皮肤其实是黑色的，透明中空毛发帮它锁住阳光热量！'],
+    ['sr_whale',     '🐋', '蓝鲸',       '地球最大',   68, 86, 70, 96, '蓝鲸是地球史上最大的动物，心跳每分钟最低只有 2 次！'],
+    ['sr_shark',     '🦈', '大白鲨',     '深海猎手',   94, 66, 62, 72, '大白鲨嗅觉极敏锐，且牙齿掉了一排后面新牙会立刻顶上！'],
+    ['sr_eagle',     '🦅', '金雕',       '天空王者',   88, 56, 82, 64, '金雕视力是人类数倍，能在几千米高空发现草丛里的小兔！'],
+    ['sr_wolf',      '🐺', '灰狼',       '荒野团队',   82, 64, 76, 70, '狼群非常讲究团队配合，靠嚎叫声在几公里外互相联络！'],
+    ['sr_leopard',   '🐆', '雪豹',       '雪山之王',   88, 60, 74, 66, '雪豹长尾巴几乎和身体一样长，跳跃时用来精准保持平衡！'],
+    ['sr_rhino',     '🦏', '白犀牛',     '重甲冲锋',   78, 94, 48, 88, '犀牛角其实不是骨头，而是由角蛋白紧密压实长成的！'],
+    ['sr_hippo',     '🦛', '河马',       '河道巨兽',   76, 84, 52, 92, '河马皮肤会分泌淡红色防晒汗液，别看胖，短跑比人还快！'],
+    ['sr_gorilla',   '🦍', '银背大猩猩', '雨林守护',   84, 82, 74, 82, '大猩猩其实性格温和，主要吃植物，还会用简单手势交流！'],
+    ['sr_orangutan', '🦧', '红毛猩猩',   '树冠智者',   64, 68, 88, 72, '红毛猩猩臂展超过 2 米，几乎一生都生活在热带雨林树冠上！'],
+    ['sr_camel',     '🐪', '双峰驼',     '沙漠之舟',   58, 76, 64, 94, '骆驼驼峰里装的不是水而是脂肪，眼睫毛双层能挡风沙！'],
+    ['sr_bison',     '🦬', '美洲野牛',   '草原铁壁',   80, 86, 52, 86, '野牛冬天会用大脑袋铲开厚厚积雪，寻找底下枯草充饥！'],
+    ['sr_moose',     '🫎', '驼鹿',       '林海巨角',   76, 74, 62, 84, '驼鹿是世界上体型最大的鹿科动物，还特别擅长潜水吃水草！'],
+    ['sr_croc',      '🐊', '扬子鳄',     '活化石',     86, 88, 54, 72, '扬子鳄是中国特有珍稀动物，已在地球生存了两亿多年！'],
+    ['sr_peacock',   '🦚', '蓝孔雀',     '百鸟霓裳',   56, 58, 90, 64, '开屏的都是雄孔雀，羽毛上的眼状斑纹靠光线折射闪耀！'],
+    ['sr_octopus',   '🐙', '拟态章鱼',   '深海变装',   66, 56, 96, 64, '章鱼有 3 颗心脏和 9 个大脑，还会瞬间变色伪装成礁石！'],
+    ['sr_seal',      '🦭', '斑海豹',     '冰海萌将',   60, 74, 70, 78, '海豹潜水时能把心跳降到每分钟几下，一口气在水下待半小时！'],
+    ['sr_otter',     '🦦', '海獭',       '牵手萌宝',   58, 62, 84, 70, '海獭睡觉时会手拉手浮在海面上，还会用石头敲开贝壳吃！'],
+    ['sr_sloth',     '🦥', '三趾树懒',   '慢生活家',   42, 76, 82, 78, '树懒动作极慢，但其实是游泳高手，在水里比陆地上快 3 倍！'],
+    ['sr_zebra',     '🦓', '平原斑马',   '条纹疾风',   68, 66, 66, 82, '斑马的黑白条纹奔跑时会让捕食者眼花，还能防叮咬昆虫！'],
+    ['sr_cheetah',   '🐈‍⬛', '黑豹',      '暗夜影侠',   90, 58, 76, 64, '黑豹其实不是独立物种，而是毛色黑化的花豹或美洲豹！'],
+    ['sr_alpaca',    '🦙', '羊驼',       '高原绒球',   56, 70, 76, 76, '羊驼毛又轻又保暖，生起气来会朝对方吐口水警告！'],
+    ['sr_walrus',    '🦭', '海象',       '长牙卫士',   74, 84, 56, 86, '海象的两根长牙可以用来破冰，也能当登山镐帮自己爬上浮冰！'],
+    ['sr_reindeer',  '🦌', '驯鹿',       '极地使者',   64, 68, 74, 82, '驯鹿是唯一雌雄都长角的鹿，蹄子宽大像雪鞋不怕陷进雪里！'],
+    ['sr_toucan',    '🦜', '巨嘴鸟',     '雨林彩嘴',   60, 58, 86, 66, '巨嘴鸟的大嘴巴看起来很重，其实里面是蜂窝状中空非常轻！'],
+    ['sr_jelly',     '🪼', '灯塔水母',   '深海微光',   52, 48, 98, 64, '灯塔水母在危机时能返老还童回到幼体状态，堪称生物奇迹！'],
+    ['sr_bat',       '🦇', '大耳狐蝠',   '声呐猎手',   66, 52, 92, 62, '蝙蝠是唯一真正会飞的哺乳动物，靠超声波回声在黑夜导航！'],
+    ['sr_mammoth',   '🦣', '远古猛犸',   '冰河传奇',   84, 90, 62, 92, '猛犸象身披厚长毛发生活在冰河时期，门牙弯曲长达数米！']
+  ]);
+
+  // ===== 80 张 R · 身边可爱小动物与自然常见生物（第 1 张为照片同款「狸花白肚猫」，Lv.1 总和 ~170~195，最高 Lv.4）=====
+  const R_CARDS = pack('R', [
+    ['r_cat',        '🐱', '狸花白肚猫', '专属家猫',   48, 44, 52, 48, '灰白狸花猫是中国本土中华田园猫中的颜值担当，聪明机敏，呼噜声能治愈心情！', 'assets/pet/card_tabby_cat.png'],
+    ['r_hedgehog',   '🦔', '小刺猬',     '森林卫士',   38, 62, 44, 46, '刺猬的刺其实是变硬的毛发，遇险缩成刺球，冬天还会冬眠！'],
+    ['r_squirrel',   '🐿️', '小松鼠',     '坚果管家',   44, 38, 56, 44, '松鼠秋天把坚果埋土里当冬粮，忘掉的种子春天就长成大树！'],
+    ['r_duck',       '🦆', '绿头鸭',     '水面健将',   42, 46, 44, 50, '鸭毛上有防水油脂，在水里游再久羽毛也能保持干爽！'],
+    ['r_frog',       '🐸', '小青蛙',     '捕虫能手',   46, 40, 50, 44, '青蛙吞咽食物时会闭眼，眼球下压能帮食物滑进喉咙！'],
+    ['r_bee',        '🐝', '小蜜蜂',     '勤劳园丁',   50, 34, 58, 38, '蜜蜂会跳“8 字摆尾舞”，精准告诉同伴花蜜的方向和距离！'],
+    ['r_butterfly',  '🦋', '蓝闪蝶',     '空中花朵',   36, 34, 64, 42, '蝴蝶是用脚来品尝味道的，落到花上立刻知道花蜜甜不甜！'],
+    ['r_parrot',     '🦜', '虎皮鹦鹉',   '学舌明星',   42, 38, 60, 42, '鹦鹉有特殊鸣管结构能模仿人声，最喜欢结伴叽叽喳喳！'],
+    ['r_hamster',    '🐹', '金丝熊',     '鼓腮吃货',   38, 42, 48, 52, '仓鼠脸颊有超大弹性颊囊，可以把瓜子全塞嘴里搬回家！'],
+    ['r_bunny',      '🐇', '垂耳兔',     '软萌跳跳',   40, 42, 50, 50, '兔子每天要吃很多干草磨牙，开心极了还会原地“兔子跳”！'],
+    ['r_deer',       '🦌', '梅花鹿',     '林间精灵',   46, 44, 52, 48, '梅花鹿夏天斑点最明显，雄鹿鹿角每年春天都会自然换新！'],
+    ['r_swan',       '🦢', '白天鹅',     '优雅飞鸟',   44, 44, 54, 48, '白天鹅是候鸟，迁徙可飞数千公里，常排成省力的“人”字形！'],
+    ['r_chick',      '🐥', '毛绒小鸡',   '农场萌新',   36, 38, 52, 48, '小鸡破壳后第一眼看到会动的对象，就会把它当成妈妈跟着走！'],
+    ['r_hen',        '🐔', '芦花母鸡',   '晨间管家',   42, 44, 46, 50, '母鸡能记住一百多张同伴的脸，还会用不同叫声呼唤小鸡！'],
+    ['r_turkey',     '🦃', '火鸡',       '羽扇勇士',   48, 46, 40, 50, '火鸡生气或兴奋时，脖子上的皮肤颜色会从淡蓝变成鲜红！'],
+    ['r_dove',       '🕊️', '白鸽',       '和平信使',   38, 40, 60, 46, '信鸽靠感应地磁场和太阳方向，能从几百公里外飞回家！'],
+    ['r_goose',      '🪿', '大白鹅',     '村口守卫',   54, 46, 42, 46, '大白鹅领地意识超强，眼睛看东西会把物体放大，胆子超大！'],
+    ['r_sparrow',    '🐦', '小麻雀',     '树梢跳跳',   40, 36, 54, 46, '麻雀在地上只能双脚并拢蹦跳，因为它的腿部肌腱构造很特别！'],
+    ['r_blackbird',  '🐦‍⬛', '乌鸦',       '聪明黑羽',   46, 40, 64, 42, '乌鸦极其聪明，真的会像课本里一样往瓶子丢石子喝水！'],
+    ['r_poodle',     '🐩', '卷毛贵宾',   '机灵萌犬',   44, 42, 56, 46, '贵宾犬智商在犬类排第二，卷卷的毛发几乎不怎么掉毛！'],
+    ['r_puppy',      '🐕', '田园黄狗',   '看家小将',   50, 46, 46, 48, '中华田园犬适应力极强，听觉能听见人类听不到的细微脚步声！'],
+    ['r_mouse',      '🐁', '小白鼠',     '迷宫探险',   36, 36, 58, 46, '小白鼠胡须像精密雷达，在漆黑洞穴也能靠胡须量出通道宽度！'],
+    ['r_chipmunk',   '🐿️', '花栗鼠',     '条纹跑酷',   46, 38, 52, 46, '花栗鼠背上有五道清晰黑条纹，爬树速度飞快！'],
+    ['r_beaver',     '🦫', '河狸',       '水坝工程师', 44, 54, 52, 46, '河狸会啃倒树干在河里筑水坝，把家园藏在水下安全处！'],
+    ['r_badger',     '🦡', '狗獾',       '地道专家',   52, 52, 40, 46, '狗獾前爪强壮，能挖出像迷宫一样带多个出口的地下洞穴！'],
+    ['r_skunk',      '🦨', '斑臭鼬',     '气味防御',   42, 56, 52, 42, '臭鼬黑白花纹是警戒色，遇到天敌才会喷出难闻气味自卫！'],
+    ['r_raccoon',    '🦝', '小浣熊',     '洗洗萌侠',   46, 44, 58, 44, '小浣熊爱把食物放水里搓一搓，其实是沾湿爪子让触觉更灵敏！'],
+    ['r_boar',       '🐗', '小野猪',     '林间冲锋',   56, 50, 36, 48, '野猪鼻子像铁铲一样结实，能轻松拱开泥土找植物根茎！'],
+    ['r_donkey',     '🫏', '小毛驴',     '倔强搬运',   44, 50, 42, 56, '毛驴记忆力惊人，走过一次的山路隔很多年也能准确记住！'],
+    ['r_cow',        '🐄', '黑白奶牛',   '牧场元气',   42, 52, 40, 58, '每头奶牛身上的黑白花斑都不一样，而且奶牛喜欢听轻音乐！'],
+    ['r_ram',        '🐏', '大角公羊',   '山坡铁头',   54, 54, 38, 46, '公羊弯曲的大角非常坚硬，适合在陡峭山岩上稳稳奔跑！'],
+    ['r_goat_r',     '🐐', '小白山羊',   '攀岩能手',   46, 48, 46, 50, '山羊蹄子边缘硬中间软，像防滑吸盘一样能爬上近乎垂直的崖壁！'],
+    ['r_piglet',     '🐖', '粉红小猪',   '快乐吃货',   40, 48, 44, 58, '小猪嗅觉比很多猎犬还灵敏，在欧洲常被训练找地下的松露！'],
+    ['r_lizard',     '🦎', '壁虎',       '飞檐走壁',   44, 42, 54, 42, '壁虎脚底有数百万根微小刚毛，靠分子吸力能在玻璃上倒挂！'],
+    ['r_tortoise',   '🐢', '陆龟',       '慢步铁甲',   34, 66, 44, 50, '陆龟壳和脊柱连在一起脱不下来，寿命常常超过一百年！'],
+    ['r_snake_r',    '🐍', '菜花蛇',     '田间捕鼠',   50, 40, 48, 46, '菜花蛇是无毒蛇，专门帮农民伯伯捕捉田里偷吃粮食的老鼠！'],
+    ['r_tadpole',    '🐸', '小蝌蚪',     '变身新星',   32, 34, 58, 50, '小蝌蚪长大变青蛙时，会先长出后腿，再长前腿，最后尾巴消失！'],
+    ['r_goldfish',   '🐠', '红金鱼',     '水波精灵',   36, 38, 56, 48, '别误会金鱼只有 7 秒记忆，科学家证明金鱼记忆能保持好几个月！'],
+    ['r_koi',        '🐟', '锦鲤',       '好运游鱼',   40, 42, 56, 50, '锦鲤寿命很长，花纹五彩斑斓，喜欢在温暖的池塘成群游动！'],
+    ['r_puffer',     '🐡', '河豚',       '气球卫士',   44, 58, 46, 44, '河豚遇到危险会猛吸一口水，把自己鼓成带刺的大圆球吓退敌人！'],
+    ['r_crab',       '🦀', '大闸蟹',     '横行钳将',   52, 56, 38, 42, '螃蟹横着走是因为腿部关节只能向两侧弯曲，大钳子断了还能再生！'],
+    ['r_lobster',    '🦞', '小龙虾',     '红甲护卫',   54, 52, 38, 44, '小龙虾遇到危险会猛拍尾巴快速向后倒退逃跑！'],
+    ['r_shrimp',     '🦐', '透明基围虾', '水底跳跳',   40, 38, 54, 46, '虾的心脏长在头部后面，游动时靠腹部一排小泳足划水！'],
+    ['r_squid',      '🦑', '小鱿鱼',     '喷墨快艇',   50, 38, 54, 42, '鱿鱼靠身体喷水反推像小火箭一样游动，遇险会喷墨汁掩护！'],
+    ['r_snail',      '🐌', '小蜗牛',     '背房旅行',   32, 62, 46, 48, '蜗牛牙齿数量世界第一，小舌头上竟排列着上万颗微小牙齿！'],
+    ['r_shell',      '🐚', '海螺',       '浪花留声',   34, 60, 50, 44, '海螺壳是一圈圈按黄金比例长大的，保护柔软身体不被冲走！'],
+    ['r_coral',      '🪸', '珊瑚虫',     '海洋花园',   34, 54, 56, 46, '珊瑚其实不是植物，而是成千上万只小小珊瑚虫共同建成的家园！'],
+    ['r_starfish',   '⭐', '五角海星',   '再生之星',   42, 48, 52, 48, '海星没有大脑却有超强再生力，断掉一条腕还能重新长出来！'],
+    ['r_ant',        '🐜', '大力蚂蚁',   '举重冠军',   52, 44, 46, 44, '蚂蚁能举起比自己体重重 50 倍的东西，靠触角碰一碰传递情报！'],
+    ['r_ladybug',    '🐞', '七星瓢虫',   '蚜虫克星',   46, 46, 48, 44, '七星瓢虫是益虫，一只瓢虫一天能吃掉上百只危害庄稼的蚜虫！'],
+    ['r_cricket',    '🦗', '小蟋蟀',     '秋夜琴手',   42, 38, 58, 44, '蟋蟀唱歌不是用嘴，而是靠两片前翅膀快速摩擦发出清脆乐声！'],
+    ['r_beetle',     '🪲', '独角仙',     '甲虫力士',   54, 56, 36, 44, '独角仙身披闪亮硬甲，头上长角像小小推土机，是昆虫界力士！'],
+    ['r_mantis',     '🦗', '绿螳螂',     '镰刀剑客',   58, 38, 48, 40, '螳螂前足像两把锯齿小镰刀，捕虫出击速度只需几百分之一秒！'],
+    ['r_dragonfly',  '🪰', '红蜻蜓',     '空中直升机', 48, 36, 58, 42, '蜻蜓有两万多只复眼，能悬停、倒飞，是捕食蚊子的空中王牌！'],
+    ['r_firefly',    '✨', '萤火虫',     '夏夜灯笼',   36, 34, 66, 44, '萤火虫尾部的冷光几乎不发热，发光是为了在夏夜寻找伙伴！'],
+    ['r_caterpillar','🐛', '毛毛虫',     '蜕变旅者',   36, 40, 52, 52, '毛毛虫全身有几千块肌肉，蜕皮结茧后就会变成美丽的蝴蝶！'],
+    ['r_spider',     '🕷️', '园蛛',       '织网大师',   48, 38, 58, 40, '蜘蛛丝比同粗细的钢丝还结实，且蜘蛛自己走在丝上不会被粘住！'],
+    ['r_scorpion',   '🦂', '沙漠小蝎',   '尾针哨兵',   56, 48, 44, 38, '蝎子在紫外线照射下全身会发出神奇的青绿色荧光！'],
+    ['r_worm',       '🪱', '小蚯蚓',     '松土英雄',   32, 44, 48, 58, '蚯蚓没有眼睛靠皮肤感受光线，每天帮土地松土让庄稼长更好！'],
+    ['r_silkworm',   '🐛', '白桑蚕',     '吐丝匠人',   34, 40, 54, 52, '一条桑蚕结茧能吐出上千米长的蚕丝，是古代丝绸之路的主角！'],
+    ['r_grasshopper','🦗', '绿蚂蚱',     '草丛弹簧',   48, 38, 46, 50, '蚂蚱后腿像强力弹簧，能跳出自己身长 20 倍以上的距离！'],
+    ['r_cicada',     '🪲', '夏蝉',       '树梢歌手',   40, 42, 56, 46, '蝉在地下要生活好几年才爬出地面蜕壳，在夏天纵情高歌！'],
+    ['r_moth',       '🦋', '月光蛾',     '夜色精灵',   38, 36, 62, 44, '蛾子触角常呈羽毛状，能闻到几公里外花朵和同伴的微弱气息！'],
+    ['r_bumblebee',  '🐝', '熊蜂',       '毛绒飞客',   46, 44, 52, 46, '熊蜂毛茸茸胖乎乎，振动翅膀能帮番茄花朵完成“嗡嗡授粉”！'],
+    ['r_woodpecker', '🐦', '啄木鸟',     '森林医生',   54, 48, 46, 42, '啄木鸟每秒啄木十几次却不头晕，因为头骨有海绵状防震结构！'],
+    ['r_swallow',    '🐦', '小燕子',     '屋檐建筑师', 42, 38, 58, 46, '燕子用泥巴和枯草混合唾液筑巢，春天北飞秋天南迁超准时！'],
+    ['r_magpie',     '🐦', '喜鹊',       '报喜精灵',   44, 40, 60, 44, '喜鹊非常聪明，是极少数能认出镜子里是自己的鸟类之一！'],
+    ['r_kingfisher', '🐦', '翠鸟',       '蓝色闪电',   54, 36, 54, 40, '翠鸟尖嘴流线型设计启发明了高铁车头，扎入水中几乎不溅水花！'],
+    ['r_seagull',    '🐦', '海鸥',       '浪花航员',   46, 42, 50, 48, '海鸥眼里有特殊盐腺，喝了咸海水也能把多余盐分排出去！'],
+    ['r_canary',     '🐤', '金丝雀',     '森林百灵',   36, 36, 64, 44, '金丝雀歌声清脆动听，能记住并唱出几十段不同的婉转旋律！'],
+    ['r_robin',      '🐦', '知更鸟',     '晨歌小友',   40, 38, 58, 46, '知更鸟胸前有一片橘红色羽毛，天刚蒙蒙亮就站在枝头歌唱！'],
+    ['r_cuckoo',     '🐦', '布谷鸟',     '春耕闹钟',   42, 40, 56, 46, '每年春夏交替时布谷鸟清脆叫声响起，提醒农民伯伯播种！'],
+    ['r_quail',      '🐦', '小鹌鹑',     '草地潜行',   38, 44, 48, 50, '鹌鹑羽毛带斑点藏在草丛很难被发现，蛋壳花纹也像迷彩！'],
+    ['r_pheasant',   '🐓', '山鸡',       '彩羽奔跑',   48, 44, 46, 48, '山鸡羽毛绚丽，虽然会飞，但平时更喜欢在山坡上迈开大步快跑！'],
+    ['r_weasel',     '🦦', '黄鼬',       '林间快影',   52, 38, 52, 42, '黄鼬身形细长钻洞飞快，其实它是捕鼠小能手，最爱吃田鼠！'],
+    ['r_mole',       '🐹', '小鼹鼠',     '地下矿工',   44, 48, 44, 50, '鼹鼠前爪像两把小铲子，一晚上就能在地下挖出几十米隧道！'],
+    ['r_ferret',     '🦦', '雪貂',       '灵巧探员',   50, 40, 54, 44, '雪貂身体柔韧得像面条，好奇心特别强，爱钻各种纸箱隧道！'],
+    ['r_chinchilla', '🐭', '龙猫',       '绒球贵族',   36, 44, 56, 48, '龙猫毛发极其浓密，不碰水洗澡，而是靠在细火山灰里打滚清洁！'],
+    ['r_guineapig',  '🐹', '豚鼠',       '咕咕萌宝',   36, 44, 52, 52, '荷兰猪开心时会一边“咕咕”叫，一边像爆米花一样原地蹦起来！'],
+    ['r_clownfish',  '🐠', '小丑鱼',     '海葵邻居',   42, 46, 52, 46, '小丑鱼皮肤有一层保护黏液，不怕海葵毒刺，和海葵互相保护！']
+  ]);
+
+  window.PET_CARDS = [].concat(SSR_CARDS, SR_CARDS, R_CARDS);
+})();
+
+;
 /* === js\pet.js === */
 /*
- * 单机版学习桌宠 & 动物科普盲盒抽卡系统 v2（9 阶军衔形态 + 36 张 R/SR/SSR 动物百科卡）
- * - 9 阶原创无版权柴犬形态与本学期 9 大军衔 1:1 挂钩，已解锁的任意形态可随时切换展示在右下角
- * - 36 张动物百科卡片（12 张 SSR 十二生肖 + 12 张 SR 珍稀保护动物 + 12 张 R 可爱萌宠），未解锁灰色展示，已解锁可看科普并设为桌宠
- * - 完成作业/任务奖励「🍬 学习糖果」，糖果既可喂宠物提亲密度解锁轮廓光效，也可 3 颗抽 1 次动物盲盒，反推孩子积极做作业
- * - 100% 兼容老款 iPad 4 (iOS 10.3.4)，存档写入 Store.state.pet 自动云同步
+ * 单机版学习桌宠 & 132 张动物科普战斗卡抽卡系统 v3
+ * - 9 阶原创柴犬军衔形态（可随时自由切换已解锁等级）
+ * - 132 张动物战斗科普卡（12 SSR 十二生肖 0.5% / 40 SR 珍稀动物 3% / 80 R 萌宠 70% / 26.5% 幸运安慰返还）
+ * - 单抽 19 糖果 / 五连抽 95 糖果；重复抽到直接升等级（R最高Lv.4 / SR最高Lv.7 / SSR最高Lv.9），满级重复转学习糖果
+ * - 四维战斗属性（攻击/防御/精神/体力）随等级成长，为后续好友卡片对战做好完整数据准备
+ * - 100% 兼容老款 iPad 4 (iOS 10.3.4)，状态随 Store.state.pet 自动云同步
  */
 (function () {
   const STAGES = [
@@ -5660,52 +5834,11 @@ ${recentChat}
     { lv: 9, min: 150, name: '巅峰统帅神柴', rank: '👑 巅峰统帅',     img: 'assets/pet/pet_r9.png',  line: '星河披风加身！你已经是全营最强的学习小统帅啦！' }
   ];
 
-  // 36 张动物科普盲盒卡：12 生肖全为 SSR（爆率 6%），12 珍稀动物 SR（24%），12 常见萌宠 R（70%）
-  const CARDS = [
-    // ===== SSR · 十二生肖传说卡（12张）=====
-    { id: 'ssr_rat',     rarity: 'SSR', ico: '🐭', name: '灵机鼠', tag: '十二生肖·子鼠', bg: '#fef3c7', fact: '老鼠的门牙终生都在生长，所以它们每天都要磨牙，嗅觉和听觉都非常灵敏！' },
-    { id: 'ssr_ox',      rarity: 'SSR', ico: '🐮', name: '铁甲牛', tag: '十二生肖·丑牛', bg: '#fef3c7', fact: '牛有四个胃室，吃草时会先吞下去，休息时再反刍细嚼慢咽，是勤劳的象征！' },
-    { id: 'ssr_tiger',   rarity: 'SSR', ico: '🐯', name: '霸王虎', tag: '十二生肖·寅虎', bg: '#fef3c7', fact: '每只老虎身上的条纹都像人类指纹一样独一无二，而且老虎其实很擅长游泳！' },
-    { id: 'ssr_rabbit',  rarity: 'SSR', ico: '🐰', name: '月宫玉兔', tag: '十二生肖·卯兔', bg: '#fef3c7', fact: '兔子的长耳朵不仅能听清远处的动静，夏天还能帮助身体散热降温！' },
-    { id: 'ssr_dragon',  rarity: 'SSR', ico: '🐲', name: '苍穹神龙', tag: '十二生肖·辰龙', bg: '#fef3c7', fact: '龙是中华文化中祥瑞与智慧的图腾，融合了鹿角、鱼鳞、鹰爪等多种动物的特征！' },
-    { id: 'ssr_snake',   rarity: 'SSR', ico: '🐍', name: '翠影灵蛇', tag: '十二生肖·巳蛇', bg: '#fef3c7', fact: '蛇吐信子不是在吓人，而是在收集空气中的气味分子来“闻”出周围环境！' },
-    { id: 'ssr_horse',   rarity: 'SSR', ico: '🐴', name: '追风骏马', tag: '十二生肖·午马', bg: '#fef3c7', fact: '马可以站着睡觉！它的腿部关节有特殊的锁定结构，遇到危险能瞬间起跑！' },
-    { id: 'ssr_goat',    rarity: 'SSR', ico: '🐑', name: '云朵绵羊', tag: '十二生肖·未羊', bg: '#fef3c7', fact: '山羊和绵羊的瞳孔是长方形的，这让它们拥有接近 320 度的超广角视野！' },
-    { id: 'ssr_monkey',  rarity: 'SSR', ico: '🐵', name: '齐天金猴', tag: '十二生肖·申猴', bg: '#fef3c7', fact: '猴子是灵长类动物，非常聪明，会使用树枝和石头等简单工具来获取食物！' },
-    { id: 'ssr_rooster', rarity: 'SSR', ico: '🐓', name: '晨曦金鸡', tag: '十二生肖·酉鸡', bg: '#fef3c7', fact: '公鸡体内有精准的“生物钟”，每天天快亮时就会准时打鸣唤醒大家！' },
-    { id: 'ssr_dog',     rarity: 'SSR', ico: '🐶', name: '忠诚神犬', tag: '十二生肖·戌狗', bg: '#fef3c7', fact: '狗狗的嗅觉细胞是人类的 40 倍以上，鼻纹也和人类指纹一样绝不重复！' },
-    { id: 'ssr_pig',     rarity: 'SSR', ico: '🐷', name: '福气金猪', tag: '十二生肖·亥猪', bg: '#fef3c7', fact: '别看小猪圆滚滚，其实猪的智商在动物界排前十，非常爱干净，打滚是为了防晒降温！' },
+  const SINGLE_COST = 19; // 单抽 19 糖果
+  const FIVE_COST = 95;   // 五连抽 95 糖果
+  const MAX_LV = { R: 4, SR: 7, SSR: 9 };
+  const MAX_REFUND = { R: 5, SR: 12, SSR: 25 };
 
-    // ===== SR · 珍稀保护动物（12张）=====
-    { id: 'sr_panda',    rarity: 'SR', ico: '🐼', name: '大熊猫', tag: '中国国宝', bg: '#ede9fe', fact: '大熊猫每天要花十几个小时吃竹子，它前爪还有一根“伪拇指”专门用来抓竹竿！' },
-    { id: 'sr_koala',    rarity: 'SR', ico: '🐨', name: '树袋熊', tag: '澳洲萌宝', bg: '#ede9fe', fact: '考拉几乎只吃桉树叶，每天要睡 18~20 个小时来节省能量，几乎不用喝水！' },
-    { id: 'sr_fox',      rarity: 'SR', ico: '🦊', name: '北极狐', tag: '极地精灵', bg: '#ede9fe', fact: '北极狐冬天毛色雪白像雪球，夏天会换上灰褐色夏装，完美融入大自然伪装！' },
-    { id: 'sr_penguin',  rarity: 'SR', ico: '🐧', name: '帝企鹅', tag: '南极绅士', bg: '#ede9fe', fact: '帝企鹅是鸟类却不会飞，但在水里是游泳健将，而且是由企鹅爸爸负责孵蛋哦！' },
-    { id: 'sr_giraffe',  rarity: 'SR', ico: '🦒', name: '长颈鹿', tag: '陆地最高', bg: '#ede9fe', fact: '长颈鹿虽然脖子长达 2 米，但颈椎骨数量居然和人类一样，都只有 7 块！' },
-    { id: 'sr_elephant', rarity: 'SR', ico: '🐘', name: '非洲象', tag: '陆地巨人', bg: '#ede9fe', fact: '大象的鼻子有 4 万多块肌肉，既能拔起大树，又能温柔地捡起地上的一颗花生！' },
-    { id: 'sr_lion',     rarity: 'SR', ico: '🦁', name: '草原雄狮', tag: '草原之王', bg: '#ede9fe', fact: '狮子是唯一群居的猫科动物，雄狮的吼声在安静的草原上可以传到 8 公里以外！' },
-    { id: 'sr_dolphin',  rarity: 'SR', ico: '🐬', name: '宽吻海豚', tag: '海洋智者', bg: '#ede9fe', fact: '海豚睡觉时只让一半大脑休息，另一半保持清醒，好随时浮出水面呼吸空气！' },
-    { id: 'sr_owl',      rarity: 'SR', ico: '🦉', name: '雪鸮',   tag: '夜空哨兵', bg: '#ede9fe', fact: '猫头鹰的羽毛边缘呈锯齿状，飞行时几乎没有声音，脖子能转动 270 度！' },
-    { id: 'sr_flamingo', rarity: 'SR', ico: '🦩', name: '火烈鸟', tag: '粉红舞者', bg: '#ede9fe', fact: '火烈鸟刚出生时羽毛是灰白色的，长大后因为吃了富含虾青素的藻类和小虾才变粉红！' },
-    { id: 'sr_kangaroo', rarity: 'SR', ico: '🦘', name: '红袋鼠', tag: '跳远冠军', bg: '#ede9fe', fact: '袋鼠的粗壮尾巴像第三条腿，走路时当支架，跳跃时能一跃跳出 8~9 米远！' },
-    { id: 'sr_turtle',   rarity: 'SR', ico: '🐢', name: '绿海龟', tag: '海洋航海家', bg: '#ede9fe', fact: '绿海龟能感知地球磁场，游出几千公里后仍能精准游回自己出生的那片沙滩！' },
-
-    // ===== R · 身边可爱小动物（12张）=====
-    { id: 'r_cat',       rarity: 'R', ico: '🐱', name: '橘猫',     tag: '治愈伙伴', bg: '#e0f2fe', fact: '猫咪发出“呼噜呼噜”声不仅代表开心，还能帮助自己放松心情、舒缓紧张！' },
-    { id: 'r_hedgehog',  rarity: 'R', ico: '🦔', name: '小刺猬',   tag: '森林卫士', bg: '#e0f2fe', fact: '刺猬身上的刺其实是变硬的毛发，遇到危险会缩成刺球，冬天还会冬眠哦！' },
-    { id: 'r_squirrel',  rarity: 'R', ico: '🐿️', name: '小松鼠',   tag: '坚果管家', bg: '#e0f2fe', fact: '松鼠秋天把坚果埋在土里当冬粮，偶尔忘记藏在哪的种子春天就会长成大树！' },
-    { id: 'r_duck',      rarity: 'R', ico: '🦆', name: '绿头鸭',   tag: '水面健将', bg: '#e0f2fe', fact: '鸭子羽毛上涂有一层防水油脂，所以它们在水里游再久，羽毛也能保持干爽！' },
-    { id: 'r_frog',      rarity: 'R', ico: '🐸', name: '小青蛙',   tag: '捕虫能手', bg: '#e0f2fe', fact: '青蛙吞咽食物时会闭上眼睛，因为眼球向下压可以帮助把食物推进喉咙里！' },
-    { id: 'r_bee',       rarity: 'R', ico: '🐝', name: '小蜜蜂',   tag: '勤劳园丁', bg: '#e0f2fe', fact: '蜜蜂会跳“8 字摆尾舞”，用舞步的方向和速度告诉同伴花蜜在多远的地方！' },
-    { id: 'r_butterfly', rarity: 'R', ico: '🦋', name: '蓝闪蝶',   tag: '空中花朵', bg: '#e0f2fe', fact: '蝴蝶是用脚来品尝味道的！它们落到花朵上时，脚上的味觉感受器立刻知道甜不甜！' },
-    { id: 'r_parrot',    rarity: 'R', ico: '🦜', name: '虎皮鹦鹉', tag: '学舌明星', bg: '#e0f2fe', fact: '鹦鹉有特别的鸣管结构，能模仿人类的声音说话，而且它们非常喜欢结伴聊天！' },
-    { id: 'r_hamster',   rarity: 'R', ico: '🐹', name: '金丝熊',   tag: '鼓腮吃货', bg: '#e0f2fe', fact: '仓鼠脸颊两侧有弹性超大的颊囊，可以把爱吃的瓜子全塞在嘴里搬回家！' },
-    { id: 'r_bunny',     rarity: 'R', ico: '🐇', name: '垂耳兔',   tag: '软萌跳跳', bg: '#e0f2fe', fact: '兔子每天要吃很多干草来磨牙和助消化，开心得不得了时还会原地“兔子跳”！' },
-    { id: 'r_deer',      rarity: 'R', ico: '🦌', name: '梅花鹿',   tag: '林间精灵', bg: '#e0f2fe', fact: '梅花鹿身上的白色斑点夏天最明显，雄鹿的鹿角每年春天都会自然脱落再长出新角！' },
-    { id: 'r_swan',      rarity: 'R', ico: '🦢', name: '白天鹅',   tag: '优雅飞鸟', bg: '#e0f2fe', fact: '白天鹅是候鸟，每年迁徙可以飞越数千公里，飞行时常常排成省力的“人”字形！' }
-  ];
-
-  const GACHA_COST = 3; // 3 颗学习糖果抽 1 次动物盲盒
   const AURAS = [
     { id: 'none',    min: 0,   name: '基础状态',   ico: '🐾', cls: '' },
     { id: 'star',    min: 30,  name: '星光守护环', ico: '✨', cls: 'pet-aura-star' },
@@ -5714,11 +5847,11 @@ ${recentChat}
   ];
 
   const CHEERS = [
-    '汪汪！摸摸头好舒服，做完作业赚糖果抽十二生肖 SSR 吧！',
-    '太棒啦！每认真做完一项任务都能拿学习糖果哦！',
+    '汪汪！摸摸头好舒服，认真写作业赚糖果去抽 0.5% 的十二生肖 SSR 吧！',
+    '太棒啦！抽到重复动物卡能直接升等级增强攻防属性哦！',
     '累了就深呼吸一下，喝口水，我一直在这里陪着你！',
     '写纸质作业时可以点我开启「番茄伴读」，完成直接掉 2 颗糖果！',
-    '点「📖 图鉴」可以把你解锁的任何军衔柴犬或动物卡设为桌宠哦！'
+    '点「📖 全部图鉴」可以随时切换 9 阶军衔柴犬或任意已抽到的动物当桌宠！'
   ];
 
   let bubbleTimer = null;
@@ -5726,7 +5859,12 @@ ${recentChat}
   let focusRemainSec = 0;
   let focusTotalMin = 0;
   let houseTab = 'home'; // 'home' | 'gacha' | 'dex'
-  let lastDraw = null;   // { card, isDup }
+  let dexFilter = 'ALL'; // 'ALL' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let lastDraws = [];    // [{ type:'card'|'miss', card, lv, status, refund }]
+
+  function getCards() {
+    return Array.isArray(window.PET_CARDS) ? window.PET_CARDS : [];
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -5736,10 +5874,10 @@ ${recentChat}
 
   function ensurePetState() {
     if (!window.Store || !Store.state) {
-      return { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [] };
+      return { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [], cardLevels: {} };
     }
     if (!Store.state.pet || typeof Store.state.pet !== 'object') {
-      Store.state.pet = { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [] };
+      Store.state.pet = { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [], cardLevels: {} };
     }
     const p = Store.state.pet;
     if (!p.name) p.name = '小柴';
@@ -5750,7 +5888,33 @@ ${recentChat}
     if (!p.aura) p.aura = 'auto';
     if (!p.activeForm) p.activeForm = 'auto';
     if (!Array.isArray(p.cards)) p.cards = [];
+    if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
+    // 兼容迁移旧版已拥有卡片默认设为 Lv.1
+    p.cards.forEach(function (cid) {
+      if (!p.cardLevels[cid]) p.cardLevels[cid] = 1;
+    });
     return p;
+  }
+
+  function calcStats(card, lv) {
+    const level = Math.max(1, Number(lv) || 1);
+    const mult = 1 + (level - 1) * 0.12;
+    const atk = Math.round((card.atk || 40) * mult);
+    const def = Math.round((card.def || 40) * mult);
+    const spi = Math.round((card.spi || 40) * mult);
+    const hp  = Math.round((card.hp  || 40) * mult);
+    return { atk: atk, def: def, spi: spi, hp: hp, power: atk + def + spi + hp };
+  }
+
+  function statsBarHtml(card, lv) {
+    const st = calcStats(card, lv);
+    return `<div class="pet-stat-row">
+      <span>⚔️攻 <b>${st.atk}</b></span>
+      <span>🛡️防 <b>${st.def}</b></span>
+      <span>🧠精 <b>${st.spi}</b></span>
+      <span>❤️体 <b>${st.hp}</b></span>
+      <span style="color:#d97706">⚡战力 <b>${st.power}</b></span>
+    </div>`;
   }
 
   function getStageInfo() {
@@ -5765,14 +5929,16 @@ ${recentChat}
     return { cur: cur, next: next, pts: pts };
   }
 
-  /** 获取当前装备展示在右下角的桌宠（支持自动最高军衔 / 任意已解锁军衔 / 任意已抽到的动物卡） */
   function getDisplayForm(p, info) {
     const af = p.activeForm || 'auto';
     if (af.indexOf('card_') === 0) {
       const cid = af.slice(5);
       if (p.cards.indexOf(cid) !== -1) {
-        const c = CARDS.find(function (x) { return x.id === cid; });
-        if (c) return { type: 'card', card: c, label: c.rarity + ' ' + c.name, line: '🐾 百科小知识：' + c.fact };
+        const c = getCards().find(function (x) { return x.id === cid; });
+        if (c) {
+          const lv = p.cardLevels[cid] || 1;
+          return { type: 'card', card: c, lv: lv, label: c.rarity + '·Lv.' + lv + ' ' + c.name, line: '📖 百科：' + c.fact };
+        }
       }
     }
     if (af.indexOf('rank_') === 0) {
@@ -5839,7 +6005,7 @@ ${recentChat}
       if (window.Store) Store.save();
       if (window.SoundFX && SoundFX.success) SoundFX.success();
       if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 2 颗学习糖果 + 15 亲密度', 'points');
-      sayBubble('🎉 专注伴读完成！奖励你 2 颗学习糖果，快去喂食或抽动物盲盒吧！', 5500);
+      sayBubble('🎉 专注伴读完成！奖励你 2 颗学习糖果，继续攒糖果抽卡吧！', 5500);
     }
     focusRemainSec = 0;
     focusTotalMin = 0;
@@ -5862,17 +6028,49 @@ ${recentChat}
     }, 1000);
   }
 
-  /** 低爆率盲盒抽卡：SSR (12生肖) 6% / SR (珍稀) 24% / R (常见) 70% */
-  function rollCard() {
+  /** 硬核低爆率抽卡：SSR 0.5% / SR 3% / R 70% / 26.5% 空盒返还安慰糖果 */
+  function drawOnce(p) {
+    const cards = getCards();
     const r = Math.random() * 100;
-    const tier = r < 6 ? 'SSR' : (r < 30 ? 'SR' : 'R');
-    const pool = CARDS.filter(function (c) { return c.rarity === tier; });
-    return pool[Math.floor(Math.random() * pool.length)] || CARDS[0];
+    let tier = null;
+    if (r < 0.5) tier = 'SSR';
+    else if (r < 3.5) tier = 'SR';
+    else if (r < 73.5) tier = 'R';
+    else {
+      // 26.5% 幸运安慰返还
+      p.snacks += 4;
+      p.intimacy += 8;
+      return { type: 'miss', refund: 4 };
+    }
+    const pool = cards.filter(function (c) { return c.rarity === tier; });
+    const card = pool[Math.floor(Math.random() * pool.length)] || cards[0];
+    const maxLv = MAX_LV[card.rarity] || 4;
+    if (p.cards.indexOf(card.id) === -1) {
+      p.cards.push(card.id);
+      p.cardLevels[card.id] = 1;
+      return { type: 'card', card: card, lv: 1, maxLv: maxLv, status: 'new', refund: 0 };
+    }
+    const curLv = p.cardLevels[card.id] || 1;
+    if (curLv < maxLv) {
+      p.cardLevels[card.id] = curLv + 1;
+      return { type: 'card', card: card, lv: curLv + 1, maxLv: maxLv, status: 'up', refund: 0 };
+    }
+    const ref = MAX_REFUND[card.rarity] || 5;
+    p.snacks += ref;
+    return { type: 'card', card: card, lv: maxLv, maxLv: maxLv, status: 'max', refund: ref };
+  }
+
+  function renderCardThumb(card, sizeCls) {
+    if (card.img) {
+      return `<img src="${card.img}" alt="${esc(card.name)}" class="${sizeCls || 'pet-dex-img'}">`;
+    }
+    return `<div class="${sizeCls === 'pet-img' ? 'pet-card-dock-ico' : 'pet-dex-ico'}">${card.ico}</div>`;
   }
 
   const Pet = {
     STAGES: STAGES,
-    CARDS: CARDS,
+    MAX_LV: MAX_LV,
+    calcStats: calcStats,
 
     renderDock() {
       const p = ensurePetState();
@@ -5899,9 +6097,14 @@ ${recentChat}
       }
       const aura = getActiveAura(p);
       const form = getDisplayForm(p, info);
-      const visualHtml = form.type === 'card'
-        ? `<div class="pet-card-dock ${form.card.rarity.toLowerCase()}"><span class="pet-card-dock-ico">${form.card.ico}</span></div>`
-        : `<img src="${form.stage.img}" alt="${esc(form.stage.name)}" class="pet-img">`;
+      let visualHtml = '';
+      if (form.type === 'card') {
+        visualHtml = form.card.img
+          ? `<img src="${form.card.img}" alt="${esc(form.card.name)}" class="pet-img">`
+          : `<div class="pet-card-dock"><span class="pet-card-dock-ico">${form.card.ico}</span></div>`;
+      } else {
+        visualHtml = `<img src="${form.stage.img}" alt="${esc(form.stage.name)}" class="pet-img">`;
+      }
 
       dock.className = 'pet-dock';
       dock.innerHTML = `
@@ -5930,14 +6133,13 @@ ${recentChat}
       Pet.renderDock();
     },
 
-    /** 孩子每次赚积分/完成作业时，同步奖励学习糖果（学校作业/考卷多给 2 颗！） */
     onTaskReward(rule) {
       const p = ensurePetState();
       const big = (rule === 'schoolHwAll' || rule === 'homeworkPass' || rule === 'exam' || rule === 'mapOp');
       const add = big ? 2 : 1;
-      p.snacks = Math.min(999, (p.snacks || 0) + add);
+      p.snacks = Math.min(9999, (p.snacks || 0) + add);
       Pet.renderDock();
-      sayBubble('🍬 奖励 ' + add + ' 颗学习糖果！攒够 3 颗就能抽十二生肖 SSR 动物卡！', 4000);
+      sayBubble('🍬 奖励 ' + add + ' 颗学习糖果！攒够 19 颗单抽 / 95 颗五连抽！', 4000);
     },
 
     openHouse(tab) {
@@ -5947,6 +6149,7 @@ ${recentChat}
       const aura = getActiveAura(p);
       const nxtAura = nextAuraInfo(p);
       const form = getDisplayForm(p, info);
+      const allCards = getCards();
       const pct = info.next
         ? Math.max(4, Math.min(100, Math.round(((info.pts - info.cur.min) / Math.max(0.01, info.next.min - info.cur.min)) * 100)))
         : 100;
@@ -5957,13 +6160,15 @@ ${recentChat}
       const ownedSet = {};
       p.cards.forEach(function (id) { ownedSet[id] = true; });
       const totalOwned = unlockedRanks + p.cards.length;
-      const totalAll = STAGES.length + CARDS.length;
+      const totalAll = STAGES.length + allCards.length;
 
       let bodyHtml = '';
 
       if (houseTab === 'home') {
         const heroVis = form.type === 'card'
-          ? `<div class="pet-hero-card ${form.card.rarity.toLowerCase()}" id="petHeroImg"><div style="font-size:48px;line-height:1">${form.card.ico}</div><div style="font-size:11px;font-weight:900;margin-top:4px">${form.card.rarity}</div></div>`
+          ? (form.card.img
+            ? `<img src="${form.card.img}" alt="${esc(form.card.name)}" class="pet-hero-img" id="petHeroImg">`
+            : `<div class="pet-hero-card ${form.card.rarity.toLowerCase()}" id="petHeroImg"><div style="font-size:48px;line-height:1">${form.card.ico}</div><div style="font-size:11px;font-weight:900;margin-top:4px">${form.card.rarity} Lv.${form.lv}</div></div>`)
           : `<img src="${form.stage.img}" alt="${esc(form.stage.name)}" class="pet-hero-img" id="petHeroImg">`;
 
         bodyHtml = `
@@ -5978,6 +6183,7 @@ ${recentChat}
                 <span>🍬 糖果 <b>${p.snacks}</b></span>
                 <span>🍅 伴读 <b>${p.focusMins}分</b></span>
               </div>
+              ${form.type === 'card' ? statsBarHtml(form.card, form.lv) : ''}
             </div>
           </div>
 
@@ -6004,73 +6210,106 @@ ${recentChat}
             }).join('')}
           </div>`;
       } else if (houseTab === 'gacha') {
-        const ssrOwned = CARDS.filter(function (c) { return c.rarity === 'SSR' && ownedSet[c.id]; }).length;
+        const ssrOwned = allCards.filter(function (c) { return c.rarity === 'SSR' && ownedSet[c.id]; }).length;
+        const srOwned = allCards.filter(function (c) { return c.rarity === 'SR' && ownedSet[c.id]; }).length;
+        const rOwned = allCards.filter(function (c) { return c.rarity === 'R' && ownedSet[c.id]; }).length;
         bodyHtml = `
           <div class="pet-gacha-box">
-            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 动物百科盲盒机 · 收集 12 生肖 SSR 传说卡！</div>
-            <div style="font-size:12px;color:#cbd5e1;margin-bottom:10px">做完作业/口算/番茄伴读自动赚 🍬 学习糖果 · 当前拥有 <b style="color:#fde047;font-size:14px">${p.snacks}</b> 颗 · 爆率：SSR 6% / SR 24% / R 70%</div>
-            ${lastDraw ? `
-              <div class="pet-draw-res ${lastDraw.card.rarity.toLowerCase()}">
-                <div class="pet-draw-rar">${lastDraw.card.rarity === 'SSR' ? '👑 SSR 十二生肖传说！' : (lastDraw.card.rarity === 'SR' ? '💜 SR 珍稀保护动物！' : '💙 R 可爱萌宠')} ${lastDraw.isDup ? '（已有 · 返还 1 糖果 + 15 亲密度）' : '（✨ 新图鉴解锁！）'}</div>
-                <div class="pet-draw-ico">${lastDraw.card.ico}</div>
-                <div class="pet-draw-name">${esc(lastDraw.card.name)} <span style="font-size:12px;font-weight:600;opacity:0.85">· ${esc(lastDraw.card.tag)}</span></div>
-                <div class="pet-draw-fact">📖 动物小百科：${esc(lastDraw.card.fact)}</div>
-                <button type="button" class="btn small green" data-equip="card_${lastDraw.card.id}" style="margin-top:8px">🐾 立即设为右下角桌宠</button>
+            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 132 张动物战斗科普盲盒 · 收集 12 生肖 SSR！</div>
+            <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px">
+              当前糖果：<b style="color:#fde047;font-size:15px">🍬 ${p.snacks}</b> 颗 · 爆率：<b>SSR 0.5%</b> / <b>SR 3%</b> / <b>R 70%</b>（重复自动升级，满级转糖果）
+            </div>
+            <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px">
+              已收集：👑 SSR ${ssrOwned}/12 · 💜 SR ${srOwned}/40 · 💙 R ${rOwned}/80
+            </div>
+            ${lastDraws.length ? `
+              <div style="max-height:40vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-bottom:10px">
+                ${lastDraws.map(function (dr) {
+                  if (dr.type === 'miss') {
+                    return `<div class="pet-draw-res miss">
+                      <div class="pet-draw-rar">💨 差一点点！开出幸运安慰糖果包</div>
+                      <div style="font-size:13px;margin:4px 0">返还 <b>+${dr.refund} 🍬 糖果</b> + 8 亲密度，继续做作业攒糖果再战！</div>
+                    </div>`;
+                  }
+                  const c = dr.card;
+                  const tagTxt = dr.status === 'new'
+                    ? '✨ 新卡解锁 Lv.1！'
+                    : (dr.status === 'up' ? ('⬆️ 重复自动升级 → Lv.' + dr.lv + '/' + dr.maxLv + '！') : ('🍬 已满级 Lv.' + dr.maxLv + ' · 转化 +' + dr.refund + ' 糖果！'));
+                  return `<div class="pet-draw-res ${c.rarity.toLowerCase()}">
+                    <div class="pet-draw-rar">${c.rarity === 'SSR' ? '👑 SSR 十二生肖传说' : (c.rarity === 'SR' ? '💜 SR 珍稀保护动物' : '💙 R 可爱萌宠')} · ${tagTxt}</div>
+                    ${c.img ? `<img src="${c.img}" alt="${esc(c.name)}" style="width:68px;height:68px;object-fit:contain;margin:4px auto;display:block">` : `<div class="pet-draw-ico">${c.ico}</div>`}
+                    <div class="pet-draw-name">${esc(c.name)} <span style="font-size:12px;font-weight:700">Lv.${dr.lv}/${dr.maxLv} · ${esc(c.tag)}</span></div>
+                    ${statsBarHtml(c, dr.lv)}
+                    <div class="pet-draw-fact">📖 ${esc(c.fact)}</div>
+                    <button type="button" class="btn small green" data-equip="card_${c.id}" style="margin-top:6px">🐾 设为右下角桌宠</button>
+                  </div>`;
+                }).join('')}
               </div>
             ` : `
-              <div style="padding:18px 10px;color:#e2e8f0;font-size:13.5px">
+              <div style="padding:16px 8px;color:#e2e8f0;font-size:13px">
                 <div style="font-size:44px;margin-bottom:6px">🎁</div>
-                <div>每次消耗 <b>${GACHA_COST} 颗学习糖果</b>，随机开出 36 种动物科普卡！</div>
-                <div style="font-size:12px;color:#94a3b8;margin-top:4px">十二生肖 SSR 已收集：<b>${ssrOwned} / 12</b></div>
+                <div>单抽 <b>${SINGLE_COST} 颗糖果</b> / 五连抽 <b>${FIVE_COST} 颗糖果</b></div>
+                <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">R最高Lv.4 · SR最高Lv.7 · SSR最高Lv.9（属性随等级成长，备战好友对决！）</div>
               </div>
             `}
-            <div style="margin-top:12px">
-              <button type="button" class="btn orange" id="petDrawBtn" ${p.snacks < GACHA_COST ? 'disabled' : ''}>🍬 消耗 ${GACHA_COST} 颗糖果抽 1 张${p.snacks < GACHA_COST ? '（还差 ' + (GACHA_COST - p.snacks) + ' 颗，快去做作业！）' : ''}</button>
+            <div class="row" style="justify-content:center;flex-wrap:wrap">
+              <button type="button" class="btn orange" id="petDraw1Btn" style="margin:0 8px 6px 0" ${p.snacks < SINGLE_COST ? 'disabled' : ''}>🍬 单抽 (${SINGLE_COST}糖果)</button>
+              <button type="button" class="btn purple" id="petDraw5Btn" style="margin:0 0 6px 0" ${p.snacks < FIVE_COST ? 'disabled' : ''}>✨ 五连抽 (${FIVE_COST}糖果)</button>
             </div>
+            ${p.snacks < SINGLE_COST ? `<div style="font-size:12px;color:#fca5a5;margin-top:6px">糖果还差 ${SINGLE_COST - p.snacks} 颗就能单抽！快去做完今日作业、口算或番茄伴读赚糖果吧！</div>` : ''}
           </div>`;
       } else {
         const renderGroup = function (rarity, title) {
-          const list = CARDS.filter(function (c) { return c.rarity === rarity; });
+          if (dexFilter !== 'ALL' && dexFilter !== rarity) return '';
+          const list = allCards.filter(function (c) { return c.rarity === rarity; });
           const cnt = list.filter(function (c) { return ownedSet[c.id]; }).length;
           return `
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">${title}（${cnt}/${list.length}）</div>
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">${title}（${cnt}/${list.length} · 最高Lv.${MAX_LV[rarity]}）</div>
             <div class="pet-dex-grid">
               ${list.map(function (c) {
                 const owned = !!ownedSet[c.id];
+                const lv = p.cardLevels[c.id] || 1;
                 const eq = p.activeForm === 'card_' + c.id;
                 return `<button type="button" class="pet-dex-card ${rarity.toLowerCase()} ${owned ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-card-view="${c.id}">
-                  <span class="pet-dex-rar">${rarity}</span>
-                  <div class="pet-dex-ico">${c.ico}</div>
+                  <span class="pet-dex-rar">${rarity}${owned ? ' Lv.' + lv : ''}</span>
+                  ${renderCardThumb(c, 'pet-dex-img')}
                   <div class="pet-dex-name">${esc(c.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击设为桌宠' : '🔒 未获得')}</div>
+                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击看属性/装备' : '🔒 未获得')}</div>
                 </button>`;
               }).join('')}
             </div>`;
         };
         bodyHtml = `
-          <div style="max-height:56vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级即可随时切换展示）</div>
-            <div class="pet-dex-grid">
-              ${STAGES.map(function (st) {
-                const ok = info.pts >= st.min;
-                const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
-                return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
-                  <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
-                  <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
-                </button>`;
-              }).join('')}
-            </div>
+          <div class="row" style="flex-wrap:wrap;margin-bottom:6px">
+            ${[['ALL', '全部(' + totalOwned + '/' + totalAll + ')'], ['RANK', '🎖️9军衔'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
+              return `<button type="button" class="btn small ${dexFilter === f[0] ? 'orange' : 'ghost'}" data-dflt="${f[0]}" style="margin:0 5px 5px 0;padding:4px 9px;font-size:11.5px">${f[1]}</button>`;
+            }).join('')}
+          </div>
+          <div style="max-height:50vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
+            ${(dexFilter === 'ALL' || dexFilter === 'RANK') ? `
+              <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
+              <div class="pet-dex-grid">
+                ${STAGES.map(function (st) {
+                  const ok = info.pts >= st.min;
+                  const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
+                  return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
+                    <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
+                    <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
+                    <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
+                  </button>`;
+                }).join('')}
+              </div>
+            ` : ''}
             ${renderGroup('SSR', '👑 SSR 十二生肖传说卡')}
             ${renderGroup('SR', '💜 SR 珍稀保护动物')}
             ${renderGroup('R', '💙 R 身边可爱萌宠')}
           </div>
-          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意已解锁卡片即可切换为右下角桌宠并查看动物百科小知识！</div>`;
+          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意已解锁卡片即可查看四维战斗属性与动物百科，并一键设为右下角桌宠！</div>`;
       }
 
       const html = `<div class="pet-house">
         <div class="row space" style="align-items:center;margin-bottom:8px">
-          <h3 style="margin:0">🐾 ${esc(p.name)} 桌宠与图鉴 <span class="pill orange">🍬 ${p.snacks} 糖果</span></h3>
+          <h3 style="margin:0">🐾 ${esc(p.name)} 桌宠与卡库 <span class="pill orange">🍬 ${p.snacks} 糖果</span></h3>
           <button type="button" class="btn small ghost" id="petRenameBtn">✏️ 改名</button>
         </div>
         <div class="pet-tabs">
@@ -6089,6 +6328,9 @@ ${recentChat}
       document.querySelectorAll('[data-ptab]').forEach(function (tb) {
         tb.onclick = function () { Pet.openHouse(tb.dataset.ptab); };
       });
+      document.querySelectorAll('[data-dflt]').forEach(function (fb) {
+        fb.onclick = function () { dexFilter = fb.dataset.dflt; Pet.openHouse('dex'); };
+      });
 
       const renBtn = document.getElementById('petRenameBtn');
       if (renBtn) renBtn.onclick = function () {
@@ -6101,7 +6343,6 @@ ${recentChat}
         }
       };
 
-      // 小屋事件
       const sayEl = document.getElementById('petHouseSay');
       const heroImg = document.getElementById('petHeroImg');
       const patBtn = document.getElementById('petPatBtn');
@@ -6160,25 +6401,20 @@ ${recentChat}
         };
       });
 
-      // 抽卡事件
-      const drawBtn = document.getElementById('petDrawBtn');
-      if (drawBtn) drawBtn.onclick = function () {
-        if (p.snacks < GACHA_COST) return;
-        p.snacks -= GACHA_COST;
-        const card = rollCard();
-        const isDup = p.cards.indexOf(card.id) !== -1;
-        if (isDup) {
-          p.snacks += 1;
-          p.intimacy += 15;
-        } else {
-          p.cards.push(card.id);
-        }
-        lastDraw = { card: card, isDup: isDup };
+      const runDraw = function (times, cost) {
+        if (p.snacks < cost) return;
+        p.snacks -= cost;
+        lastDraws = [];
+        for (let i = 0; i < times; i++) lastDraws.push(drawOnce(p));
         if (window.Store) Store.save();
         if (window.SoundFX && SoundFX.success) SoundFX.success();
         Pet.renderDock();
         Pet.openHouse('gacha');
       };
+      const d1 = document.getElementById('petDraw1Btn');
+      if (d1) d1.onclick = function () { runDraw(1, SINGLE_COST); };
+      const d5 = document.getElementById('petDraw5Btn');
+      if (d5) d5.onclick = function () { runDraw(5, FIVE_COST); };
 
       document.querySelectorAll('[data-equip]').forEach(function (eb) {
         eb.onclick = function () {
@@ -6190,7 +6426,6 @@ ${recentChat}
         };
       });
 
-      // 图鉴切换军衔或动物卡
       document.querySelectorAll('[data-rank-pick]').forEach(function (rb) {
         rb.onclick = function () {
           p.activeForm = 'rank_' + rb.dataset.rankPick;
@@ -6203,19 +6438,20 @@ ${recentChat}
       document.querySelectorAll('[data-card-view]').forEach(function (cb) {
         cb.onclick = function () {
           const cid = cb.dataset.cardView;
-          const card = CARDS.find(function (x) { return x.id === cid; });
+          const card = allCards.find(function (x) { return x.id === cid; });
           if (!card) return;
           const fb = document.getElementById('petFactBar');
           if (!ownedSet[cid]) {
-            if (fb) fb.textContent = '🔒 「' + card.name + '（' + card.rarity + '）」尚未解锁！快去做作业攒糖果去盲盒机抽它吧！';
+            if (fb) fb.innerHTML = '🔒 <b>' + esc(card.name) + '（' + card.rarity + ' · 最高Lv.' + MAX_LV[card.rarity] + '）</b>尚未获得！基础战力：' + statsBarHtml(card, 1);
             return;
           }
+          const lv = p.cardLevels[cid] || 1;
           p.activeForm = 'card_' + cid;
           if (window.Store) Store.save();
           Pet.renderDock();
           Pet.openHouse('dex');
           const fb2 = document.getElementById('petFactBar');
-          if (fb2) fb2.textContent = '🐾 已设为桌宠！' + card.name + '小百科：' + card.fact;
+          if (fb2) fb2.innerHTML = '🐾 已设为桌宠！<b>' + esc(card.name) + ' Lv.' + lv + '/' + MAX_LV[card.rarity] + '</b>：' + esc(card.fact) + statsBarHtml(card, lv);
         };
       });
     }

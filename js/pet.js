@@ -1,9 +1,10 @@
 /*
- * 单机版学习桌宠 & 动物科普盲盒抽卡系统 v2（9 阶军衔形态 + 36 张 R/SR/SSR 动物百科卡）
- * - 9 阶原创无版权柴犬形态与本学期 9 大军衔 1:1 挂钩，已解锁的任意形态可随时切换展示在右下角
- * - 36 张动物百科卡片（12 张 SSR 十二生肖 + 12 张 SR 珍稀保护动物 + 12 张 R 可爱萌宠），未解锁灰色展示，已解锁可看科普并设为桌宠
- * - 完成作业/任务奖励「🍬 学习糖果」，糖果既可喂宠物提亲密度解锁轮廓光效，也可 3 颗抽 1 次动物盲盒，反推孩子积极做作业
- * - 100% 兼容老款 iPad 4 (iOS 10.3.4)，存档写入 Store.state.pet 自动云同步
+ * 单机版学习桌宠 & 132 张动物科普战斗卡抽卡系统 v3
+ * - 9 阶原创柴犬军衔形态（可随时自由切换已解锁等级）
+ * - 132 张动物战斗科普卡（12 SSR 十二生肖 0.5% / 40 SR 珍稀动物 3% / 80 R 萌宠 70% / 26.5% 幸运安慰返还）
+ * - 单抽 19 糖果 / 五连抽 95 糖果；重复抽到直接升等级（R最高Lv.4 / SR最高Lv.7 / SSR最高Lv.9），满级重复转学习糖果
+ * - 四维战斗属性（攻击/防御/精神/体力）随等级成长，为后续好友卡片对战做好完整数据准备
+ * - 100% 兼容老款 iPad 4 (iOS 10.3.4)，状态随 Store.state.pet 自动云同步
  */
 (function () {
   const STAGES = [
@@ -18,52 +19,11 @@
     { lv: 9, min: 150, name: '巅峰统帅神柴', rank: '👑 巅峰统帅',     img: 'assets/pet/pet_r9.png',  line: '星河披风加身！你已经是全营最强的学习小统帅啦！' }
   ];
 
-  // 36 张动物科普盲盒卡：12 生肖全为 SSR（爆率 6%），12 珍稀动物 SR（24%），12 常见萌宠 R（70%）
-  const CARDS = [
-    // ===== SSR · 十二生肖传说卡（12张）=====
-    { id: 'ssr_rat',     rarity: 'SSR', ico: '🐭', name: '灵机鼠', tag: '十二生肖·子鼠', bg: '#fef3c7', fact: '老鼠的门牙终生都在生长，所以它们每天都要磨牙，嗅觉和听觉都非常灵敏！' },
-    { id: 'ssr_ox',      rarity: 'SSR', ico: '🐮', name: '铁甲牛', tag: '十二生肖·丑牛', bg: '#fef3c7', fact: '牛有四个胃室，吃草时会先吞下去，休息时再反刍细嚼慢咽，是勤劳的象征！' },
-    { id: 'ssr_tiger',   rarity: 'SSR', ico: '🐯', name: '霸王虎', tag: '十二生肖·寅虎', bg: '#fef3c7', fact: '每只老虎身上的条纹都像人类指纹一样独一无二，而且老虎其实很擅长游泳！' },
-    { id: 'ssr_rabbit',  rarity: 'SSR', ico: '🐰', name: '月宫玉兔', tag: '十二生肖·卯兔', bg: '#fef3c7', fact: '兔子的长耳朵不仅能听清远处的动静，夏天还能帮助身体散热降温！' },
-    { id: 'ssr_dragon',  rarity: 'SSR', ico: '🐲', name: '苍穹神龙', tag: '十二生肖·辰龙', bg: '#fef3c7', fact: '龙是中华文化中祥瑞与智慧的图腾，融合了鹿角、鱼鳞、鹰爪等多种动物的特征！' },
-    { id: 'ssr_snake',   rarity: 'SSR', ico: '🐍', name: '翠影灵蛇', tag: '十二生肖·巳蛇', bg: '#fef3c7', fact: '蛇吐信子不是在吓人，而是在收集空气中的气味分子来“闻”出周围环境！' },
-    { id: 'ssr_horse',   rarity: 'SSR', ico: '🐴', name: '追风骏马', tag: '十二生肖·午马', bg: '#fef3c7', fact: '马可以站着睡觉！它的腿部关节有特殊的锁定结构，遇到危险能瞬间起跑！' },
-    { id: 'ssr_goat',    rarity: 'SSR', ico: '🐑', name: '云朵绵羊', tag: '十二生肖·未羊', bg: '#fef3c7', fact: '山羊和绵羊的瞳孔是长方形的，这让它们拥有接近 320 度的超广角视野！' },
-    { id: 'ssr_monkey',  rarity: 'SSR', ico: '🐵', name: '齐天金猴', tag: '十二生肖·申猴', bg: '#fef3c7', fact: '猴子是灵长类动物，非常聪明，会使用树枝和石头等简单工具来获取食物！' },
-    { id: 'ssr_rooster', rarity: 'SSR', ico: '🐓', name: '晨曦金鸡', tag: '十二生肖·酉鸡', bg: '#fef3c7', fact: '公鸡体内有精准的“生物钟”，每天天快亮时就会准时打鸣唤醒大家！' },
-    { id: 'ssr_dog',     rarity: 'SSR', ico: '🐶', name: '忠诚神犬', tag: '十二生肖·戌狗', bg: '#fef3c7', fact: '狗狗的嗅觉细胞是人类的 40 倍以上，鼻纹也和人类指纹一样绝不重复！' },
-    { id: 'ssr_pig',     rarity: 'SSR', ico: '🐷', name: '福气金猪', tag: '十二生肖·亥猪', bg: '#fef3c7', fact: '别看小猪圆滚滚，其实猪的智商在动物界排前十，非常爱干净，打滚是为了防晒降温！' },
+  const SINGLE_COST = 19; // 单抽 19 糖果
+  const FIVE_COST = 95;   // 五连抽 95 糖果
+  const MAX_LV = { R: 4, SR: 7, SSR: 9 };
+  const MAX_REFUND = { R: 5, SR: 12, SSR: 25 };
 
-    // ===== SR · 珍稀保护动物（12张）=====
-    { id: 'sr_panda',    rarity: 'SR', ico: '🐼', name: '大熊猫', tag: '中国国宝', bg: '#ede9fe', fact: '大熊猫每天要花十几个小时吃竹子，它前爪还有一根“伪拇指”专门用来抓竹竿！' },
-    { id: 'sr_koala',    rarity: 'SR', ico: '🐨', name: '树袋熊', tag: '澳洲萌宝', bg: '#ede9fe', fact: '考拉几乎只吃桉树叶，每天要睡 18~20 个小时来节省能量，几乎不用喝水！' },
-    { id: 'sr_fox',      rarity: 'SR', ico: '🦊', name: '北极狐', tag: '极地精灵', bg: '#ede9fe', fact: '北极狐冬天毛色雪白像雪球，夏天会换上灰褐色夏装，完美融入大自然伪装！' },
-    { id: 'sr_penguin',  rarity: 'SR', ico: '🐧', name: '帝企鹅', tag: '南极绅士', bg: '#ede9fe', fact: '帝企鹅是鸟类却不会飞，但在水里是游泳健将，而且是由企鹅爸爸负责孵蛋哦！' },
-    { id: 'sr_giraffe',  rarity: 'SR', ico: '🦒', name: '长颈鹿', tag: '陆地最高', bg: '#ede9fe', fact: '长颈鹿虽然脖子长达 2 米，但颈椎骨数量居然和人类一样，都只有 7 块！' },
-    { id: 'sr_elephant', rarity: 'SR', ico: '🐘', name: '非洲象', tag: '陆地巨人', bg: '#ede9fe', fact: '大象的鼻子有 4 万多块肌肉，既能拔起大树，又能温柔地捡起地上的一颗花生！' },
-    { id: 'sr_lion',     rarity: 'SR', ico: '🦁', name: '草原雄狮', tag: '草原之王', bg: '#ede9fe', fact: '狮子是唯一群居的猫科动物，雄狮的吼声在安静的草原上可以传到 8 公里以外！' },
-    { id: 'sr_dolphin',  rarity: 'SR', ico: '🐬', name: '宽吻海豚', tag: '海洋智者', bg: '#ede9fe', fact: '海豚睡觉时只让一半大脑休息，另一半保持清醒，好随时浮出水面呼吸空气！' },
-    { id: 'sr_owl',      rarity: 'SR', ico: '🦉', name: '雪鸮',   tag: '夜空哨兵', bg: '#ede9fe', fact: '猫头鹰的羽毛边缘呈锯齿状，飞行时几乎没有声音，脖子能转动 270 度！' },
-    { id: 'sr_flamingo', rarity: 'SR', ico: '🦩', name: '火烈鸟', tag: '粉红舞者', bg: '#ede9fe', fact: '火烈鸟刚出生时羽毛是灰白色的，长大后因为吃了富含虾青素的藻类和小虾才变粉红！' },
-    { id: 'sr_kangaroo', rarity: 'SR', ico: '🦘', name: '红袋鼠', tag: '跳远冠军', bg: '#ede9fe', fact: '袋鼠的粗壮尾巴像第三条腿，走路时当支架，跳跃时能一跃跳出 8~9 米远！' },
-    { id: 'sr_turtle',   rarity: 'SR', ico: '🐢', name: '绿海龟', tag: '海洋航海家', bg: '#ede9fe', fact: '绿海龟能感知地球磁场，游出几千公里后仍能精准游回自己出生的那片沙滩！' },
-
-    // ===== R · 身边可爱小动物（12张）=====
-    { id: 'r_cat',       rarity: 'R', ico: '🐱', name: '橘猫',     tag: '治愈伙伴', bg: '#e0f2fe', fact: '猫咪发出“呼噜呼噜”声不仅代表开心，还能帮助自己放松心情、舒缓紧张！' },
-    { id: 'r_hedgehog',  rarity: 'R', ico: '🦔', name: '小刺猬',   tag: '森林卫士', bg: '#e0f2fe', fact: '刺猬身上的刺其实是变硬的毛发，遇到危险会缩成刺球，冬天还会冬眠哦！' },
-    { id: 'r_squirrel',  rarity: 'R', ico: '🐿️', name: '小松鼠',   tag: '坚果管家', bg: '#e0f2fe', fact: '松鼠秋天把坚果埋在土里当冬粮，偶尔忘记藏在哪的种子春天就会长成大树！' },
-    { id: 'r_duck',      rarity: 'R', ico: '🦆', name: '绿头鸭',   tag: '水面健将', bg: '#e0f2fe', fact: '鸭子羽毛上涂有一层防水油脂，所以它们在水里游再久，羽毛也能保持干爽！' },
-    { id: 'r_frog',      rarity: 'R', ico: '🐸', name: '小青蛙',   tag: '捕虫能手', bg: '#e0f2fe', fact: '青蛙吞咽食物时会闭上眼睛，因为眼球向下压可以帮助把食物推进喉咙里！' },
-    { id: 'r_bee',       rarity: 'R', ico: '🐝', name: '小蜜蜂',   tag: '勤劳园丁', bg: '#e0f2fe', fact: '蜜蜂会跳“8 字摆尾舞”，用舞步的方向和速度告诉同伴花蜜在多远的地方！' },
-    { id: 'r_butterfly', rarity: 'R', ico: '🦋', name: '蓝闪蝶',   tag: '空中花朵', bg: '#e0f2fe', fact: '蝴蝶是用脚来品尝味道的！它们落到花朵上时，脚上的味觉感受器立刻知道甜不甜！' },
-    { id: 'r_parrot',    rarity: 'R', ico: '🦜', name: '虎皮鹦鹉', tag: '学舌明星', bg: '#e0f2fe', fact: '鹦鹉有特别的鸣管结构，能模仿人类的声音说话，而且它们非常喜欢结伴聊天！' },
-    { id: 'r_hamster',   rarity: 'R', ico: '🐹', name: '金丝熊',   tag: '鼓腮吃货', bg: '#e0f2fe', fact: '仓鼠脸颊两侧有弹性超大的颊囊，可以把爱吃的瓜子全塞在嘴里搬回家！' },
-    { id: 'r_bunny',     rarity: 'R', ico: '🐇', name: '垂耳兔',   tag: '软萌跳跳', bg: '#e0f2fe', fact: '兔子每天要吃很多干草来磨牙和助消化，开心得不得了时还会原地“兔子跳”！' },
-    { id: 'r_deer',      rarity: 'R', ico: '🦌', name: '梅花鹿',   tag: '林间精灵', bg: '#e0f2fe', fact: '梅花鹿身上的白色斑点夏天最明显，雄鹿的鹿角每年春天都会自然脱落再长出新角！' },
-    { id: 'r_swan',      rarity: 'R', ico: '🦢', name: '白天鹅',   tag: '优雅飞鸟', bg: '#e0f2fe', fact: '白天鹅是候鸟，每年迁徙可以飞越数千公里，飞行时常常排成省力的“人”字形！' }
-  ];
-
-  const GACHA_COST = 3; // 3 颗学习糖果抽 1 次动物盲盒
   const AURAS = [
     { id: 'none',    min: 0,   name: '基础状态',   ico: '🐾', cls: '' },
     { id: 'star',    min: 30,  name: '星光守护环', ico: '✨', cls: 'pet-aura-star' },
@@ -72,11 +32,11 @@
   ];
 
   const CHEERS = [
-    '汪汪！摸摸头好舒服，做完作业赚糖果抽十二生肖 SSR 吧！',
-    '太棒啦！每认真做完一项任务都能拿学习糖果哦！',
+    '汪汪！摸摸头好舒服，认真写作业赚糖果去抽 0.5% 的十二生肖 SSR 吧！',
+    '太棒啦！抽到重复动物卡能直接升等级增强攻防属性哦！',
     '累了就深呼吸一下，喝口水，我一直在这里陪着你！',
     '写纸质作业时可以点我开启「番茄伴读」，完成直接掉 2 颗糖果！',
-    '点「📖 图鉴」可以把你解锁的任何军衔柴犬或动物卡设为桌宠哦！'
+    '点「📖 全部图鉴」可以随时切换 9 阶军衔柴犬或任意已抽到的动物当桌宠！'
   ];
 
   let bubbleTimer = null;
@@ -84,7 +44,12 @@
   let focusRemainSec = 0;
   let focusTotalMin = 0;
   let houseTab = 'home'; // 'home' | 'gacha' | 'dex'
-  let lastDraw = null;   // { card, isDup }
+  let dexFilter = 'ALL'; // 'ALL' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let lastDraws = [];    // [{ type:'card'|'miss', card, lv, status, refund }]
+
+  function getCards() {
+    return Array.isArray(window.PET_CARDS) ? window.PET_CARDS : [];
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -94,10 +59,10 @@
 
   function ensurePetState() {
     if (!window.Store || !Store.state) {
-      return { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [] };
+      return { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [], cardLevels: {} };
     }
     if (!Store.state.pet || typeof Store.state.pet !== 'object') {
-      Store.state.pet = { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [] };
+      Store.state.pet = { name: '小柴', snacks: 6, intimacy: 10, focusMins: 0, collapsed: false, lastStage: 1, aura: 'auto', activeForm: 'auto', cards: [], cardLevels: {} };
     }
     const p = Store.state.pet;
     if (!p.name) p.name = '小柴';
@@ -108,7 +73,33 @@
     if (!p.aura) p.aura = 'auto';
     if (!p.activeForm) p.activeForm = 'auto';
     if (!Array.isArray(p.cards)) p.cards = [];
+    if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
+    // 兼容迁移旧版已拥有卡片默认设为 Lv.1
+    p.cards.forEach(function (cid) {
+      if (!p.cardLevels[cid]) p.cardLevels[cid] = 1;
+    });
     return p;
+  }
+
+  function calcStats(card, lv) {
+    const level = Math.max(1, Number(lv) || 1);
+    const mult = 1 + (level - 1) * 0.12;
+    const atk = Math.round((card.atk || 40) * mult);
+    const def = Math.round((card.def || 40) * mult);
+    const spi = Math.round((card.spi || 40) * mult);
+    const hp  = Math.round((card.hp  || 40) * mult);
+    return { atk: atk, def: def, spi: spi, hp: hp, power: atk + def + spi + hp };
+  }
+
+  function statsBarHtml(card, lv) {
+    const st = calcStats(card, lv);
+    return `<div class="pet-stat-row">
+      <span>⚔️攻 <b>${st.atk}</b></span>
+      <span>🛡️防 <b>${st.def}</b></span>
+      <span>🧠精 <b>${st.spi}</b></span>
+      <span>❤️体 <b>${st.hp}</b></span>
+      <span style="color:#d97706">⚡战力 <b>${st.power}</b></span>
+    </div>`;
   }
 
   function getStageInfo() {
@@ -123,14 +114,16 @@
     return { cur: cur, next: next, pts: pts };
   }
 
-  /** 获取当前装备展示在右下角的桌宠（支持自动最高军衔 / 任意已解锁军衔 / 任意已抽到的动物卡） */
   function getDisplayForm(p, info) {
     const af = p.activeForm || 'auto';
     if (af.indexOf('card_') === 0) {
       const cid = af.slice(5);
       if (p.cards.indexOf(cid) !== -1) {
-        const c = CARDS.find(function (x) { return x.id === cid; });
-        if (c) return { type: 'card', card: c, label: c.rarity + ' ' + c.name, line: '🐾 百科小知识：' + c.fact };
+        const c = getCards().find(function (x) { return x.id === cid; });
+        if (c) {
+          const lv = p.cardLevels[cid] || 1;
+          return { type: 'card', card: c, lv: lv, label: c.rarity + '·Lv.' + lv + ' ' + c.name, line: '📖 百科：' + c.fact };
+        }
       }
     }
     if (af.indexOf('rank_') === 0) {
@@ -197,7 +190,7 @@
       if (window.Store) Store.save();
       if (window.SoundFX && SoundFX.success) SoundFX.success();
       if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 2 颗学习糖果 + 15 亲密度', 'points');
-      sayBubble('🎉 专注伴读完成！奖励你 2 颗学习糖果，快去喂食或抽动物盲盒吧！', 5500);
+      sayBubble('🎉 专注伴读完成！奖励你 2 颗学习糖果，继续攒糖果抽卡吧！', 5500);
     }
     focusRemainSec = 0;
     focusTotalMin = 0;
@@ -220,17 +213,49 @@
     }, 1000);
   }
 
-  /** 低爆率盲盒抽卡：SSR (12生肖) 6% / SR (珍稀) 24% / R (常见) 70% */
-  function rollCard() {
+  /** 硬核低爆率抽卡：SSR 0.5% / SR 3% / R 70% / 26.5% 空盒返还安慰糖果 */
+  function drawOnce(p) {
+    const cards = getCards();
     const r = Math.random() * 100;
-    const tier = r < 6 ? 'SSR' : (r < 30 ? 'SR' : 'R');
-    const pool = CARDS.filter(function (c) { return c.rarity === tier; });
-    return pool[Math.floor(Math.random() * pool.length)] || CARDS[0];
+    let tier = null;
+    if (r < 0.5) tier = 'SSR';
+    else if (r < 3.5) tier = 'SR';
+    else if (r < 73.5) tier = 'R';
+    else {
+      // 26.5% 幸运安慰返还
+      p.snacks += 4;
+      p.intimacy += 8;
+      return { type: 'miss', refund: 4 };
+    }
+    const pool = cards.filter(function (c) { return c.rarity === tier; });
+    const card = pool[Math.floor(Math.random() * pool.length)] || cards[0];
+    const maxLv = MAX_LV[card.rarity] || 4;
+    if (p.cards.indexOf(card.id) === -1) {
+      p.cards.push(card.id);
+      p.cardLevels[card.id] = 1;
+      return { type: 'card', card: card, lv: 1, maxLv: maxLv, status: 'new', refund: 0 };
+    }
+    const curLv = p.cardLevels[card.id] || 1;
+    if (curLv < maxLv) {
+      p.cardLevels[card.id] = curLv + 1;
+      return { type: 'card', card: card, lv: curLv + 1, maxLv: maxLv, status: 'up', refund: 0 };
+    }
+    const ref = MAX_REFUND[card.rarity] || 5;
+    p.snacks += ref;
+    return { type: 'card', card: card, lv: maxLv, maxLv: maxLv, status: 'max', refund: ref };
+  }
+
+  function renderCardThumb(card, sizeCls) {
+    if (card.img) {
+      return `<img src="${card.img}" alt="${esc(card.name)}" class="${sizeCls || 'pet-dex-img'}">`;
+    }
+    return `<div class="${sizeCls === 'pet-img' ? 'pet-card-dock-ico' : 'pet-dex-ico'}">${card.ico}</div>`;
   }
 
   const Pet = {
     STAGES: STAGES,
-    CARDS: CARDS,
+    MAX_LV: MAX_LV,
+    calcStats: calcStats,
 
     renderDock() {
       const p = ensurePetState();
@@ -257,9 +282,14 @@
       }
       const aura = getActiveAura(p);
       const form = getDisplayForm(p, info);
-      const visualHtml = form.type === 'card'
-        ? `<div class="pet-card-dock ${form.card.rarity.toLowerCase()}"><span class="pet-card-dock-ico">${form.card.ico}</span></div>`
-        : `<img src="${form.stage.img}" alt="${esc(form.stage.name)}" class="pet-img">`;
+      let visualHtml = '';
+      if (form.type === 'card') {
+        visualHtml = form.card.img
+          ? `<img src="${form.card.img}" alt="${esc(form.card.name)}" class="pet-img">`
+          : `<div class="pet-card-dock"><span class="pet-card-dock-ico">${form.card.ico}</span></div>`;
+      } else {
+        visualHtml = `<img src="${form.stage.img}" alt="${esc(form.stage.name)}" class="pet-img">`;
+      }
 
       dock.className = 'pet-dock';
       dock.innerHTML = `
@@ -288,14 +318,13 @@
       Pet.renderDock();
     },
 
-    /** 孩子每次赚积分/完成作业时，同步奖励学习糖果（学校作业/考卷多给 2 颗！） */
     onTaskReward(rule) {
       const p = ensurePetState();
       const big = (rule === 'schoolHwAll' || rule === 'homeworkPass' || rule === 'exam' || rule === 'mapOp');
       const add = big ? 2 : 1;
-      p.snacks = Math.min(999, (p.snacks || 0) + add);
+      p.snacks = Math.min(9999, (p.snacks || 0) + add);
       Pet.renderDock();
-      sayBubble('🍬 奖励 ' + add + ' 颗学习糖果！攒够 3 颗就能抽十二生肖 SSR 动物卡！', 4000);
+      sayBubble('🍬 奖励 ' + add + ' 颗学习糖果！攒够 19 颗单抽 / 95 颗五连抽！', 4000);
     },
 
     openHouse(tab) {
@@ -305,6 +334,7 @@
       const aura = getActiveAura(p);
       const nxtAura = nextAuraInfo(p);
       const form = getDisplayForm(p, info);
+      const allCards = getCards();
       const pct = info.next
         ? Math.max(4, Math.min(100, Math.round(((info.pts - info.cur.min) / Math.max(0.01, info.next.min - info.cur.min)) * 100)))
         : 100;
@@ -315,13 +345,15 @@
       const ownedSet = {};
       p.cards.forEach(function (id) { ownedSet[id] = true; });
       const totalOwned = unlockedRanks + p.cards.length;
-      const totalAll = STAGES.length + CARDS.length;
+      const totalAll = STAGES.length + allCards.length;
 
       let bodyHtml = '';
 
       if (houseTab === 'home') {
         const heroVis = form.type === 'card'
-          ? `<div class="pet-hero-card ${form.card.rarity.toLowerCase()}" id="petHeroImg"><div style="font-size:48px;line-height:1">${form.card.ico}</div><div style="font-size:11px;font-weight:900;margin-top:4px">${form.card.rarity}</div></div>`
+          ? (form.card.img
+            ? `<img src="${form.card.img}" alt="${esc(form.card.name)}" class="pet-hero-img" id="petHeroImg">`
+            : `<div class="pet-hero-card ${form.card.rarity.toLowerCase()}" id="petHeroImg"><div style="font-size:48px;line-height:1">${form.card.ico}</div><div style="font-size:11px;font-weight:900;margin-top:4px">${form.card.rarity} Lv.${form.lv}</div></div>`)
           : `<img src="${form.stage.img}" alt="${esc(form.stage.name)}" class="pet-hero-img" id="petHeroImg">`;
 
         bodyHtml = `
@@ -336,6 +368,7 @@
                 <span>🍬 糖果 <b>${p.snacks}</b></span>
                 <span>🍅 伴读 <b>${p.focusMins}分</b></span>
               </div>
+              ${form.type === 'card' ? statsBarHtml(form.card, form.lv) : ''}
             </div>
           </div>
 
@@ -362,73 +395,106 @@
             }).join('')}
           </div>`;
       } else if (houseTab === 'gacha') {
-        const ssrOwned = CARDS.filter(function (c) { return c.rarity === 'SSR' && ownedSet[c.id]; }).length;
+        const ssrOwned = allCards.filter(function (c) { return c.rarity === 'SSR' && ownedSet[c.id]; }).length;
+        const srOwned = allCards.filter(function (c) { return c.rarity === 'SR' && ownedSet[c.id]; }).length;
+        const rOwned = allCards.filter(function (c) { return c.rarity === 'R' && ownedSet[c.id]; }).length;
         bodyHtml = `
           <div class="pet-gacha-box">
-            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 动物百科盲盒机 · 收集 12 生肖 SSR 传说卡！</div>
-            <div style="font-size:12px;color:#cbd5e1;margin-bottom:10px">做完作业/口算/番茄伴读自动赚 🍬 学习糖果 · 当前拥有 <b style="color:#fde047;font-size:14px">${p.snacks}</b> 颗 · 爆率：SSR 6% / SR 24% / R 70%</div>
-            ${lastDraw ? `
-              <div class="pet-draw-res ${lastDraw.card.rarity.toLowerCase()}">
-                <div class="pet-draw-rar">${lastDraw.card.rarity === 'SSR' ? '👑 SSR 十二生肖传说！' : (lastDraw.card.rarity === 'SR' ? '💜 SR 珍稀保护动物！' : '💙 R 可爱萌宠')} ${lastDraw.isDup ? '（已有 · 返还 1 糖果 + 15 亲密度）' : '（✨ 新图鉴解锁！）'}</div>
-                <div class="pet-draw-ico">${lastDraw.card.ico}</div>
-                <div class="pet-draw-name">${esc(lastDraw.card.name)} <span style="font-size:12px;font-weight:600;opacity:0.85">· ${esc(lastDraw.card.tag)}</span></div>
-                <div class="pet-draw-fact">📖 动物小百科：${esc(lastDraw.card.fact)}</div>
-                <button type="button" class="btn small green" data-equip="card_${lastDraw.card.id}" style="margin-top:8px">🐾 立即设为右下角桌宠</button>
+            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 132 张动物战斗科普盲盒 · 收集 12 生肖 SSR！</div>
+            <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px">
+              当前糖果：<b style="color:#fde047;font-size:15px">🍬 ${p.snacks}</b> 颗 · 爆率：<b>SSR 0.5%</b> / <b>SR 3%</b> / <b>R 70%</b>（重复自动升级，满级转糖果）
+            </div>
+            <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px">
+              已收集：👑 SSR ${ssrOwned}/12 · 💜 SR ${srOwned}/40 · 💙 R ${rOwned}/80
+            </div>
+            ${lastDraws.length ? `
+              <div style="max-height:40vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-bottom:10px">
+                ${lastDraws.map(function (dr) {
+                  if (dr.type === 'miss') {
+                    return `<div class="pet-draw-res miss">
+                      <div class="pet-draw-rar">💨 差一点点！开出幸运安慰糖果包</div>
+                      <div style="font-size:13px;margin:4px 0">返还 <b>+${dr.refund} 🍬 糖果</b> + 8 亲密度，继续做作业攒糖果再战！</div>
+                    </div>`;
+                  }
+                  const c = dr.card;
+                  const tagTxt = dr.status === 'new'
+                    ? '✨ 新卡解锁 Lv.1！'
+                    : (dr.status === 'up' ? ('⬆️ 重复自动升级 → Lv.' + dr.lv + '/' + dr.maxLv + '！') : ('🍬 已满级 Lv.' + dr.maxLv + ' · 转化 +' + dr.refund + ' 糖果！'));
+                  return `<div class="pet-draw-res ${c.rarity.toLowerCase()}">
+                    <div class="pet-draw-rar">${c.rarity === 'SSR' ? '👑 SSR 十二生肖传说' : (c.rarity === 'SR' ? '💜 SR 珍稀保护动物' : '💙 R 可爱萌宠')} · ${tagTxt}</div>
+                    ${c.img ? `<img src="${c.img}" alt="${esc(c.name)}" style="width:68px;height:68px;object-fit:contain;margin:4px auto;display:block">` : `<div class="pet-draw-ico">${c.ico}</div>`}
+                    <div class="pet-draw-name">${esc(c.name)} <span style="font-size:12px;font-weight:700">Lv.${dr.lv}/${dr.maxLv} · ${esc(c.tag)}</span></div>
+                    ${statsBarHtml(c, dr.lv)}
+                    <div class="pet-draw-fact">📖 ${esc(c.fact)}</div>
+                    <button type="button" class="btn small green" data-equip="card_${c.id}" style="margin-top:6px">🐾 设为右下角桌宠</button>
+                  </div>`;
+                }).join('')}
               </div>
             ` : `
-              <div style="padding:18px 10px;color:#e2e8f0;font-size:13.5px">
+              <div style="padding:16px 8px;color:#e2e8f0;font-size:13px">
                 <div style="font-size:44px;margin-bottom:6px">🎁</div>
-                <div>每次消耗 <b>${GACHA_COST} 颗学习糖果</b>，随机开出 36 种动物科普卡！</div>
-                <div style="font-size:12px;color:#94a3b8;margin-top:4px">十二生肖 SSR 已收集：<b>${ssrOwned} / 12</b></div>
+                <div>单抽 <b>${SINGLE_COST} 颗糖果</b> / 五连抽 <b>${FIVE_COST} 颗糖果</b></div>
+                <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">R最高Lv.4 · SR最高Lv.7 · SSR最高Lv.9（属性随等级成长，备战好友对决！）</div>
               </div>
             `}
-            <div style="margin-top:12px">
-              <button type="button" class="btn orange" id="petDrawBtn" ${p.snacks < GACHA_COST ? 'disabled' : ''}>🍬 消耗 ${GACHA_COST} 颗糖果抽 1 张${p.snacks < GACHA_COST ? '（还差 ' + (GACHA_COST - p.snacks) + ' 颗，快去做作业！）' : ''}</button>
+            <div class="row" style="justify-content:center;flex-wrap:wrap">
+              <button type="button" class="btn orange" id="petDraw1Btn" style="margin:0 8px 6px 0" ${p.snacks < SINGLE_COST ? 'disabled' : ''}>🍬 单抽 (${SINGLE_COST}糖果)</button>
+              <button type="button" class="btn purple" id="petDraw5Btn" style="margin:0 0 6px 0" ${p.snacks < FIVE_COST ? 'disabled' : ''}>✨ 五连抽 (${FIVE_COST}糖果)</button>
             </div>
+            ${p.snacks < SINGLE_COST ? `<div style="font-size:12px;color:#fca5a5;margin-top:6px">糖果还差 ${SINGLE_COST - p.snacks} 颗就能单抽！快去做完今日作业、口算或番茄伴读赚糖果吧！</div>` : ''}
           </div>`;
       } else {
         const renderGroup = function (rarity, title) {
-          const list = CARDS.filter(function (c) { return c.rarity === rarity; });
+          if (dexFilter !== 'ALL' && dexFilter !== rarity) return '';
+          const list = allCards.filter(function (c) { return c.rarity === rarity; });
           const cnt = list.filter(function (c) { return ownedSet[c.id]; }).length;
           return `
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">${title}（${cnt}/${list.length}）</div>
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">${title}（${cnt}/${list.length} · 最高Lv.${MAX_LV[rarity]}）</div>
             <div class="pet-dex-grid">
               ${list.map(function (c) {
                 const owned = !!ownedSet[c.id];
+                const lv = p.cardLevels[c.id] || 1;
                 const eq = p.activeForm === 'card_' + c.id;
                 return `<button type="button" class="pet-dex-card ${rarity.toLowerCase()} ${owned ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-card-view="${c.id}">
-                  <span class="pet-dex-rar">${rarity}</span>
-                  <div class="pet-dex-ico">${c.ico}</div>
+                  <span class="pet-dex-rar">${rarity}${owned ? ' Lv.' + lv : ''}</span>
+                  ${renderCardThumb(c, 'pet-dex-img')}
                   <div class="pet-dex-name">${esc(c.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击设为桌宠' : '🔒 未获得')}</div>
+                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击看属性/装备' : '🔒 未获得')}</div>
                 </button>`;
               }).join('')}
             </div>`;
         };
         bodyHtml = `
-          <div style="max-height:56vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级即可随时切换展示）</div>
-            <div class="pet-dex-grid">
-              ${STAGES.map(function (st) {
-                const ok = info.pts >= st.min;
-                const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
-                return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
-                  <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
-                  <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
-                </button>`;
-              }).join('')}
-            </div>
+          <div class="row" style="flex-wrap:wrap;margin-bottom:6px">
+            ${[['ALL', '全部(' + totalOwned + '/' + totalAll + ')'], ['RANK', '🎖️9军衔'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
+              return `<button type="button" class="btn small ${dexFilter === f[0] ? 'orange' : 'ghost'}" data-dflt="${f[0]}" style="margin:0 5px 5px 0;padding:4px 9px;font-size:11.5px">${f[1]}</button>`;
+            }).join('')}
+          </div>
+          <div style="max-height:50vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
+            ${(dexFilter === 'ALL' || dexFilter === 'RANK') ? `
+              <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
+              <div class="pet-dex-grid">
+                ${STAGES.map(function (st) {
+                  const ok = info.pts >= st.min;
+                  const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
+                  return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
+                    <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
+                    <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
+                    <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
+                  </button>`;
+                }).join('')}
+              </div>
+            ` : ''}
             ${renderGroup('SSR', '👑 SSR 十二生肖传说卡')}
             ${renderGroup('SR', '💜 SR 珍稀保护动物')}
             ${renderGroup('R', '💙 R 身边可爱萌宠')}
           </div>
-          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意已解锁卡片即可切换为右下角桌宠并查看动物百科小知识！</div>`;
+          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意已解锁卡片即可查看四维战斗属性与动物百科，并一键设为右下角桌宠！</div>`;
       }
 
       const html = `<div class="pet-house">
         <div class="row space" style="align-items:center;margin-bottom:8px">
-          <h3 style="margin:0">🐾 ${esc(p.name)} 桌宠与图鉴 <span class="pill orange">🍬 ${p.snacks} 糖果</span></h3>
+          <h3 style="margin:0">🐾 ${esc(p.name)} 桌宠与卡库 <span class="pill orange">🍬 ${p.snacks} 糖果</span></h3>
           <button type="button" class="btn small ghost" id="petRenameBtn">✏️ 改名</button>
         </div>
         <div class="pet-tabs">
@@ -447,6 +513,9 @@
       document.querySelectorAll('[data-ptab]').forEach(function (tb) {
         tb.onclick = function () { Pet.openHouse(tb.dataset.ptab); };
       });
+      document.querySelectorAll('[data-dflt]').forEach(function (fb) {
+        fb.onclick = function () { dexFilter = fb.dataset.dflt; Pet.openHouse('dex'); };
+      });
 
       const renBtn = document.getElementById('petRenameBtn');
       if (renBtn) renBtn.onclick = function () {
@@ -459,7 +528,6 @@
         }
       };
 
-      // 小屋事件
       const sayEl = document.getElementById('petHouseSay');
       const heroImg = document.getElementById('petHeroImg');
       const patBtn = document.getElementById('petPatBtn');
@@ -518,25 +586,20 @@
         };
       });
 
-      // 抽卡事件
-      const drawBtn = document.getElementById('petDrawBtn');
-      if (drawBtn) drawBtn.onclick = function () {
-        if (p.snacks < GACHA_COST) return;
-        p.snacks -= GACHA_COST;
-        const card = rollCard();
-        const isDup = p.cards.indexOf(card.id) !== -1;
-        if (isDup) {
-          p.snacks += 1;
-          p.intimacy += 15;
-        } else {
-          p.cards.push(card.id);
-        }
-        lastDraw = { card: card, isDup: isDup };
+      const runDraw = function (times, cost) {
+        if (p.snacks < cost) return;
+        p.snacks -= cost;
+        lastDraws = [];
+        for (let i = 0; i < times; i++) lastDraws.push(drawOnce(p));
         if (window.Store) Store.save();
         if (window.SoundFX && SoundFX.success) SoundFX.success();
         Pet.renderDock();
         Pet.openHouse('gacha');
       };
+      const d1 = document.getElementById('petDraw1Btn');
+      if (d1) d1.onclick = function () { runDraw(1, SINGLE_COST); };
+      const d5 = document.getElementById('petDraw5Btn');
+      if (d5) d5.onclick = function () { runDraw(5, FIVE_COST); };
 
       document.querySelectorAll('[data-equip]').forEach(function (eb) {
         eb.onclick = function () {
@@ -548,7 +611,6 @@
         };
       });
 
-      // 图鉴切换军衔或动物卡
       document.querySelectorAll('[data-rank-pick]').forEach(function (rb) {
         rb.onclick = function () {
           p.activeForm = 'rank_' + rb.dataset.rankPick;
@@ -561,19 +623,20 @@
       document.querySelectorAll('[data-card-view]').forEach(function (cb) {
         cb.onclick = function () {
           const cid = cb.dataset.cardView;
-          const card = CARDS.find(function (x) { return x.id === cid; });
+          const card = allCards.find(function (x) { return x.id === cid; });
           if (!card) return;
           const fb = document.getElementById('petFactBar');
           if (!ownedSet[cid]) {
-            if (fb) fb.textContent = '🔒 「' + card.name + '（' + card.rarity + '）」尚未解锁！快去做作业攒糖果去盲盒机抽它吧！';
+            if (fb) fb.innerHTML = '🔒 <b>' + esc(card.name) + '（' + card.rarity + ' · 最高Lv.' + MAX_LV[card.rarity] + '）</b>尚未获得！基础战力：' + statsBarHtml(card, 1);
             return;
           }
+          const lv = p.cardLevels[cid] || 1;
           p.activeForm = 'card_' + cid;
           if (window.Store) Store.save();
           Pet.renderDock();
           Pet.openHouse('dex');
           const fb2 = document.getElementById('petFactBar');
-          if (fb2) fb2.textContent = '🐾 已设为桌宠！' + card.name + '小百科：' + card.fact;
+          if (fb2) fb2.innerHTML = '🐾 已设为桌宠！<b>' + esc(card.name) + ' Lv.' + lv + '/' + MAX_LV[card.rarity] + '</b>：' + esc(card.fact) + statsBarHtml(card, lv);
         };
       });
     }

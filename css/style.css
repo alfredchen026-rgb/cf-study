@@ -833,6 +833,9 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .pet-draw-res.ssr { background: linear-gradient(145deg, #fef9c3, #fde047); border: 2px solid #eab308; color: #713f12; box-shadow: 0 0 20px rgba(250,204,21,0.6); }
 .pet-draw-res.sr { background: linear-gradient(145deg, #f5f3ff, #ddd6fe); border: 2px solid #8b5cf6; color: #3b0764; }
 .pet-draw-res.r { background: linear-gradient(145deg, #f0f9ff, #bae6fd); border: 2px solid #38bdf8; color: #0c4a6e; }
+.pet-draw-res.miss { background: rgba(51,65,85,0.75); border: 1.5px dashed #64748b; color: #e2e8f0; }
+.pet-stat-row { font-size: 11.5px; color: #334155; margin: 5px 0 4px; background: rgba(255,255,255,0.72); padding: 4px 6px; border-radius: 7px; }
+.pet-stat-row span { display: inline-block; margin-right: 7px; }
 .pet-draw-rar { font-size: 12.5px; font-weight: 900; margin-bottom: 4px; }
 .pet-draw-ico { font-size: 56px; line-height: 1.1; margin: 4px 0; }
 .pet-draw-name { font-size: 17px; font-weight: 900; margin-bottom: 5px; }
