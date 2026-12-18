@@ -228,7 +228,7 @@
     const lessons = (unit.lessons || []).slice(0, 4);
     const firstPt = pts[0] || '先抓住本单元的核心主题与重点';
     const titleStr = String(focusLesson || unit.title || '');
-    const isSimaguang = /司马光/.test(titleStr + lessons.join(''));
+    const isSimaguang = focusLesson ? /司马光/.test(focusLesson) : /司马光/.test(titleStr);
     const isMathFrac = subKey === 'math' && /分数/.test(titleStr + pts.join(''));
     const isMathPeri = subKey === 'math' && /周长|长方形|正方形/.test(titleStr + pts.join(''));
     const step1 = isSimaguang
@@ -442,7 +442,8 @@
     const pts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
     const lessons = focusLesson ? String(focusLesson) : (unit.lessons || []).join('、').slice(0, 140);
     const topicTitle = focusLesson ? `${focusLesson}（${unit.title}）` : unit.title;
-    const isSimaguang = /司马光/.test(lessons + unit.title);
+    const isSimaguang = focusLesson ? /司马光/.test(focusLesson) : /司马光/.test(unit.title);
+    const focusGuard = focusLesson ? `【重要】本课只专讲《${focusLesson}》这一篇课文，绝对不要讲本单元其他课文！` : '';
     const isMathFrac = subKey === 'math' && /分数/.test(topicTitle + pts);
     const isMathPeri = subKey === 'math' && /周长|长方形|正方形/.test(topicTitle + pts);
 
@@ -464,7 +465,7 @@
         ? `第2幕 speaker="weilong", visual="steps", data:{"items":["分母：下面的数表示总共平均分成几份","分子：上面的数表示取了其中几份","平均分：必须每份大小完全相同才能用分数表示"]}, turns:[{"speaker":"weilong","say":"记住分数的三要素！分母在下面，表示一共平均分成几份。"},{"speaker":"wolf","say":"教官，那分子和分母我老搞混，怎么一眼记住呀？"},{"speaker":"weilong","say":"记住口诀：妈妈在下面托着孩子！分母在下面，分子在上面，而且必须平均分！"}]`
         : `第2幕 speaker="weilong", visual="steps", data:{"items":["① 具体审题条件","② 具体列式/推理步骤","③ 验算与单位检查"]}, turns:[{"speaker":"weilong","say":"第一步先找准题目里的关键条件和数字！"},{"speaker":"wolf","say":"教官，第二步列式的时候最容易在哪出错呀？"},{"speaker":"weilong","say":"千万别漏掉单位和括号，算完再用第三步倒推验算一遍！"}]`);
 
-    const prompt = `你是小学${gl}《${subName}》特级名师，正在用 OpenMAIC 多角色互动课堂精讲《${topicTitle}》（要点：${pts || '本课核心内容'}）。
+    const prompt = `你是小学${gl}《${subName}》特级名师，正在用 OpenMAIC 多角色互动课堂精讲《${topicTitle}》（要点：${pts || '本课核心内容'}）。${focusGuard}
 严禁说目录废话！必须讲真实原文/例题，且不要出现×÷符号（写乘/除以）。
 仅输出前半堂课（第1~3幕）紧凑纯JSON（勿加markdown代码块）：
 - ${vis1Rule}
