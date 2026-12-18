@@ -328,34 +328,54 @@ JSON 严格结构：
     return parsed;
   }
 
-  async function generateLessonScriptAI(subKey, subName, unit) {
+  async function generateLessonPart1AI(subKey, subName, unit) {
     const gl = window.Course ? Course.gradeLabel() : '三年级';
     const pts = (unit.keypoints || unit.points || []).join('；').slice(0, 260);
     const lessons = (unit.lessons || []).join('、').slice(0, 140);
-    const preferVis2 = (subKey === 'math' && /分数/.test(unit.title + pts))
-      ? 'fraction_lab（data 含 total:4~8, filled:1~3, prompt:"..."）'
-      : (subKey === 'chinese'
-        ? 'highlight_text（data 含真实课文好句 sentence 及 2~3 个 highlights:[{word,tip}]）'
-        : 'steps（data 含 3 条具体拆解步骤或例题）');
-    const prompt = `你是小学${gl}《三角洲特训营》互动课导演。为《${subName}》${unit.title}写精炼6幕JSON微课（威龙weilong/红狼wolf/蜂医stinger）。课文：${lessons || '核心内容'}；要点：${pts || '基础概念'}。
-要求：写具体课文词句或具体例题，每幕say限20~35字，严格输出紧凑纯JSON（勿加markdown）：
-{"title":"🎬 ${unit.title}","steps":[
-{"speaker":"weilong","visual":"story","data":{"badge":"情境导入","headline":"...","body":"40字内生活故事"},"caption":"...","say":"..."},
-{"speaker":"weilong","visual":"${preferVis2.split('（')[0]}","data":${subKey === 'math' && /分数/.test(unit.title + pts) ? '{"total":6,"filled":2,"prompt":"点方块涂色体验分数"}' : (subKey === 'chinese' ? '{"sentence":"真实课文原句","highlights":[{"word":"关键词1","tip":"25字赏析"},{"word":"关键词2","tip":"25字赏析"}]}' : '{"items":["例题步骤1","例题步骤2","例题步骤3"]}')},"caption":"点一点中间互动卡片看解析","say":"..."},
-{"speaker":"wolf","visual":"compare","data":{"bad":"真实易错坑","good":"正确做法"},"caption":"...","say":"...","quiz":{"q":"找茬题?","opts":["正确项","错误项"],"ans":0,"rightSay":"答对啦","wrongSay":"再想想"}},
-{"speaker":"weilong","visual":"table","data":{"headers":["重点","示例"],"rows":[["项1","具体例子1"],["项2","具体例子2"],["项3","具体例子3"]]},"caption":"...","say":"..."},
-{"speaker":"wolf","visual":"formula","data":{"lines":["随堂小测"],"rule":"做对解锁总结"},"caption":"...","say":"...","quiz":{"q":"本单元小测题?","opts":["选项A","选项B"],"ans":0,"rightSay":"满分","wrongSay":"看提示再选"}},
-{"speaker":"stinger","visual":"formula","data":{"lines":["本单元通关要点"],"rule":"1句必背口诀"},"caption":"...","say":"..."}
-]}`;
+    const isMathFrac = subKey === 'math' && /分数/.test(unit.title + pts);
+    const subjectRule = subKey === 'chinese'
+      ? `第1幕必须写出本单元第一篇重点课文的**真实原文片段或完整古诗/文言文（用 / 标出朗读停顿）**并讲清画面故事；第2幕 visual="highlight_text"，sentence 放课文原句，highlights 放 4~5 个**真实难懂字词/多音字**（如 {"word":"没(mò)","tip":"多音字，这里读mò表示淹没，不读méi"}）；第3幕红狼故意读错或理解错其中一个具体字词，出2选1纠错题！`
+      : (isMathFrac
+        ? `第1幕用生活分披萨/切西瓜具体例子引入分数；第2幕 visual="fraction_lab"，data 含 {"total":6,"filled":2,"prompt":"点方块涂色，看看涂2份占6份的几分之几"}；第3幕红狼把“没有平均分”误当成分数，出2选1纠错题！`
+        : (subKey === 'math'
+          ? `第1幕出一道带具体数字的本单元典型生活例题；第2幕 visual="steps"，items 写 3~4 步**完整列式计算与验算过程**（不能只写口号）；第3幕红狼故意算错一步（写出具体错算式），出2选1纠错题！`
+          : (subKey === 'english'
+            ? `第1幕写一段本单元真实英文对话情景（中英对照）；第2幕 visual="highlight_text"，sentence 放核心英语句型，highlights 放 3~4 个核心单词的读音与用法巧记；第3幕红狼故意说错一个语法/词义，出2选1纠错题！`
+            : `第1幕举一个孩子生活中常见的具体科学现象；第2幕 visual="steps"，items 写 3 步具体实验观察与背后原理；第3幕红狼提出一个常见错误猜想，出2选1纠错题！`)));
+
+    const prompt = `你是小学${gl}《${subName}》特级名师，正在用互动课堂精讲《${unit.title}》（课文/专题：${lessons || '核心内容'}；要点：${pts || '基础概念'}）。
+严禁写“学习本单元、感受语言、掌握要点”这类空泛目录废话！必须讲**真实原文、真实字词释义、真实算式例题**！
+仅输出前半堂课（第1~3幕）紧凑纯JSON（勿加markdown代码块），每幕 say 口语讲解 35~55 字（不要出现×÷符号，写乘/除以）：
+${subjectRule}
+格式：{"title":"🎬 精讲 · ${unit.title}","steps":[第1幕(speaker:"weilong",visual:"story",data:{badge,headline,body},caption,say), 第2幕(speaker:"weilong",visual:"${isMathFrac ? 'fraction_lab' : (subKey === 'chinese' || subKey === 'english' ? 'highlight_text' : 'steps')}",data:{...},caption,say), 第3幕(speaker:"wolf",visual:"compare",data:{bad,good},caption,say,quiz:{q,opts:[2项],ans:0或1,rightSay,wrongSay})]}`;
     const raw = await Promise.race([
       AIHelper.askText(prompt),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 29000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('AI 备课超时')), 24000))
     ]);
     const parsed = extractJson(raw);
-    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 4) throw new Error('微课解析失败');
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 3) throw new Error('微课解析失败');
+    parsed.steps = parsed.steps.slice(0, 3);
     parsed.context = `学科：${subName}；单元：${unit.title}；课文：${lessons}；要点：${pts}`;
     parsed.source = 'ai';
     return parsed;
+  }
+
+  async function generateLessonPart2AI(subKey, subName, unit, part1) {
+    const gl = window.Course ? Course.gradeLabel() : '三年级';
+    const lessons = (unit.lessons || []).join('、').slice(0, 140);
+    const p1Summary = (part1.steps || []).map((s, i) => `第${i + 1}幕:${s.caption || ''}`).join('；').slice(0, 220);
+    const prompt = `你是小学${gl}《${subName}》特级名师，接续刚才的前3幕（${p1Summary}），为《${unit.title}》（${lessons}）写后半堂课（第4~6幕）紧凑纯JSON（勿加markdown代码块），必须是有干货的具体对比、考试真题与必考考点：
+- 第4幕 speaker="weilong", visual="table", data:{"headers":["对比项/考点","具体例子与解析"],"rows":[[3行真实课文人物对比/例题对比/词句对比]]}, caption, say(35~50字)
+- 第5幕 speaker="wolf", visual="formula", data:{"lines":["本单元高频考试真题"],"rule":"先思考再选答案"}, caption, say(30~45字), quiz:{"q":"1道具体的本单元真实考题（如字义/算式/句型）","opts":["选项A","选项B"],"ans":0或1,"rightSay":"答对解析","wrongSay":"错因提示"}
+- 第6幕 speaker="stinger", visual="formula", data:{"lines":["考点1:...","考点2:...","考点3:..."],"rule":"🩺 蜂医必背通关口诀：..."}, caption, say(35~50字)
+输出：{"steps":[第4幕, 第5幕, 第6幕]}`;
+    const raw = await Promise.race([
+      AIHelper.askText(prompt),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('后半课超时')), 24000))
+    ]);
+    const parsed = extractJson(raw);
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length < 2) throw new Error('后半课解析失败');
+    return parsed.steps.slice(0, 3);
   }
 
   /** 渲染白板画面（支持 OpenMAIC 交互实验 + 原生奥数 SVG，100% 兼容 iOS 10.3.4） */
@@ -534,7 +554,8 @@ JSON 严格结构：
     if (btn) btn.onclick = () => MAIC.close();
   }
 
-  function playScript(script) {
+  function playScript(script, opts) {
+    opts = opts || {};
     const steps = (script && Array.isArray(script.steps)) ? script.steps : [];
     if (!steps.length) return;
     const ov = ensureOverlay();
@@ -543,19 +564,38 @@ JSON 严格结构：
     let interactiveState = {};
     let qaPanel = null; // { q, loading, answer, points, say }
 
+    window.onSpeechEngineChange = function (eng) {
+      const tag = document.getElementById('maicVoiceTag');
+      if (!tag) return;
+      if (eng === 'ms') {
+        tag.textContent = '🎙 微软真人';
+        tag.style.background = 'rgba(16,185,129,0.22)';
+        tag.style.color = '#6ee7b7';
+      } else {
+        tag.textContent = '🔊 备用语音';
+        tag.style.background = 'rgba(245,158,11,0.22)';
+        tag.style.color = '#fde047';
+      }
+    };
+
     const drawStep = (skipSpeak) => {
       const st = steps[idx];
       const sp = ROLES[st.speaker] || ROLES.weilong;
-      const pct = Math.round(((idx + 1) / steps.length) * 100);
+      const totalShown = script.expectTotal ? Math.max(steps.length, script.expectTotal) : steps.length;
+      const pct = Math.round(((idx + 1) / totalShown) * 100);
       const hasQuiz = st.quiz && Array.isArray(st.quiz.opts) && st.quiz.opts.length >= 2;
       const needQuiz = hasQuiz && !quizPassed[idx];
-      const srcBadge = script.source === 'ai' ? '✨ AI 深度微课' : (script.source === 'builtin' ? '🎬 矢量精讲' : '📚 小队精讲');
+      const srcBadge = script.source === 'ai' ? '✨ AI 深度精讲' : (script.source === 'builtin' ? '🎬 矢量精讲' : '⚠️ 离线精简版');
       const cleanCap = String(st.caption || st.say || '').replace(/^(威龙教官|红狼|蜂医)[：:]\s*/, '');
+      const curEng = (window.Speech && Speech.lastEngine === 'ms') ? '🎙 微软真人' : '🎙 语音就绪';
 
       ov.innerHTML = `<div class="chalk-box">
         <div class="chalk-head">
-          <div class="chalk-title">${esc(script.title || '🎬 三角洲小队互动课堂')} <span class="maic-src-tag">${srcBadge} · ${idx + 1}/${steps.length}</span></div>
-          <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 关闭</button>
+          <div class="chalk-title">${esc(script.title || '🎬 三角洲小队互动课堂')} <span class="maic-src-tag">${srcBadge} · ${idx + 1}/${totalShown}</span> <span id="maicVoiceTag" class="maic-src-tag">${curEng}</span></div>
+          <div style="display:flex;align-items:center">
+            ${(script.source === 'local' && opts.onRetryAI) ? '<button type="button" class="btn small amber" id="maicRetryAI" style="margin-right:6px">🔄 重试 AI 精讲</button>' : ''}
+            <button type="button" class="btn small ghost" id="chalkClose" style="background:#334155;color:#fff;border:none">✖ 关闭</button>
+          </div>
         </div>
         <div class="chalk-prog"><div style="width:${pct}%"></div></div>
         <div class="maic-squad-bar">
@@ -608,6 +648,8 @@ JSON 严格结构：
       </div>`;
 
       document.getElementById('chalkClose').onclick = () => MAIC.close();
+      const retryBtn = document.getElementById('maicRetryAI');
+      if (retryBtn && opts.onRetryAI) retryBtn.onclick = () => opts.onRetryAI();
       document.getElementById('chalkPrev').onclick = () => { if (idx > 0) { idx--; interactiveState = {}; drawStep(); } };
       document.getElementById('chalkReplay').onclick = () => { if (st.say) speakRole(st.say, sp.id); };
       document.getElementById('chalkNext').onclick = () => {
@@ -706,6 +748,18 @@ JSON 严格结构：
       if (!skipSpeak && !qaPanel && st.say) speakRole(st.say, sp.id);
     };
     drawStep();
+    return {
+      appendSteps(extraSteps) {
+        if (!Array.isArray(extraSteps) || !extraSteps.length) return;
+        extraSteps.forEach(s => steps.push(s));
+        script.expectTotal = steps.length;
+        const ovNow = document.getElementById('chalkOverlay');
+        if (ovNow && !ovNow.classList.contains('hidden')) {
+          const nxt = document.getElementById('chalkNext');
+          if (nxt && idx < steps.length - 1) nxt.textContent = '下一幕 ⏭';
+        }
+      }
+    };
   }
 
   const MAIC = {
@@ -746,25 +800,36 @@ JSON 严格结构：
       };
       return MAIC.openQuestion(q, { hintOnly: false });
     },
-    async openLesson(subKey, subName, unit) {
+    async openLesson(subKey, subName, unit, forceFresh) {
       if (!unit) return;
       const g = window.Course ? Course.grade() : 3;
-      const cacheKey = `lesson2_g${g}_${subKey}_${unit.id}`;
-      const cached = getCache(cacheKey);
-      if (cached) return playScript(cached);
+      const cacheKey = `lesson3_g${g}_${subKey}_${unit.id}`;
+      if (!forceFresh) {
+        const cached = getCache(cacheKey);
+        if (cached && cached.source === 'ai' && cached.steps && cached.steps.length >= 5) {
+          return playScript(cached);
+        }
+      }
 
-      showLoading(`📡 小队正在备课：${unit.title}…`);
+      showLoading(`📡 名师小队正在精讲备课：${unit.title}…`);
       try {
         if (!window.AIHelper || !AIHelper.askText) throw new Error('无 AI 模块');
-        const script = await generateLessonScriptAI(subKey, subName, unit);
+        const part1 = await generateLessonPart1AI(subKey, subName, unit);
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
-        saveCache(cacheKey, script);
-        playScript(script);
+        part1.expectTotal = 6;
+        const handle = playScript(part1);
+        // 后台无缝预加载后 3 幕（对比板书 + 考试真题 + 蜂医口诀），孩子听前 3 幕时零等待自动接续！
+        generateLessonPart2AI(subKey, subName, unit, part1).then(extra => {
+          if (handle && handle.appendSteps) handle.appendSteps(extra);
+          saveCache(cacheKey, part1);
+        }).catch(() => {});
       } catch (e) {
         const ov = document.getElementById('chalkOverlay');
         if (!ov || ov.classList.contains('hidden')) return;
-        playScript(fallbackLessonScript(subKey, subName, unit));
+        playScript(fallbackLessonScript(subKey, subName, unit), {
+          onRetryAI: () => MAIC.openLesson(subKey, subName, unit, true)
+        });
       }
     }
   };

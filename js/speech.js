@@ -28,41 +28,100 @@
   let audioChunks = [];
   let lastAudioUrl = null;
   let accent = localStorage.getItem('tbxx_en_accent') || 'us'; // 'us' (type=2) | 'uk' (type=1)
-  const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-  const ttsDataCache = new Map();
+  let ttsCtx = null;
+  let activeSource = null;
+  let activeXhr = null;
+  const ttsBufferCache = new Map();
 
-  function fetchTtsAsDataUrl(url, timeoutMs) {
-    if (ttsDataCache.has(url)) return Promise.resolve(ttsDataCache.get(url));
-    return new Promise((resolve, reject) => {
-      let done = false;
-      const timer = setTimeout(() => { if (!done) { done = true; reject(new Error('tts fetch timeout')); } }, timeoutMs || 7000);
-      fetch(url, { mode: 'cors' })
-        .then(r => {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          const ct = String(r.headers.get('content-type') || '');
-          if (ct.indexOf('audio') === -1 && ct.indexOf('octet-stream') === -1) throw new Error('not audio');
-          return r.blob();
-        })
-        .then(blob => {
-          if (!blob || blob.size < 200) throw new Error('empty blob');
-          const fr = new FileReader();
-          fr.onload = () => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            const dataUrl = String(fr.result || '');
-            if (dataUrl.indexOf('data:') !== 0) return reject(new Error('bad dataUrl'));
-            if (ttsDataCache.size >= 40) ttsDataCache.delete(ttsDataCache.keys().next().value);
-            ttsDataCache.set(url, dataUrl);
-            resolve(dataUrl);
-          };
-          fr.onerror = () => { if (!done) { done = true; clearTimeout(timer); reject(new Error('fr err')); } };
-          fr.readAsDataURL(blob);
-        })
-        .catch(err => {
-          if (!done) { done = true; clearTimeout(timer); reject(err); }
-        });
-    });
+  function unlockAudioCtx() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!ttsCtx) {
+      try { ttsCtx = new AC(); } catch (e) { return null; }
+    }
+    try {
+      if (ttsCtx.state === 'suspended' && ttsCtx.resume) ttsCtx.resume();
+      const silent = ttsCtx.createBuffer(1, 1, 22050);
+      const src = ttsCtx.createBufferSource();
+      src.buffer = silent;
+      src.connect(ttsCtx.destination);
+      src.start(0);
+    } catch (e) {}
+    return ttsCtx;
+  }
+
+  function setEngineBadge(engine) {
+    Speech.lastEngine = engine;
+    if (typeof window.onSpeechEngineChange === 'function') {
+      try { window.onSpeechEngineChange(engine); } catch (e) {}
+    }
+  }
+
+  /** 用 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版) 播放腾讯云微软神经语音：
+   *  100% 兼容老款 iPad 4 (iOS 10.3.4)，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！ */
+  function playCloudTtsWebAudio(url, rate, token, onDone, onFail) {
+    const ctx = ttsCtx || unlockAudioCtx();
+    if (!ctx) return onFail('no_ctx');
+
+    const startBuf = (audioBuf) => {
+      if (token !== playToken) return;
+      try {
+        if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuf;
+        if (rate && rate < 0.95) {
+          try { src.playbackRate.value = rate; } catch (e) {}
+        }
+        src.connect(ctx.destination);
+        activeSource = src;
+        src.onended = () => {
+          if (activeSource === src) activeSource = null;
+          if (token === playToken && onDone) onDone();
+        };
+        setEngineBadge('ms');
+        src.start(0);
+      } catch (e) {
+        onFail('start');
+      }
+    };
+
+    if (ttsBufferCache.has(url)) {
+      return startBuf(ttsBufferCache.get(url));
+    }
+
+    try {
+      const xhr = new XMLHttpRequest();
+      activeXhr = xhr;
+      xhr.open('GET', url, true);
+      xhr.responseType = 'arraybuffer';
+      xhr.timeout = 8000;
+      xhr.onload = () => {
+        if (activeXhr === xhr) activeXhr = null;
+        if (token !== playToken) return;
+        if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300) {
+          return onFail('http_' + xhr.status);
+        }
+        try {
+          ctx.decodeAudioData(
+            xhr.response.slice(0),
+            (audioBuf) => {
+              if (token !== playToken) return;
+              if (ttsBufferCache.size >= 40) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
+              ttsBufferCache.set(url, audioBuf);
+              startBuf(audioBuf);
+            },
+            () => onFail('decode')
+          );
+        } catch (e) {
+          onFail('decode_ex');
+        }
+      };
+      xhr.onerror = () => { if (activeXhr === xhr) activeXhr = null; onFail('xhr_err'); };
+      xhr.ontimeout = () => { if (activeXhr === xhr) activeXhr = null; onFail('timeout'); };
+      xhr.send();
+    } catch (e) {
+      onFail('send_ex');
+    }
   }
 
   function stripEmojiSafe(str) {
@@ -113,22 +172,28 @@
         if (idx < urlsList.length) playStep(0);
       };
       audio.onerror = failNext;
-      // 云端微软神经语音（cf-sync?action=tts）通过 fetch 转 data:audio/mpeg;base64 播放，
-      // 彻底绕过腾讯云默认域名 Content-Disposition: attachment 与 iOS 10 AVPlayer Range 探针导致的静默降级！
+      // 云端微软神经语音（cf-sync?action=tts）走 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版)，
+      // 100% 兼容 iOS 10.3.4 Safari，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！
       if (url.indexOf('action=tts') !== -1) {
-        activeWatchdog = setTimeout(failNext, 8500);
-        fetchTtsAsDataUrl(url, 7000).then(dataUrl => {
-          if (settled || token !== playToken) return;
-          try {
-            audio.src = dataUrl;
-            const p = audio.play();
-            if (p && p.catch) p.catch(failNext);
-          } catch (e) {
+        activeWatchdog = setTimeout(() => failNext(), 9500);
+        playCloudTtsWebAudio(
+          url,
+          rate,
+          token,
+          () => {
+            clearWatchdog();
+            if (token !== playToken) return;
+            idx++;
+            if (idx < urlsList.length) playStep(0);
+          },
+          (reason) => {
+            setEngineBadge('fallback:' + reason);
             failNext();
           }
-        }).catch(failNext);
+        );
         return;
       }
+      setEngineBadge('fallback');
       // 5.5 秒防卡死看门狗（兼顾老 iPad TLS 建连），超时自动切换备用源
       activeWatchdog = setTimeout(failNext, 5500);
       try {
@@ -183,15 +248,11 @@
       rate = rate || 1.0;
       const CB_TTS = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync?action=tts';
 
-      // 每次新点击新建独立 Audio，并立刻同步播放 44 字节静音 WAV 完成 iOS 10 用户手势解锁，
-      // 确保后续异步 fetch 完微软真人神经语音 data URL 后仍可直接发声不被拦截！
+      // 点击瞬间同步解锁 WebAudio Context（iOS 6~18 Safari 黄金解锁法），
+      // 保证异步 XHR 下载完微软真人神经语音 MP3 后可直接硬件解码发声！
+      unlockAudioCtx();
       const audio = new Audio();
       activeAudio = audio;
-      try {
-        audio.src = SILENT_WAV;
-        const up = audio.play();
-        if (up && up.catch) up.catch(() => {});
-      } catch (e) {}
 
       if (lang.startsWith('en')) {
         const cleanEn = stripEmojiSafe(text).replace(/[’‘]/g, "'");
@@ -264,6 +325,14 @@
     stopAudio() {
       playToken++;
       clearWatchdog();
+      if (activeXhr) {
+        try { activeXhr.abort(); } catch (e) {}
+        activeXhr = null;
+      }
+      if (activeSource) {
+        try { activeSource.onended = null; activeSource.stop(0); activeSource.disconnect(); } catch (e) {}
+        activeSource = null;
+      }
       if (activeAudio) {
         try {
           activeAudio.onplaying = activeAudio.ontimeupdate = activeAudio.onloadedmetadata = activeAudio.onended = activeAudio.onerror = null;
