@@ -44,13 +44,15 @@
   let focusRemainSec = 0;
   let focusTotalMin = 0;
   let houseTab = 'home'; // 'home' | 'gacha' | 'dex'
-  let dexFilter = 'RANK'; // 'OWNED' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let dexFilter = 'OWNED'; // 'OWNED' | 'SSR' | 'SR' | 'R'
   let dexPage = 1;
+  let shibaExpanded = false; // 点击「小柴」卡片后展开其 9 阶军衔形态
   const DEX_PAGE_SIZE = 20;
   let lastDraws = [];    // [{ type:'card'|'miss', card, lv, status, refund }]
 
   function getCards() {
-    return Array.isArray(window.PET_CARDS) ? window.PET_CARDS : [];
+    // 仅上架已绘制 3D 拟人全身原画的卡片，绝不展示 Emoji 占位，画好一批自动上架一批
+    return (Array.isArray(window.PET_CARDS) ? window.PET_CARDS : []).filter(function (c) { return !!c.img; });
   }
 
   function esc(s) {
@@ -229,8 +231,15 @@
       p.intimacy += 8;
       return { type: 'miss', refund: 4 };
     }
-    const pool = cards.filter(function (c) { return c.rarity === tier; });
-    const card = pool[Math.floor(Math.random() * pool.length)] || cards[0];
+    let pool = cards.filter(function (c) { return c.rarity === tier; });
+    // 若当前稀有度卡池暂未上架原画，自动回落至 R 池（绝不误发 SSR 破坏 0.5% 爆率）
+    if (!pool.length) pool = cards.filter(function (c) { return c.rarity === 'R'; });
+    if (!pool.length) {
+      p.snacks += 4;
+      p.intimacy += 8;
+      return { type: 'miss', refund: 4 };
+    }
+    const card = pool[Math.floor(Math.random() * pool.length)];
     const maxLv = MAX_LV[card.rarity] || 4;
     if (p.cards.indexOf(card.id) === -1) {
       p.cards.push(card.id);
@@ -346,8 +355,8 @@
       const unlockedRanks = STAGES.filter(function (s) { return info.pts >= s.min; }).length;
       const ownedSet = {};
       p.cards.forEach(function (id) { ownedSet[id] = true; });
-      const totalOwned = unlockedRanks + p.cards.length;
-      const totalAll = STAGES.length + allCards.length;
+      const totalOwned = 1 + p.cards.length; // 「小柴」本身算 1 张专属伙伴卡，点开后展开 9 阶形态
+      const totalAll = 1 + allCards.length;
 
       let bodyHtml = '';
 
@@ -397,17 +406,20 @@
             }).join('')}
           </div>`;
       } else if (houseTab === 'gacha') {
-        const ssrOwned = allCards.filter(function (c) { return c.rarity === 'SSR' && ownedSet[c.id]; }).length;
-        const srOwned = allCards.filter(function (c) { return c.rarity === 'SR' && ownedSet[c.id]; }).length;
-        const rOwned = allCards.filter(function (c) { return c.rarity === 'R' && ownedSet[c.id]; }).length;
+        const ssrAll = allCards.filter(function (c) { return c.rarity === 'SSR'; });
+        const srAll = allCards.filter(function (c) { return c.rarity === 'SR'; });
+        const rAll = allCards.filter(function (c) { return c.rarity === 'R'; });
+        const ssrOwned = ssrAll.filter(function (c) { return ownedSet[c.id]; }).length;
+        const srOwned = srAll.filter(function (c) { return ownedSet[c.id]; }).length;
+        const rOwned = rAll.filter(function (c) { return ownedSet[c.id]; }).length;
         bodyHtml = `
           <div class="pet-gacha-box">
-            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 132 张动物战斗科普盲盒 · 收集 12 生肖 SSR！</div>
+            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 3D 拟人动物战斗科普盲盒 · 收集 12 生肖 SSR！</div>
             <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px">
               当前糖果：<b style="color:#fde047;font-size:15px">🍬 ${p.snacks}</b> 颗 · 爆率：<b>SSR 0.5%</b> / <b>SR 3%</b> / <b>R 70%</b>（重复自动升级，满级转糖果）
             </div>
             <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px">
-              已收集：👑 SSR ${ssrOwned}/12 · 💜 SR ${srOwned}/40 · 💙 R ${rOwned}/80
+              已上架精绘卡：👑 SSR ${ssrOwned}/${ssrAll.length}${srAll.length ? ' · 💜 SR ' + srOwned + '/' + srAll.length : ''} · 💙 R ${rOwned}/${rAll.length}（其余精绘中陆续上架）
             </div>
             ${lastDraws.length ? `
               <div style="max-height:40vh;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-bottom:10px">
@@ -457,13 +469,27 @@
             <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击装备' : '🔒 未获得')}</div>
           </button>`;
         };
-        const renderRankGrid = function (onlyOwned) {
-          const list = onlyOwned ? STAGES.filter(function (st) { return info.pts >= st.min; }) : STAGES;
-          if (!list.length) return '';
-          return `
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
+        const renderShibaMasterCard = function () {
+          const isShibaActive = (p.activeForm === 'auto' || p.activeForm.indexOf('rank_') === 0);
+          const showStage = (p.activeForm.indexOf('rank_') === 0)
+            ? (STAGES.find(function (x) { return x.lv === Number(p.activeForm.slice(5)); }) || info.cur)
+            : info.cur;
+          return `<button type="button" class="pet-dex-card ssr on ${isShibaActive ? 'cur' : ''}" data-shiba-expand="1">
+            <span class="pet-dex-rar">${unlockedRanks}/9形态</span>
+            <img src="${showStage.img}" alt="${esc(p.name)}" class="pet-dex-img">
+            <div class="pet-dex-name">${esc(p.name)} · Lv.${showStage.lv}</div>
+            <div class="pet-dex-st">${shibaExpanded ? '▲ 收起形态' : '▼ 点击展开形态'}</div>
+          </button>`;
+        };
+        const renderShibaFormsDrawer = function () {
+          if (!shibaExpanded) return '';
+          return `<div style="background:#f8fafc;border:1.5px solid #f59e0b;border-radius:12px;padding:8px;margin:4px 0 10px">
+            <div class="row space" style="align-items:center;margin-bottom:6px">
+              <span style="font-size:12.5px;font-weight:900;color:#92400e">🎖️ ${esc(p.name)} · 9 阶军衔形态（已解锁 ${unlockedRanks}/9，点击任意已解锁形态切换）</span>
+              <button type="button" class="btn small ghost" data-shiba-expand="1" style="padding:2px 8px;font-size:11px">▲ 收起</button>
+            </div>
             <div class="pet-dex-grid">
-              ${list.map(function (st) {
+              ${STAGES.map(function (st) {
                 const ok = info.pts >= st.min;
                 const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
                 return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
@@ -472,7 +498,8 @@
                   <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
                 </button>`;
               }).join('')}
-            </div>`;
+            </div>
+          </div>`;
         };
         const renderPagedGroup = function (rarity, title) {
           const list = allCards.filter(function (c) { return c.rarity === rarity; });
@@ -498,11 +525,11 @@
         let dexContent = '';
         if (dexFilter === 'OWNED') {
           const ownedCards = allCards.filter(function (c) { return ownedSet[c.id]; });
-          dexContent = renderRankGrid(true) + (ownedCards.length
-            ? `<div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">🐾 已收集动物卡（${ownedCards.length}/132）</div><div class="pet-dex-grid">${ownedCards.map(renderCardBtn).join('')}</div>`
-            : `<div class="pet-say" style="margin-top:8px">🎁 还没有抽到动物卡，去「糖果盲盒」抽第一张吧！</div>`);
-        } else if (dexFilter === 'RANK') {
-          dexContent = renderRankGrid(false);
+          dexContent = `
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">⭐ 已拥有卡片（${totalOwned}/${totalAll} · 点击「${esc(p.name)}」可展开 9 阶形态）</div>
+            <div class="pet-dex-grid">${renderShibaMasterCard()}${ownedCards.map(renderCardBtn).join('')}</div>
+            ${renderShibaFormsDrawer()}
+            ${!ownedCards.length ? `<div class="pet-say" style="margin-top:6px">🎁 还没有抽到其他拟人动物卡，攒够 19 颗糖果去「糖果盲盒」开第一张吧！</div>` : ''}`;
         } else if (dexFilter === 'SSR') {
           dexContent = renderPagedGroup('SSR', '👑 SSR 十二生肖传说卡');
         } else if (dexFilter === 'SR') {
@@ -510,16 +537,23 @@
         } else {
           dexContent = renderPagedGroup('R', '💙 R 身边可爱萌宠');
         }
+        const ssrCnt = allCards.filter(function (c) { return c.rarity === 'SSR'; }).length;
+        const srCnt = allCards.filter(function (c) { return c.rarity === 'SR'; }).length;
+        const rCnt = allCards.filter(function (c) { return c.rarity === 'R'; }).length;
+        const dexTabs = [['OWNED', '⭐已拥有(' + totalOwned + ')']];
+        if (ssrCnt) dexTabs.push(['SSR', '👑SSR(' + ssrCnt + ')']);
+        if (srCnt) dexTabs.push(['SR', '💜SR(' + srCnt + ')']);
+        if (rCnt) dexTabs.push(['R', '💙R(' + rCnt + ')']);
         bodyHtml = `
           <div class="row" style="flex-wrap:wrap;margin-bottom:6px">
-            ${[['RANK', '🎖️9军衔'], ['OWNED', '⭐已拥有(' + totalOwned + ')'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
+            ${dexTabs.map(function (f) {
               return `<button type="button" class="btn small ${dexFilter === f[0] ? 'orange' : 'ghost'}" data-dflt="${f[0]}" style="margin:0 5px 5px 0;padding:4px 9px;font-size:11.5px">${f[1]}</button>`;
             }).join('')}
           </div>
           <div id="petDexList" style="max-height:48vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
             ${dexContent}
           </div>
-          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意卡片可查看四维战斗属性与动物百科，已获得卡片点击一键设为桌宠！</div>`;
+          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击「${esc(p.name)}」展开切换 9 阶形态；全部上架卡片均为 3D 拟人原画，其余动物正分批精绘上新！</div>`;
       }
 
       const html = `<div class="pet-house">
@@ -645,10 +679,15 @@
       if (dexList) {
         dexList.onclick = function (e) {
           let el = e.target;
-          while (el && el !== dexList && !el.dataset.dpage && !el.dataset.rankPick && !el.dataset.cardView) {
+          while (el && el !== dexList && !el.dataset.shibaExpand && !el.dataset.dpage && !el.dataset.rankPick && !el.dataset.cardView) {
             el = el.parentElement;
           }
           if (!el || el === dexList) return;
+          if (el.dataset.shibaExpand) {
+            shibaExpanded = !shibaExpanded;
+            Pet.openHouse('dex');
+            return;
+          }
           if (el.dataset.dpage) {
             dexPage = Number(el.dataset.dpage) || 1;
             Pet.openHouse('dex');
