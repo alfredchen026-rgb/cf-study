@@ -889,6 +889,8 @@
     const prereqBlock = !camp.byId.school.unlocked ? camp.byId.school.lockedBy : null;
     const schoolDone = plan.school.filter(x => x.done).length;
     const schoolAllDone = plan.school.length === 0 || schoolDone === plan.school.length;
+    const syncUnlocked = !!(camp.byId.sync && camp.byId.sync.unlocked);
+    const syncLockBy = !syncUnlocked ? (camp.byId.sync && camp.byId.sync.lockedBy) : null;
     const tagFor = s => s === 'other' ? '<span class="pill">📌 综合</span>' : subTag(s);
     const fbBadge = fb => {
       if (/照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成/.test(fb)) return { cls: 'red', label: '🚫 照片不符', color: '#dc2626' };
@@ -983,28 +985,34 @@
       </div>` : ''}
       <div style="${prereqBlock ? 'opacity:0.45;pointer-events:none;user-select:none;' : ''}">
       ${planHtml}
-      <h2 id="hwSecSync">🎯 第三关：同步巩固（每科 ${Store.state.settings.perSubject} 题）</h2>
+      <h2 id="hwSecSync">🎯 第三关：同步巩固（每科 ${Store.state.settings.perSubject} 题） ${syncUnlocked ? '<span class="pill green" style="font-size:12px">🔓 已解锁</span>' : '<span class="pill red" style="font-size:12px">🔒 需先完成上一关</span>'}</h2>
+      ${!syncUnlocked && syncLockBy ? `<div class="card" style="background:#fef2f2;border:1.5px solid #f87171;margin-bottom:12px;padding:12px 14px">
+        <div style="font-weight:bold;color:#b91c1c">🔒 暂未解锁：请先按顺序完成【${syncLockBy.num} ${esc(syncLockBy.name)}】，完成后自动解锁同步巩固！</div>
+      </div>` : ''}
+      <div style="${syncUnlocked ? '' : 'opacity:0.52;'}">
       <div class="card" style="background:#fffbeb;border-left:5px solid #f59e0b;margin-bottom:12px;padding:12px 14px">
-        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">🔒 作战规则：必须<b>先完成【课本预复习】</b>，才能解锁对应的同步巩固训练！</div>
+        <div style="font-weight:bold;color:#b45309;margin-bottom:4px">🔒 作战规则：必须按顺序完成<b>【战前签到 → 课本预复习 → 学校作业 → 拓展作业】</b>，才能解锁同步巩固！</div>
         <div class="muted" style="font-size:13px">当前进度：${Course.enabledSubjects().map(sub => {
           const u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
-          return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习解锁' : '🔒需先预习'})`;
+          return `<b>${subName(sub)}</b>《${esc(u.title)}》(${read ? '✅已预习' : '🔒需先预习'})`;
         }).join(' ｜ ')}</div>
       </div>
-      <div class="sub"><b>规则：同步巩固完成率高于 95% 额外发放达标赏金（+${fmt(Points.val('homeworkPass'))} 分，每科全对再 +${fmt(Points.val('perfectHomework'))} 分）；全部完成才算完成本步主线！</b></div>
+      <div class="sub"><b>规则：同步巩固完成率达到 95% 及以上额外发放达标赏金（+${fmt(Points.val('homeworkPass'))} 分，每科全对再 +${fmt(Points.val('perfectHomework'))} 分）；全部完成才算完成本步主线！</b></div>
       <div class="grid grid-2">${Course.enabledSubjects().map(sub => {
         const hw = day.homework[sub], u = Course.currentUnit(sub), read = day.flags.lesson && day.flags.lesson[sub];
+        const canDo = syncUnlocked && read;
         return `<div class="card b-${sub}">
-          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : (read ? '<span class="pill green">✅ 已预习 · 已解锁</span>' : '<span class="pill red">🔒 未预习 · 暂锁定</span>')}</div>
+          <div class="row space">${subTag(sub)}${hw && hw.submitted ? `<span class="pill green">已完成（对 ${hw.correct}/${hw.total}）</span>` : (canDo ? '<span class="pill green">✅ 已解锁</span>' : '<span class="pill red">🔒 暂锁定</span>')}</div>
           <h3 style="margin-top:10px">${esc(u.title)}</h3>
           <div class="row" style="margin-top:8px;gap:8px">
             ${!read ? `<button type="button" class="btn small green" data-pre-sub="${sub}">📖 1. 先去预习（5题）</button>` : ''}
-            <button class="btn ${read ? '' : 'ghost'}" onclick="startHomework('${sub}')">${read ? (hw && hw.submitted ? '再练一次（不计分）' : '✏️ 2. 开始同步巩固') : '🔒 预习后解锁做题'}</button>
+            <button class="btn ${canDo ? '' : 'ghost'}" onclick="startHomework('${sub}')">${canDo ? (hw && hw.submitted ? '再练一次（不计分）' : '✏️ 开始同步巩固') : (syncLockBy ? '🔒 先完成' + esc(syncLockBy.name) : '🔒 预习后解锁做题')}</button>
           </div></div>`;
       }).join('')}</div>
       <div class="card" style="margin-top:16px">
         <div class="row space"><b>同步巩固进度：${rate}%</b>${rate >= 95 ? '<span class="pill green">✅ 已达标（≥95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，做完所有科目即可达标领赏金</span>'}</div>
         <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
+      </div>
       </div>
       </div>`;
     if ($('#goPrereqBtn')) $('#goPrereqBtn').onclick = () => {
@@ -1087,6 +1095,12 @@
     });
   };
   window.startHomework = sub => {
+    const camp = Points.campaignProgress();
+    if (!camp.byId.sync || !camp.byId.sync.unlocked) {
+      const lk = camp.byId.sync && camp.byId.sync.lockedBy;
+      UI.toast('🔒 必须按顺序先完成【' + (lk ? (lk.num + ' ' + lk.name) : '前面关卡') + '】，才能解锁同步巩固！');
+      return;
+    }
     const day = Store.day();
     const read = day.flags.lesson && day.flags.lesson[sub];
     if (!read) {
