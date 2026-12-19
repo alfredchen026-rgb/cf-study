@@ -454,11 +454,13 @@
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar(), wp = curWeapon();
     document.title = `三角洲特训营 · 小学${Course.gradeLabel()}同步特训`;
-    $('#sideAvatar').src = av.img;
+    const avEl = $('#sideAvatar');
+    if (avEl && avEl.dataset.avImg !== av.img) { avEl.dataset.avImg = av.img; avEl.src = av.img; }
     $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
     $('#sideRank').textContent = lv.name;
     const sw = $('#sideWeapon');
-    if (sw) {
+    if (sw && sw.dataset.wpId !== wp.id) {
+      sw.dataset.wpId = wp.id;
       sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-name">🔫 ${esc(wp.name)} · 换枪</div>`;
       sw.onclick = () => UI.chooseWeapon();
     }

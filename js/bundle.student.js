@@ -6137,6 +6137,9 @@ ${recentChat}
         document.body.appendChild(dock);
       }
       if (p.collapsed) {
+        const miniKey = 'mini|' + (focusRemainSec > 0 ? '1' : '0');
+        if (dock.dataset.renderKey === miniKey) return;
+        dock.dataset.renderKey = miniKey;
         dock.className = 'pet-dock mini';
         dock.innerHTML = `<button type="button" class="pet-mini-btn" id="petExpandBtn" title="呼出学习桌宠">🐾${focusRemainSec > 0 ? '<span id="petTimerTag" class="pet-mini-t">🍅 ' + fmtSec(focusRemainSec) + '</span>' : ''}</button>`;
         const eb = document.getElementById('petExpandBtn');
@@ -6145,6 +6148,16 @@ ${recentChat}
       }
       const aura = getActiveAura(p);
       const form = getDisplayForm(p, info);
+      const fullKey = [
+        'full',
+        aura.id,
+        form.type === 'card' ? ('c:' + form.card.id + ':' + (form.card.img || form.card.ico)) : ('r:' + form.stage.lv + ':' + form.stage.img),
+        form.label,
+        focusRemainSec > 0 ? '1' : '0'
+      ].join('|');
+      // 视觉状态未变化时严禁重建 DOM，避免云同步/刷新时桌宠图片闪烁重载
+      if (dock.dataset.renderKey === fullKey) return;
+      dock.dataset.renderKey = fullKey;
       let visualHtml = '';
       if (form.type === 'card') {
         visualHtml = form.card.img
@@ -7066,11 +7079,13 @@ ${recentChat}
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar(), wp = curWeapon();
     document.title = `三角洲特训营 · 小学${Course.gradeLabel()}同步特训`;
-    $('#sideAvatar').src = av.img;
+    const avEl = $('#sideAvatar');
+    if (avEl && avEl.dataset.avImg !== av.img) { avEl.dataset.avImg = av.img; avEl.src = av.img; }
     $('#brandSub').textContent = `${s.profile.name} · ${Course.semester().label}`;
     $('#sideRank').textContent = lv.name;
     const sw = $('#sideWeapon');
-    if (sw) {
+    if (sw && sw.dataset.wpId !== wp.id) {
+      sw.dataset.wpId = wp.id;
       sw.innerHTML = `<img src="${wp.img}" alt="${esc(wp.name)}"><div class="side-weapon-name">🔫 ${esc(wp.name)} · 换枪</div>`;
       sw.onclick = () => UI.chooseWeapon();
     }
