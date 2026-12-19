@@ -676,6 +676,7 @@
     const day = Store.day();
     day.flags.specialDone = day.flags.specialDone || {};
     day.flags.specialRewarded = day.flags.specialRewarded || {};
+    day.flags.specialTier = day.flags.specialTier || {}; // 0=未达标, 1=达标, 2=满分
     return day.flags;
   }
 
@@ -704,17 +705,17 @@
   function renderHome(v) {
     const flags = ensureDaySpecial();
     const subs = [
-      { id: 'chinese', name: '语文 · 阅读理解', ico: '📖', desc: '每天精选 2 篇期末真题阅读理解大题（每篇 3 小题），做完奖 +0.10 分 + 🔮能量球' },
-      { id: 'math',    name: '数学 · 综合应用题', ico: '📐', desc: '每天精选 2 道期末压轴应用大题（每题 2 连环小问），做完奖 +0.10 分 + 🔮能量球' },
-      { id: 'english', name: '英语 · 阅读理解', ico: '🔤', desc: '每天精选 2 篇 2024 新教材三上英语阅读（支持语音朗读），做完奖 +0.10 分 + 🔮能量球' },
-      { id: 'science', name: '科学 · 实验探究', ico: '🔬', desc: '教科版三上 6 大必考核心实验探究题（不限每日 2 题，每题通关 +0.08 分 + 🔮能量球）' }
+      { id: 'chinese', name: '语文 · 阅读理解', ico: '📖', desc: '每天精选 2 篇期末阅读真题：每篇满分 +0.30 分（达标 +0.15），2 篇全满分再奖 +0.20（最高 +0.80 分 + 8🔮）！' },
+      { id: 'math',    name: '数学 · 综合应用题', ico: '📐', desc: '每天精选 2 道期末压轴应用题：每题满分 +0.30 分（达标 +0.15），2 题全满分再奖 +0.20（最高 +0.80 分 + 8🔮）！' },
+      { id: 'english', name: '英语 · 阅读理解', ico: '🔤', desc: '每天精选 2 篇新教材英语阅读：每篇满分 +0.30 分（达标 +0.15），2 篇全满分再奖 +0.20（最高 +0.80 分 + 8🔮）！' },
+      { id: 'science', name: '科学 · 实验探究', ico: '🔬', desc: '6 大必考核心实验随时可练（不限每日 2 题）：每实验满分 +0.25 分 + 3🔮（达标 +0.12 分 + 1🔮）！' }
     ];
     const curMeta = subs.find(function (x) { return x.id === activeSub; }) || subs[0];
     const list = getTodayList(activeSub);
     const doneCnt = list.filter(function (p) { return !!flags.specialDone[p.id]; }).length;
 
-    v.innerHTML = `<h1>🎯 期末专项训练 · 压轴大题特训</h1>
-      <div class="sub">对标三年级上册期末真卷最后一页大题（严格不超纲）：语/数/英每天每科精选 2 大题天天轮换，科学 6 大核心实验随时自由探究！</div>
+    v.innerHTML = `<h1>🧠 期末专项训练 · 高额赏金特训区</h1>
+      <div class="sub">🔥 <b>完全自由支配（独立于主线顺序，可做可不做，不锁关）</b>：对标期末真卷最后一页压轴大题，<b>做好了积分超高</b>（单科 2 大题全满分狂赚 <b>+0.80 积分 + 8 颗🔮能量球</b>）！</div>
       <div class="row" style="flex-wrap:wrap;margin-bottom:14px">
         ${subs.map(function (s) {
           const sl = getTodayList(s.id);
@@ -893,25 +894,35 @@
         const flags = ensureDaySpecial();
         flags.specialDone[p.id] = { ok: ok, total: p.subs.length, t: Date.now() };
         if (window.SoundFX) { ok === p.subs.length ? SoundFX.success() : SoundFX.hit && SoundFX.hit(); }
-        if (activeSub === 'science') {
-          if (ok >= Math.ceil(p.subs.length * 0.66) && !flags.specialRewarded[p.id]) {
-            flags.specialRewarded[p.id] = true;
-            Store.save();
-            Points.award('mapOp', 0.08, '🔬 科学实验专项通关：' + p.title);
-          } else {
-            Store.save();
+        const isPerfect = (ok === p.subs.length);
+        const isPass = (ok >= Math.ceil(p.subs.length * 0.66));
+        const prevTier = flags.specialTier[p.id] || 0;
+        const newTier = isPerfect ? 2 : (isPass ? 1 : 0);
+        if (newTier > prevTier) {
+          flags.specialTier[p.id] = newTier;
+          const fullPts = activeSub === 'science' ? 0.25 : 0.30;
+          const passPts = activeSub === 'science' ? 0.12 : 0.15;
+          const addPts = prevTier === 0 ? (newTier === 2 ? fullPts : passPts) : Points.round2(fullPts - passPts);
+          const addOrbs = prevTier === 0 ? (newTier === 2 ? 3 : (activeSub === 'science' ? 1 : 2)) : 1;
+          Store.save();
+          Points.award('mapOp', addPts, (newTier === 2 ? '🏆 专项大题满分：' : '🎯 专项大题达标：') + p.title);
+          if (window.Pet && Pet.addOrbs && addOrbs > 1) {
+            Pet.addOrbs(addOrbs - 1, '🧠 专项高分额外能量球');
           }
         } else {
+          Store.save();
+        }
+        // 语数英当天 2 大题全部满分，额外发放 +0.20 分双满分王冠奖 + 2 能量球
+        if (activeSub !== 'science') {
           const todayList = getTodayList(activeSub);
-          const allDone = todayList.every(function (x) { return !!flags.specialDone[x.id]; });
-          const subKey = 'sub_' + activeSub;
-          if (allDone && !flags.specialRewarded[subKey]) {
-            flags.specialRewarded[subKey] = true;
+          const allPerfect = todayList.every(function (x) { return (flags.specialTier[x.id] || 0) >= 2; });
+          const crownKey = 'crown_' + activeSub;
+          if (allPerfect && !flags.specialRewarded[crownKey]) {
+            flags.specialRewarded[crownKey] = true;
             Store.save();
             const subCn = { chinese: '语文阅读', math: '数学应用题', english: '英语阅读' }[activeSub] || activeSub;
-            Points.award('mapOp', 0.10, '🎯 今日' + subCn + '专项 2 大题通关');
-          } else {
-            Store.save();
+            Points.award('mapOp', 0.20, '👑 今日' + subCn + '专项双满分王冠奖');
+            if (window.Pet && Pet.addOrbs) Pet.addOrbs(2, '👑 专项双满分能量球大奖');
           }
         }
         renderProblem(v);
