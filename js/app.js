@@ -787,11 +787,12 @@
         <div class="card b-${learnState.sub}" id="learnDetailCard">
           <div class="row space" style="align-items:center">
             <h2 style="margin:0;font-size:20px">${esc(u.title)}</h2>
-            <div class="row">
-              <button class="btn small purple" id="maicLessonBtn">🎬 小队动画微课</button>
-              <button class="btn small ghost" id="readKp">🔊 读给我听</button>
-              ${learnState.sub === 'english' ? `<button class="btn small purple" onclick="go('repeat')">🎧 英语复读</button>` : ''}
-              <button class="btn small ghost" id="bookBtn">🌐 智慧教材</button>
+            <div class="row" style="flex-wrap:wrap">
+              <button class="btn small purple" id="maicLessonBtn" style="margin:0 6px 6px 0">🎬 小队动画微课</button>
+              <label class="btn small orange" style="margin:0 6px 6px 0" title="对着孩子手里真实课本拍 1~2 页，100%按真课本讲 6 幕微课">📸 拍课本页讲微课<input type="file" id="maicPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+              <button class="btn small ghost" id="readKp" style="margin:0 6px 6px 0">🔊 读给我听</button>
+              ${learnState.sub === 'english' ? `<button class="btn small purple" onclick="go('repeat')" style="margin:0 6px 6px 0">🎧 英语复读</button>` : ''}
+              <button class="btn small ghost" id="bookBtn" style="margin:0 0 6px 0">🌐 智慧教材</button>
             </div>
           </div>
 
@@ -833,6 +834,13 @@
     });
     $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
     if ($('#maicLessonBtn')) $('#maicLessonBtn').onclick = () => window.MAIC && MAIC.openLesson(learnState.sub, subName(learnState.sub), u);
+    if ($('#maicPhotoIn')) $('#maicPhotoIn').onchange = e => {
+      const files = e.target.files;
+      if (files && files.length && window.MAIC && MAIC.openFromPhoto) {
+        MAIC.openFromPhoto(files, learnState.sub, subName(learnState.sub), u);
+      }
+      e.target.value = '';
+    };
     v.querySelectorAll('[data-lesson-idx]').forEach(btn => btn.onclick = () => {
       const li = Number(btn.dataset.lessonIdx);
       const lName = u.lessons[li] || '';
@@ -887,6 +895,7 @@
   };
 
   /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
+  const hwPhotoQueue = {}; // itemId -> [dataUrl, ...] 多图连拍暂存队列（支持试卷正反面/多页/附课本页拍完后一键审核）
   routes.homework = (v, section) => {
     Points.updateCompletion();
     const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
@@ -929,26 +938,44 @@
       </details>`;
     };
 
+    const renderQueueBox = (itemId, isExtra) => {
+      const q = hwPhotoQueue[itemId];
+      if (!q || !q.length) return '';
+      return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b">
+        <div class="row space" style="flex-wrap:wrap;margin-bottom:6px">
+          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（试卷正反面/多页/课本原页可继续连拍）</span>
+          <button type="button" class="btn small green" data-audit-id="${esc(itemId)}" data-audit-extra="${isExtra ? '1' : '0'}">✅ 拍完了，一键审核（共 ${q.length} 张）</button>
+        </div>
+        <div class="row" style="flex-wrap:wrap">
+          ${q.map((u, qi) => `<div style="position:relative;display:inline-block;margin:0 8px 4px 0">
+            <img src="${u}" alt="已拍${qi + 1}" style="width:54px;height:54px;object-fit:cover;border-radius:7px;border:1.5px solid #cbd5e1;display:block">
+            <button type="button" data-del-q="${esc(itemId)}" data-del-qi="${qi}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:18px;padding:0;cursor:pointer">×</button>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    };
+
     const schoolCardHtml = plan.school.length ? `
       <div class="card" id="hwSecSchool" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
           ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+' + fmt(Points.val('schoolHwAll')) + '）</span>'}
         </div>
-        <div class="muted" style="margin:6px 0 12px">先认真完成学校老师在钉钉布置的作业。做完一项可点 <b>📸 拍照检查</b> 让 AI 教官批改并指导错题，或由家长验收通过！</div>
+        <div class="muted" style="margin:6px 0 12px">支持<b>连拍多张</b>（如试卷正反面、多页作业、或附拍课本原页对照），全部拍完后再点<b>「✅ 拍完了，一键审核」</b>统一批改！</div>
         ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
-          <div class="row space">
-            <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
-            <div class="row">
-              <label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
-              <label class="btn small ghost">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
-              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
+          <div class="row space" style="flex-wrap:wrap">
+            <div style="font-size:15.5px;margin-bottom:4px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
+            <div class="row" style="flex-wrap:wrap">
+              <label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
+              <label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
+              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}" style="margin:0 0 4px 0">✔ 家长验收</button>`}
             </div>
           </div>
+          ${renderQueueBox(item.id, false)}
           ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`).join('')}
       </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
-        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持拍照 AI 批改错题）。</div>
+        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持连拍正反面一键 AI 批改）。</div>
       </div>`;
 
     const planHtml = `${schoolCardHtml}
@@ -957,18 +984,19 @@
           <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，上限 ${fmt(Points.val('extraHwCap'))} 分）</h2>
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
-        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可直接拍照让 AI 教官检查指导（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
+        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可连拍多页后点「✅ 拍完了，一键审核」（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外积分！'}</div>
         ${plan.extra.map((item, idx) => {
           const validAct = (item.action === 'oral' && item.subject !== 'math') ? '' : (item.action === 'repeat' && item.subject !== 'english') ? '' : (item.action || '');
           return `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
-          <div class="row space">
-            <div>${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
-            <div class="row">
-              ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}">⚡ 去练习</button>` : ''}
-              ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
+          <div class="row space" style="flex-wrap:wrap">
+            <div style="margin-bottom:4px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
+            <div class="row" style="flex-wrap:wrap">
+              ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}" style="margin:0 6px 4px 0">⚡ 去练习</button>` : ''}
+              ${schoolAllDone && !item.done ? `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ 相册选图<input type="file" accept="image/*" multiple class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}" style="margin:0 0 4px 0">✔ 验收领赏金</button>` : ''}
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
+          ${renderQueueBox(item.id, true)}
           ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`;
         }).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
@@ -1033,17 +1061,30 @@
       if (targetEl && targetEl.scrollIntoView) setTimeout(() => targetEl.scrollIntoView(true), 60);
     }
 
-    // 拍照/多选照片 AI 批改与错题指导（学校作业 / 课外作业）
-    const handlePhoto = async (files, item, isExtra) => {
+    // 连拍/多选照片先暂存到队列（不立刻审核），拍完所有页（如试卷正反面）后点「一键审核」统一送审！
+    const stagePhotos = async (files, item) => {
       if (!files || !files.length) return;
-      const arr = Array.from(files).slice(0, 4);
-      UI.modal(`<h3>🤖 AI 教官正在仔细检查你的作业（${arr.length} 张照片）...</h3><div class="muted">正在识别照片并分析每道题的对错，大约需要 5~10 秒，请稍等...</div>`);
+      const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
+      const room = Math.max(0, 6 - cur.length);
+      if (!room) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      const arr = Array.from(files).slice(0, room);
       try {
-        const dataUrls = [];
-        for (const f of arr) dataUrls.push(await AIHelper.compressImage(f, 1200, 0.82));
+        for (const f of arr) cur.push(await AIHelper.compressImage(f, 1200, 0.82));
+        UI.toast('📸 已添加 ' + arr.length + ' 张（共 ' + cur.length + ' 张），拍完正反面后点「✅ 拍完了，一键审核」！');
+        go('homework');
+      } catch (err) {
+        UI.toast('❌ 图片读取失败：' + err.message);
+      }
+    };
+    const runBatchAudit = async (item, isExtra) => {
+      const dataUrls = (hwPhotoQueue[item.id] || []).slice();
+      if (!dataUrls.length) { UI.toast('请先拍至少 1 张照片再审核哦！'); return; }
+      UI.modal(`<h3>🤖 AI 教官正在统一审核你的作业（共 ${dataUrls.length} 张照片）...</h3><div class="muted">正在合并检查正反面/全部页面并逐题核对，大约需要 6~12 秒，请稍等...</div>`);
+      try {
         const sLabel = (C.semesters.up.subjects[item.subject] && subName(item.subject)) || item.subject || '综合';
-        const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls);
+        const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls, item.subject);
         item.feedback = fb;
+        delete hwPhotoQueue[item.id];
         const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
         const firstLine = String(fb || '').split(/\n/)[0] || '';
         const allRight = !mismatch && /全对|全部正确|完全正确/.test(firstLine);
@@ -1055,9 +1096,9 @@
         }
         Store.save();
         UI.close();
-        UI.toast(mismatch ? '🚫 照片与本项作业不符，未通过！请重拍正确科目作业' : (allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）'));
+        UI.toast(mismatch ? '🚫 照片与本项作业不符，未通过！请重拍正确科目作业' : (allRight ? '🎉 太棒了！全部页面审核全对通过！' : '📝 全部页面批改完成，已收起评语（可点击展开查看）'));
         go('homework');
-        setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN'), 150);
+        setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN', 1.0, 'gti_radio'), 150);
       } catch (err) {
         UI.close();
         UI.toast('❌ ' + err.message);
@@ -1065,11 +1106,23 @@
     };
     v.querySelectorAll('[data-photo-school]').forEach(inp => inp.onchange = e => {
       const it = plan.school.find(x => x.id === inp.dataset.photoSchool);
-      if (it) handlePhoto(e.target.files, it, false);
+      if (it) stagePhotos(e.target.files, it);
+      e.target.value = '';
     });
     v.querySelectorAll('[data-photo-extra]').forEach(inp => inp.onchange = e => {
       const it = plan.extra.find(x => x.id === inp.dataset.photoExtra);
-      if (it) handlePhoto(e.target.files, it, true);
+      if (it) stagePhotos(e.target.files, it);
+      e.target.value = '';
+    });
+    v.querySelectorAll('[data-del-q]').forEach(b => b.onclick = () => {
+      const id = b.dataset.delQ, qi = Number(b.dataset.delQi);
+      if (hwPhotoQueue[id]) { hwPhotoQueue[id].splice(qi, 1); if (!hwPhotoQueue[id].length) delete hwPhotoQueue[id]; }
+      go('homework');
+    });
+    v.querySelectorAll('[data-audit-id]').forEach(b => b.onclick = () => {
+      const id = b.dataset.auditId, isEx = b.dataset.auditExtra === '1';
+      const it = isEx ? plan.extra.find(x => x.id === id) : plan.school.find(x => x.id === id);
+      if (it) runBatchAudit(it, isEx);
     });
     v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
       const it = plan.school.find(x => x.id === b.dataset.passSchool);

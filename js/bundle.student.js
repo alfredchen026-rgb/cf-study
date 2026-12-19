@@ -2471,7 +2471,49 @@ BANK.science = {
       return 'g' + Course.grade() + '-' + k + '-' + (k === 'up' ? s.upStart : s.downStart);
     },
     semester() { return Course.gradeObj().semesters[Course.semesterKey()]; },
-    subject(sub) { return Course.semester().subjects[sub]; },
+    subject(sub) {
+      const base = Course.semester().subjects[sub];
+      if (!base) return base;
+      const cc = Store.state && Store.state.customCurriculum;
+      const key = Course.unitOverrideKey(sub);
+      const custom = cc && cc[key];
+      if (custom && Array.isArray(custom.units) && custom.units.length) {
+        const mergedUnits = custom.units.map((u, idx) => {
+          const defU = base.units[Math.min(idx, base.units.length - 1)] || base.units[0];
+          return {
+            id: defU ? defU.id : (sub + '_c_' + idx),
+            title: String(u.title || (defU && defU.title) || ('第' + (idx + 1) + '单元')),
+            weeks: Number(u.weeks) || (defU && defU.weeks) || 2,
+            lessons: Array.isArray(u.lessons) && u.lessons.length ? u.lessons : (defU ? defU.lessons : []),
+            keypoints: Array.isArray(u.keypoints) && u.keypoints.length ? u.keypoints : (defU ? defU.keypoints : ['结合课本原文掌握本单元核心知识点'])
+          };
+        });
+        return Object.assign({}, base, {
+          edition: custom.edition || (base.edition + ' · 实拍目录已校准'),
+          verified: true,
+          customCalibrated: true,
+          note: '✅ 已根据家长拍摄的真实课本目录页校准（' + (custom.updatedAt ? new Date(custom.updatedAt).toLocaleDateString() : '已同步') + '）',
+          units: mergedUnits
+        });
+      }
+      return base;
+    },
+    /** 根据作业要求中的课号（如"21课/第21课"），从当前真实课本目录反查精确课文标题，防新旧教材错位误判 */
+    resolveLessonHint(sub, taskText) {
+      if (!sub || !taskText) return '';
+      const m = String(taskText).match(/第?\s*(\d{1,2})\s*课/);
+      if (!m) return '';
+      const num = m[1];
+      const subj = Course.subject(sub);
+      if (!subj || !Array.isArray(subj.units)) return '';
+      const re = new RegExp('^' + num + '(?:\\s|\\*|\\.|、|课)');
+      for (let i = 0; i < subj.units.length; i++) {
+        const u = subj.units[i];
+        const hit = (u.lessons || []).find(l => re.test(String(l).trim()));
+        if (hit) return '【真实课本目录映射】第' + num + '课 = 《' + hit + '》（所属单元：' + u.title + '）';
+      }
+      return '';
+    },
     enabledSubjects() { return C.subjectOrder.filter(s => Store.state.settings.subjectsOn[s] !== false); },
     weekNo() {
       const s = Store.state.settings;
@@ -4208,31 +4250,59 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     return { school, extra };
   }
 
-  /** AI 拍照检查孩子的纸质作业（支持 1~多张照片），先严格核对科目与内容是否相符，再批改并分步指导错题 */
-  async function checkHomeworkPhoto(taskText, subjectName, photos) {
+  /** AI 识别孩子手里真实课本的目录页（1~3张照片）-> 返回校准后的 units 数组 */
+  async function parseTextbookToc(photos, subjectName) {
     const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const prompt = `你是一位严谨的教材目录校对专家。请仔细阅读这 ${list.length} 张小学${gl}【${subjectName}】纸质课本的【目录页】照片，一字不差地提取出所有单元、准确课号和课文/专题标题，严格按以下 JSON 格式输出（不要输出任何 markdown 之外的多余文字）：
+{
+  "edition": "课本版本与年份（如：2025新修订统编版）",
+  "units": [
+    {
+      "title": "第一单元 · 单元主题名",
+      "weeks": 2,
+      "lessons": ["1 准确课文名", "2 准确课文名", "语文园地一"],
+      "keypoints": ["本单元核心学习目标1", "本单元核心学习目标2"]
+    }
+  ]
+}
+铁律：
+1. 所有课号（如 21、22、23）和课文名称必须 **100% 忠实于照片里的印刷文字**，绝不能用你脑子里的旧版教材记忆去篡改或脑补！
+2. 如果拍了 2~3 张目录页，请按课本先后顺序合并成完整的一整册 units 列表并去重。
+3. 每个单元顺带提炼 2~3 条简明准确的小学${gl}知识点放入 keypoints。`;
+    const reply = await callVision(prompt, list);
+    const m = String(reply || '').match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('未能从目录照片中解析出结构化目录，请拍清晰一点重试');
+    const obj = JSON.parse(m[0]);
+    if (!obj || !Array.isArray(obj.units) || !obj.units.length) throw new Error('识别到的单元列表为空，请确保拍到了完整目录页');
+    return obj;
+  }
+
+  /** AI 拍照检查孩子的纸质作业（支持 1~6 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
+  async function checkHomeworkPhoto(taskText, subjectName, photos, subKey) {
+    const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
+    const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const lessonHint = (window.Course && Course.resolveLessonHint && subKey) ? Course.resolveLessonHint(subKey, taskText) : '';
+    const isCopyTask = /抄录|抄写|默写|听写|生字|词语|写字|练字|摘抄|背诵/.test(String(taskText || ''));
     const prompt = `你是一位严谨、温柔、专业的小学${gl}辅导老师（三角洲特训营教官）。
-本项待检查作业为：【${subjectName}】${taskText}。孩子上传了 ${list.length} 张照片。
+本项待检查作业为：【${subjectName}】${taskText}。孩子一次性上传了 ${list.length} 张照片（可能包含试卷正反面、多页作业，或同时附拍了课本原页作为对照）。
+${lessonHint ? lessonHint + '\n' : ''}
+【第一步·核验科目与完整性（严防新版教材课号错位误判！）】：
+- 只有当明显传错了大科目（例如要求数学却拍了英语/语文，或拍了空白页、桌面、玩具、完全糊掉看不清）时，才判【🚫 照片不符】。
+- 【核心红线 · 新版教材防幻觉铁律】：2025 年新版教材的课号（如第 21 课、第 22 课）与旧版不同！${isCopyTask ? '本次是【抄写/默写/词语抄录】作业，**严禁仅凭你记忆中的旧版课本第几课去判定“抄错课文/内容不符”**！如果孩子附拍了课本原页，严格以孩子拍的课本原页为唯一标准逐字核对；若未附课本页，则默认孩子抄的课文就是正确版本，重点检查错别字、漏字、标点、是否抄写完整和字迹工整度！' : '若孩子同时拍了试卷正反面或多页，请综合全部页面统一评判，不要只看第一页就下结论；若遇到课号或教辅题号，以照片里实际印出的题目为准！'}
 
-【第一步·严格核验真伪与科目（最优先，必须严格执行）】：
-请先判断照片里的实际内容是否与要求科目【${subjectName}】及任务【${taskText}】相符：
-- 如果传错了科目（例如要求数学作业但拍了语文生字/英语单词，或要求语文作业但拍了数学算式）；
-- 或者拍了无关照片（桌面、玩具、人脸、糊到看不清）、空白未写作业、明显未完成；
-则**严禁判为全对**！结论必须写【🚫 照片不符】（正文中不要出现“全对/全部正确”字样），并在点评中明确指出“照片实际是XX，请重新拍摄【${subjectName}】作业”。
-
-【第二步·若科目与内容相符，先独立推导验算再逐题批改（严防常识误判！）】：
+【第二步·先独立推导验算再逐题批改（严防常识误判！）】：
 - 每道题必须先在心里独立算出/推导出标准答案，再与孩子手写答案比对，绝不能凭第一眼直觉判错！
 - 特别警惕小学高频陷阱：
   1) 科学/地理风向题：**风向是风吹来的方向，与红旗/树叶/烟飘向相反**（例如红旗向东飘 → 风从西来 → 刮西风是对的！）；
   2) 数学计算与应用题必须逐位验算；
   3) 填空题孩子若多写了题干括号外已有的单位（如括号后已有“风/厘米”，孩子写了“西风/5厘米”），应判为正确！
-请用**简短点睛**的方式输出（总字数控制在 130 字以内），严格按下面 3 行格式：
+请用**简短点睛**的方式输出（总字数控制在 150 字以内），严格按下面 3 行格式：
 1. 结论：开头必须且只能四选一：【✅ 全对】、【⚠️ 部分错误】、【❌ 错题较多】或【🚫 照片不符】。
 2. 点评：
    - 若【🚫 照片不符】：1句话指出实际拍成了什么，提醒重拍正确科目作业；
    - 若【✅ 全对】：只用 1~2 句具体表扬亮点；
-   - 若有错题：只用 1~2 句简要点出第几题错在哪里并给思路提示（不要直接甩答案）。
+   - 若有错题：只用 1~2 句简要点出第几页/第几题错在哪里并给思路提示（不要直接甩答案）。
 3. 🌟 鼓励：写 1 句温暖鼓励或提醒${gl}孩子的话（会用语音朗读给孩子听）。`;
 
     return await callVision(prompt, list);
@@ -4243,9 +4313,11 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     getConfig,
     hasKey() { return !!getConfig().apiKey; },
     compressImage,
+    callVision,
     askText(prompt) { return callVision(prompt, []); },
     parseTextLocal,
     parseDingTalkHomework,
+    parseTextbookToc,
     checkHomeworkPhoto
   };
 })();
@@ -5690,6 +5762,110 @@ ${recentChat}
         playScript(fallbackLessonScript(subKey, subName, unit, focusLesson || ''), {
           onRetryAI: regenCb
         });
+      }
+    },
+    /** 实拍课本页面直出 6 幕 OpenMAIC 深度互动微课（100% 忠实于孩子手里真实课本，防新旧版本错位且零侵权） */
+    async openFromPhoto(files, subKey, subName, unit) {
+      if (!files || !files.length) return;
+      const arr = Array.from(files).slice(0, 2);
+      showLoading(`📸 正在识别你拍的真实课本页面（${arr.length} 张），名师小队现场备课中…`);
+      try {
+        if (!window.AIHelper || !AIHelper.callVision) throw new Error('无视觉 AI 模块');
+        const dataUrls = [];
+        for (let i = 0; i < arr.length; i++) {
+          dataUrls.push(await AIHelper.compressImage(arr[i], 1200, 0.82));
+        }
+        const gl = window.Course ? Course.gradeLabel() : '三年级';
+        const prompt = `你是 OpenMAIC 小学${gl}${subName}名师小队编剧（威龙男教师+红狼活泼同桌+蜂医温柔总结）。
+请**100% 忠实于这 ${dataUrls.length} 张真实纸质课本照片里的内容**（严禁拿旧版教材记忆篡改），为孩子现场编写一套 6 幕互动白板微课，严格返回如下 JSON（不要输出 JSON 以外的文字）：
+{
+  "title": "实拍精讲 · 照片中的真实课文/课题名",
+  "steps": [
+    {
+      "badge": "实拍导入·1/6",
+      "kind": "story_stage",
+      "scene": "generic",
+      "frames": ["① 课本核心内容1", "② 课本核心内容2", "③ 课本核心内容3"],
+      "original": "从照片中摘录的最关键原文/例题/核心句",
+      "translation": "通俗易懂的白话讲解或解题思路",
+      "turns": [
+        { "who": "weilong", "text": "带孩子看照片中这篇真实课文的开场精讲（40~65字）", "focus": 0 },
+        { "who": "wolf", "text": "红狼围绕照片里的重难点提出一个真实疑问（20~35字）", "focus": 1 },
+        { "who": "weilong", "text": "威龙教官结合照片原文当场解惑（35~55字）", "focus": 2 }
+      ]
+    },
+    {
+      "badge": "互动配对·2/6",
+      "kind": "word_match",
+      "pairs": [["照片生词/概念1","准确释义1"],["照片生词/概念2","准确释义2"],["照片生词/概念3","准确释义3"]],
+      "turns": [
+        { "who": "weilong", "text": "讲解照片里最核心的词句或概念（40字）", "focus": 0 },
+        { "who": "wolf", "text": "红狼提问易混淆点（20字）", "focus": 1 },
+        { "who": "stinger", "text": "蜂医提醒孩子动手点白板连连看（25字）", "focus": 2 }
+      ]
+    },
+    {
+      "badge": "重点拆解·3/6",
+      "kind": "steps",
+      "items": ["① 重点拆解1", "② 重点拆解2", "③ 重点拆解3"],
+      "turns": [
+        { "who": "weilong", "text": "分步拆解照片课文的写法或例题解法（45字）", "focus": 0 },
+        { "who": "wolf", "text": "红狼举一反三提问（25字）", "focus": 1 },
+        { "who": "weilong", "text": "威龙表扬并点拨关键技巧（35字）", "focus": 2 }
+      ]
+    },
+    {
+      "badge": "易错对比·4/6",
+      "kind": "compare",
+      "leftTitle": "❌ 常见错误/误区",
+      "left": "具体易错点",
+      "rightTitle": "✅ 课本正确方法",
+      "right": "正确理解/做法",
+      "turns": [
+        { "who": "wolf", "text": "红狼故意踩坑示范常见错误（25字）", "focus": 0 },
+        { "who": "weilong", "text": "威龙教官指出错因并示范正确做法（45字）", "focus": 1 },
+        { "who": "stinger", "text": "蜂医总结避坑提醒（25字）", "focus": 1 }
+      ]
+    },
+    {
+      "badge": "随堂测验·5/6",
+      "kind": "quiz",
+      "question": "紧扣照片真实内容出的 1 道选择题",
+      "options": ["选项A", "选项B", "选项C"],
+      "answer": "正确答案（必须与options之一完全一致）",
+      "explain": "一句话解析",
+      "turns": [
+        { "who": "weilong", "text": "引导孩子根据刚才照片内容动手答题（30字）", "focus": 0 }
+      ]
+    },
+    {
+      "badge": "口诀总结·6/6",
+      "kind": "summary",
+      "rhyme": "4句朗朗上口的记忆口诀",
+      "tips": ["要点1", "要点2", "要点3"],
+      "turns": [
+        { "who": "stinger", "text": "蜂医带孩子念一遍总结口诀，鼓励完成今天作业（45字）", "focus": 0 }
+      ]
+    }
+  ]
+}`;
+        const raw = await AIHelper.callVision(prompt, dataUrls);
+        const ov = document.getElementById('chalkOverlay');
+        if (!ov || ov.classList.contains('hidden')) return;
+        const parsed = extractJson(raw);
+        if (!parsed || !Array.isArray(parsed.steps) || !parsed.steps.length) {
+          throw new Error('未能解析出微课剧本，请把课本拍清晰一点重试');
+        }
+        const script = {
+          title: toText(parsed.title || ('📸 实拍课本精讲 · ' + subName)),
+          source: 'ai',
+          steps: parsed.steps.map((st, idx) => normalizeStep(st, idx))
+        };
+        playScript(script, { onRegen: () => MAIC.openFromPhoto(files, subKey, subName, unit) });
+      } catch (e) {
+        const ov = document.getElementById('chalkOverlay');
+        if (ov && !ov.classList.contains('hidden')) MAIC.close();
+        if (window.UI && UI.toast) UI.toast('❌ 拍课本讲微课失败：' + (e && e.message ? e.message : '请重试'));
       }
     }
   };
@@ -8413,11 +8589,12 @@ ${recentChat}
         <div class="card b-${learnState.sub}" id="learnDetailCard">
           <div class="row space" style="align-items:center">
             <h2 style="margin:0;font-size:20px">${esc(u.title)}</h2>
-            <div class="row">
-              <button class="btn small purple" id="maicLessonBtn">🎬 小队动画微课</button>
-              <button class="btn small ghost" id="readKp">🔊 读给我听</button>
-              ${learnState.sub === 'english' ? `<button class="btn small purple" onclick="go('repeat')">🎧 英语复读</button>` : ''}
-              <button class="btn small ghost" id="bookBtn">🌐 智慧教材</button>
+            <div class="row" style="flex-wrap:wrap">
+              <button class="btn small purple" id="maicLessonBtn" style="margin:0 6px 6px 0">🎬 小队动画微课</button>
+              <label class="btn small orange" style="margin:0 6px 6px 0" title="对着孩子手里真实课本拍 1~2 页，100%按真课本讲 6 幕微课">📸 拍课本页讲微课<input type="file" id="maicPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+              <button class="btn small ghost" id="readKp" style="margin:0 6px 6px 0">🔊 读给我听</button>
+              ${learnState.sub === 'english' ? `<button class="btn small purple" onclick="go('repeat')" style="margin:0 6px 6px 0">🎧 英语复读</button>` : ''}
+              <button class="btn small ghost" id="bookBtn" style="margin:0 0 6px 0">🌐 智慧教材</button>
             </div>
           </div>
 
@@ -8459,6 +8636,13 @@ ${recentChat}
     });
     $('#readKp').onclick = () => Speech.speak(u.title.replace(/·/g, '，') + '。' + u.keypoints.join('。'), 'zh-CN');
     if ($('#maicLessonBtn')) $('#maicLessonBtn').onclick = () => window.MAIC && MAIC.openLesson(learnState.sub, subName(learnState.sub), u);
+    if ($('#maicPhotoIn')) $('#maicPhotoIn').onchange = e => {
+      const files = e.target.files;
+      if (files && files.length && window.MAIC && MAIC.openFromPhoto) {
+        MAIC.openFromPhoto(files, learnState.sub, subName(learnState.sub), u);
+      }
+      e.target.value = '';
+    };
     v.querySelectorAll('[data-lesson-idx]').forEach(btn => btn.onclick = () => {
       const li = Number(btn.dataset.lessonIdx);
       const lName = u.lessons[li] || '';
@@ -8513,6 +8697,7 @@ ${recentChat}
   };
 
   /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
+  const hwPhotoQueue = {}; // itemId -> [dataUrl, ...] 多图连拍暂存队列（支持试卷正反面/多页/附课本页拍完后一键审核）
   routes.homework = (v, section) => {
     Points.updateCompletion();
     const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
@@ -8555,26 +8740,44 @@ ${recentChat}
       </details>`;
     };
 
+    const renderQueueBox = (itemId, isExtra) => {
+      const q = hwPhotoQueue[itemId];
+      if (!q || !q.length) return '';
+      return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b">
+        <div class="row space" style="flex-wrap:wrap;margin-bottom:6px">
+          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（试卷正反面/多页/课本原页可继续连拍）</span>
+          <button type="button" class="btn small green" data-audit-id="${esc(itemId)}" data-audit-extra="${isExtra ? '1' : '0'}">✅ 拍完了，一键审核（共 ${q.length} 张）</button>
+        </div>
+        <div class="row" style="flex-wrap:wrap">
+          ${q.map((u, qi) => `<div style="position:relative;display:inline-block;margin:0 8px 4px 0">
+            <img src="${u}" alt="已拍${qi + 1}" style="width:54px;height:54px;object-fit:cover;border-radius:7px;border:1.5px solid #cbd5e1;display:block">
+            <button type="button" data-del-q="${esc(itemId)}" data-del-qi="${qi}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:18px;padding:0;cursor:pointer">×</button>
+          </div>`).join('')}
+        </div>
+      </div>`;
+    };
+
     const schoolCardHtml = plan.school.length ? `
       <div class="card" id="hwSecSchool" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
           ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+' + fmt(Points.val('schoolHwAll')) + '）</span>'}
         </div>
-        <div class="muted" style="margin:6px 0 12px">先认真完成学校老师在钉钉布置的作业。做完一项可点 <b>📸 拍照检查</b> 让 AI 教官批改并指导错题，或由家长验收通过！</div>
+        <div class="muted" style="margin:6px 0 12px">支持<b>连拍多张</b>（如试卷正反面、多页作业、或附拍课本原页对照），全部拍完后再点<b>「✅ 拍完了，一键审核」</b>统一批改！</div>
         ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
-          <div class="row space">
-            <div style="font-size:15.5px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
-            <div class="row">
-              <label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
-              <label class="btn small ghost">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
-              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}">✔ 家长验收</button>`}
+          <div class="row space" style="flex-wrap:wrap">
+            <div style="font-size:15.5px;margin-bottom:4px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
+            <div class="row" style="flex-wrap:wrap">
+              <label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
+              <label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
+              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}" style="margin:0 0 4px 0">✔ 家长验收</button>`}
             </div>
           </div>
+          ${renderQueueBox(item.id, false)}
           ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`).join('')}
       </div>` : `<div class="card" style="background:#f8fafc;margin-bottom:16px">
-        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持拍照 AI 批改错题）。</div>
+        <div class="muted">💡 提示：家长在「家长管理后台」上传今天的钉钉作业截图后，这里会自动出现 <b>🏫 第一关：学校当天作业清单</b>（支持连拍正反面一键 AI 批改）。</div>
       </div>`;
 
     const planHtml = `${schoolCardHtml}
@@ -8583,18 +8786,19 @@ ${recentChat}
           <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，上限 ${fmt(Points.val('extraHwCap'))} 分）</h2>
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
-        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可直接拍照让 AI 教官检查指导（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外零花钱！'}</div>
+        <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可连拍多页后点「✅ 拍完了，一键审核」（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外积分！'}</div>
         ${plan.extra.map((item, idx) => {
           const validAct = (item.action === 'oral' && item.subject !== 'math') ? '' : (item.action === 'repeat' && item.subject !== 'english') ? '' : (item.action || '');
           return `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:8px">
-          <div class="row space">
-            <div>${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
-            <div class="row">
-              ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}">⚡ 去练习</button>` : ''}
-              ${schoolAllDone && !item.done ? `<label class="btn small green">📸 拍照检查<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost">🖼️ 相册选图<input type="file" accept="image/*" class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}">✔ 验收领赏金</button>` : ''}
+          <div class="row space" style="flex-wrap:wrap">
+            <div style="margin-bottom:4px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
+            <div class="row" style="flex-wrap:wrap">
+              ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}" style="margin:0 6px 4px 0">⚡ 去练习</button>` : ''}
+              ${schoolAllDone && !item.done ? `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ 相册选图<input type="file" accept="image/*" multiple class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}" style="margin:0 0 4px 0">✔ 验收领赏金</button>` : ''}
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
+          ${renderQueueBox(item.id, true)}
           ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`;
         }).join('') || '<div class="muted">今天没有额外课外拓展项</div>'}
@@ -8659,17 +8863,30 @@ ${recentChat}
       if (targetEl && targetEl.scrollIntoView) setTimeout(() => targetEl.scrollIntoView(true), 60);
     }
 
-    // 拍照/多选照片 AI 批改与错题指导（学校作业 / 课外作业）
-    const handlePhoto = async (files, item, isExtra) => {
+    // 连拍/多选照片先暂存到队列（不立刻审核），拍完所有页（如试卷正反面）后点「一键审核」统一送审！
+    const stagePhotos = async (files, item) => {
       if (!files || !files.length) return;
-      const arr = Array.from(files).slice(0, 4);
-      UI.modal(`<h3>🤖 AI 教官正在仔细检查你的作业（${arr.length} 张照片）...</h3><div class="muted">正在识别照片并分析每道题的对错，大约需要 5~10 秒，请稍等...</div>`);
+      const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
+      const room = Math.max(0, 6 - cur.length);
+      if (!room) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      const arr = Array.from(files).slice(0, room);
       try {
-        const dataUrls = [];
-        for (const f of arr) dataUrls.push(await AIHelper.compressImage(f, 1200, 0.82));
+        for (const f of arr) cur.push(await AIHelper.compressImage(f, 1200, 0.82));
+        UI.toast('📸 已添加 ' + arr.length + ' 张（共 ' + cur.length + ' 张），拍完正反面后点「✅ 拍完了，一键审核」！');
+        go('homework');
+      } catch (err) {
+        UI.toast('❌ 图片读取失败：' + err.message);
+      }
+    };
+    const runBatchAudit = async (item, isExtra) => {
+      const dataUrls = (hwPhotoQueue[item.id] || []).slice();
+      if (!dataUrls.length) { UI.toast('请先拍至少 1 张照片再审核哦！'); return; }
+      UI.modal(`<h3>🤖 AI 教官正在统一审核你的作业（共 ${dataUrls.length} 张照片）...</h3><div class="muted">正在合并检查正反面/全部页面并逐题核对，大约需要 6~12 秒，请稍等...</div>`);
+      try {
         const sLabel = (C.semesters.up.subjects[item.subject] && subName(item.subject)) || item.subject || '综合';
-        const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls);
+        const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls, item.subject);
         item.feedback = fb;
+        delete hwPhotoQueue[item.id];
         const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
         const firstLine = String(fb || '').split(/\n/)[0] || '';
         const allRight = !mismatch && /全对|全部正确|完全正确/.test(firstLine);
@@ -8681,9 +8898,9 @@ ${recentChat}
         }
         Store.save();
         UI.close();
-        UI.toast(mismatch ? '🚫 照片与本项作业不符，未通过！请重拍正确科目作业' : (allRight ? '🎉 太棒了！全对通过！' : '📝 批改完成，已收起评语（可点击展开查看）'));
+        UI.toast(mismatch ? '🚫 照片与本项作业不符，未通过！请重拍正确科目作业' : (allRight ? '🎉 太棒了！全部页面审核全对通过！' : '📝 全部页面批改完成，已收起评语（可点击展开查看）'));
         go('homework');
-        setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN'), 150);
+        setTimeout(() => Speech.speak(extractPraise(fb), 'zh-CN', 1.0, 'gti_radio'), 150);
       } catch (err) {
         UI.close();
         UI.toast('❌ ' + err.message);
@@ -8691,11 +8908,23 @@ ${recentChat}
     };
     v.querySelectorAll('[data-photo-school]').forEach(inp => inp.onchange = e => {
       const it = plan.school.find(x => x.id === inp.dataset.photoSchool);
-      if (it) handlePhoto(e.target.files, it, false);
+      if (it) stagePhotos(e.target.files, it);
+      e.target.value = '';
     });
     v.querySelectorAll('[data-photo-extra]').forEach(inp => inp.onchange = e => {
       const it = plan.extra.find(x => x.id === inp.dataset.photoExtra);
-      if (it) handlePhoto(e.target.files, it, true);
+      if (it) stagePhotos(e.target.files, it);
+      e.target.value = '';
+    });
+    v.querySelectorAll('[data-del-q]').forEach(b => b.onclick = () => {
+      const id = b.dataset.delQ, qi = Number(b.dataset.delQi);
+      if (hwPhotoQueue[id]) { hwPhotoQueue[id].splice(qi, 1); if (!hwPhotoQueue[id].length) delete hwPhotoQueue[id]; }
+      go('homework');
+    });
+    v.querySelectorAll('[data-audit-id]').forEach(b => b.onclick = () => {
+      const id = b.dataset.auditId, isEx = b.dataset.auditExtra === '1';
+      const it = isEx ? plan.extra.find(x => x.id === id) : plan.school.find(x => x.id === id);
+      if (it) runBatchAudit(it, isEx);
     });
     v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
       const it = plan.school.find(x => x.id === b.dataset.passSchool);

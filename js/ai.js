@@ -318,31 +318,59 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     return { school, extra };
   }
 
-  /** AI 拍照检查孩子的纸质作业（支持 1~多张照片），先严格核对科目与内容是否相符，再批改并分步指导错题 */
-  async function checkHomeworkPhoto(taskText, subjectName, photos) {
+  /** AI 识别孩子手里真实课本的目录页（1~3张照片）-> 返回校准后的 units 数组 */
+  async function parseTextbookToc(photos, subjectName) {
     const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const prompt = `你是一位严谨的教材目录校对专家。请仔细阅读这 ${list.length} 张小学${gl}【${subjectName}】纸质课本的【目录页】照片，一字不差地提取出所有单元、准确课号和课文/专题标题，严格按以下 JSON 格式输出（不要输出任何 markdown 之外的多余文字）：
+{
+  "edition": "课本版本与年份（如：2025新修订统编版）",
+  "units": [
+    {
+      "title": "第一单元 · 单元主题名",
+      "weeks": 2,
+      "lessons": ["1 准确课文名", "2 准确课文名", "语文园地一"],
+      "keypoints": ["本单元核心学习目标1", "本单元核心学习目标2"]
+    }
+  ]
+}
+铁律：
+1. 所有课号（如 21、22、23）和课文名称必须 **100% 忠实于照片里的印刷文字**，绝不能用你脑子里的旧版教材记忆去篡改或脑补！
+2. 如果拍了 2~3 张目录页，请按课本先后顺序合并成完整的一整册 units 列表并去重。
+3. 每个单元顺带提炼 2~3 条简明准确的小学${gl}知识点放入 keypoints。`;
+    const reply = await callVision(prompt, list);
+    const m = String(reply || '').match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('未能从目录照片中解析出结构化目录，请拍清晰一点重试');
+    const obj = JSON.parse(m[0]);
+    if (!obj || !Array.isArray(obj.units) || !obj.units.length) throw new Error('识别到的单元列表为空，请确保拍到了完整目录页');
+    return obj;
+  }
+
+  /** AI 拍照检查孩子的纸质作业（支持 1~6 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
+  async function checkHomeworkPhoto(taskText, subjectName, photos, subKey) {
+    const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
+    const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
+    const lessonHint = (window.Course && Course.resolveLessonHint && subKey) ? Course.resolveLessonHint(subKey, taskText) : '';
+    const isCopyTask = /抄录|抄写|默写|听写|生字|词语|写字|练字|摘抄|背诵/.test(String(taskText || ''));
     const prompt = `你是一位严谨、温柔、专业的小学${gl}辅导老师（三角洲特训营教官）。
-本项待检查作业为：【${subjectName}】${taskText}。孩子上传了 ${list.length} 张照片。
+本项待检查作业为：【${subjectName}】${taskText}。孩子一次性上传了 ${list.length} 张照片（可能包含试卷正反面、多页作业，或同时附拍了课本原页作为对照）。
+${lessonHint ? lessonHint + '\n' : ''}
+【第一步·核验科目与完整性（严防新版教材课号错位误判！）】：
+- 只有当明显传错了大科目（例如要求数学却拍了英语/语文，或拍了空白页、桌面、玩具、完全糊掉看不清）时，才判【🚫 照片不符】。
+- 【核心红线 · 新版教材防幻觉铁律】：2025 年新版教材的课号（如第 21 课、第 22 课）与旧版不同！${isCopyTask ? '本次是【抄写/默写/词语抄录】作业，**严禁仅凭你记忆中的旧版课本第几课去判定“抄错课文/内容不符”**！如果孩子附拍了课本原页，严格以孩子拍的课本原页为唯一标准逐字核对；若未附课本页，则默认孩子抄的课文就是正确版本，重点检查错别字、漏字、标点、是否抄写完整和字迹工整度！' : '若孩子同时拍了试卷正反面或多页，请综合全部页面统一评判，不要只看第一页就下结论；若遇到课号或教辅题号，以照片里实际印出的题目为准！'}
 
-【第一步·严格核验真伪与科目（最优先，必须严格执行）】：
-请先判断照片里的实际内容是否与要求科目【${subjectName}】及任务【${taskText}】相符：
-- 如果传错了科目（例如要求数学作业但拍了语文生字/英语单词，或要求语文作业但拍了数学算式）；
-- 或者拍了无关照片（桌面、玩具、人脸、糊到看不清）、空白未写作业、明显未完成；
-则**严禁判为全对**！结论必须写【🚫 照片不符】（正文中不要出现“全对/全部正确”字样），并在点评中明确指出“照片实际是XX，请重新拍摄【${subjectName}】作业”。
-
-【第二步·若科目与内容相符，先独立推导验算再逐题批改（严防常识误判！）】：
+【第二步·先独立推导验算再逐题批改（严防常识误判！）】：
 - 每道题必须先在心里独立算出/推导出标准答案，再与孩子手写答案比对，绝不能凭第一眼直觉判错！
 - 特别警惕小学高频陷阱：
   1) 科学/地理风向题：**风向是风吹来的方向，与红旗/树叶/烟飘向相反**（例如红旗向东飘 → 风从西来 → 刮西风是对的！）；
   2) 数学计算与应用题必须逐位验算；
   3) 填空题孩子若多写了题干括号外已有的单位（如括号后已有“风/厘米”，孩子写了“西风/5厘米”），应判为正确！
-请用**简短点睛**的方式输出（总字数控制在 130 字以内），严格按下面 3 行格式：
+请用**简短点睛**的方式输出（总字数控制在 150 字以内），严格按下面 3 行格式：
 1. 结论：开头必须且只能四选一：【✅ 全对】、【⚠️ 部分错误】、【❌ 错题较多】或【🚫 照片不符】。
 2. 点评：
    - 若【🚫 照片不符】：1句话指出实际拍成了什么，提醒重拍正确科目作业；
    - 若【✅ 全对】：只用 1~2 句具体表扬亮点；
-   - 若有错题：只用 1~2 句简要点出第几题错在哪里并给思路提示（不要直接甩答案）。
+   - 若有错题：只用 1~2 句简要点出第几页/第几题错在哪里并给思路提示（不要直接甩答案）。
 3. 🌟 鼓励：写 1 句温暖鼓励或提醒${gl}孩子的话（会用语音朗读给孩子听）。`;
 
     return await callVision(prompt, list);
@@ -353,9 +381,11 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     getConfig,
     hasKey() { return !!getConfig().apiKey; },
     compressImage,
+    callVision,
     askText(prompt) { return callVision(prompt, []); },
     parseTextLocal,
     parseDingTalkHomework,
+    parseTextbookToc,
     checkHomeworkPhoto
   };
 })();

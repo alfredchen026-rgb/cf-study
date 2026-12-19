@@ -1437,6 +1437,110 @@ ${recentChat}
           onRetryAI: regenCb
         });
       }
+    },
+    /** 实拍课本页面直出 6 幕 OpenMAIC 深度互动微课（100% 忠实于孩子手里真实课本，防新旧版本错位且零侵权） */
+    async openFromPhoto(files, subKey, subName, unit) {
+      if (!files || !files.length) return;
+      const arr = Array.from(files).slice(0, 2);
+      showLoading(`📸 正在识别你拍的真实课本页面（${arr.length} 张），名师小队现场备课中…`);
+      try {
+        if (!window.AIHelper || !AIHelper.callVision) throw new Error('无视觉 AI 模块');
+        const dataUrls = [];
+        for (let i = 0; i < arr.length; i++) {
+          dataUrls.push(await AIHelper.compressImage(arr[i], 1200, 0.82));
+        }
+        const gl = window.Course ? Course.gradeLabel() : '三年级';
+        const prompt = `你是 OpenMAIC 小学${gl}${subName}名师小队编剧（威龙男教师+红狼活泼同桌+蜂医温柔总结）。
+请**100% 忠实于这 ${dataUrls.length} 张真实纸质课本照片里的内容**（严禁拿旧版教材记忆篡改），为孩子现场编写一套 6 幕互动白板微课，严格返回如下 JSON（不要输出 JSON 以外的文字）：
+{
+  "title": "实拍精讲 · 照片中的真实课文/课题名",
+  "steps": [
+    {
+      "badge": "实拍导入·1/6",
+      "kind": "story_stage",
+      "scene": "generic",
+      "frames": ["① 课本核心内容1", "② 课本核心内容2", "③ 课本核心内容3"],
+      "original": "从照片中摘录的最关键原文/例题/核心句",
+      "translation": "通俗易懂的白话讲解或解题思路",
+      "turns": [
+        { "who": "weilong", "text": "带孩子看照片中这篇真实课文的开场精讲（40~65字）", "focus": 0 },
+        { "who": "wolf", "text": "红狼围绕照片里的重难点提出一个真实疑问（20~35字）", "focus": 1 },
+        { "who": "weilong", "text": "威龙教官结合照片原文当场解惑（35~55字）", "focus": 2 }
+      ]
+    },
+    {
+      "badge": "互动配对·2/6",
+      "kind": "word_match",
+      "pairs": [["照片生词/概念1","准确释义1"],["照片生词/概念2","准确释义2"],["照片生词/概念3","准确释义3"]],
+      "turns": [
+        { "who": "weilong", "text": "讲解照片里最核心的词句或概念（40字）", "focus": 0 },
+        { "who": "wolf", "text": "红狼提问易混淆点（20字）", "focus": 1 },
+        { "who": "stinger", "text": "蜂医提醒孩子动手点白板连连看（25字）", "focus": 2 }
+      ]
+    },
+    {
+      "badge": "重点拆解·3/6",
+      "kind": "steps",
+      "items": ["① 重点拆解1", "② 重点拆解2", "③ 重点拆解3"],
+      "turns": [
+        { "who": "weilong", "text": "分步拆解照片课文的写法或例题解法（45字）", "focus": 0 },
+        { "who": "wolf", "text": "红狼举一反三提问（25字）", "focus": 1 },
+        { "who": "weilong", "text": "威龙表扬并点拨关键技巧（35字）", "focus": 2 }
+      ]
+    },
+    {
+      "badge": "易错对比·4/6",
+      "kind": "compare",
+      "leftTitle": "❌ 常见错误/误区",
+      "left": "具体易错点",
+      "rightTitle": "✅ 课本正确方法",
+      "right": "正确理解/做法",
+      "turns": [
+        { "who": "wolf", "text": "红狼故意踩坑示范常见错误（25字）", "focus": 0 },
+        { "who": "weilong", "text": "威龙教官指出错因并示范正确做法（45字）", "focus": 1 },
+        { "who": "stinger", "text": "蜂医总结避坑提醒（25字）", "focus": 1 }
+      ]
+    },
+    {
+      "badge": "随堂测验·5/6",
+      "kind": "quiz",
+      "question": "紧扣照片真实内容出的 1 道选择题",
+      "options": ["选项A", "选项B", "选项C"],
+      "answer": "正确答案（必须与options之一完全一致）",
+      "explain": "一句话解析",
+      "turns": [
+        { "who": "weilong", "text": "引导孩子根据刚才照片内容动手答题（30字）", "focus": 0 }
+      ]
+    },
+    {
+      "badge": "口诀总结·6/6",
+      "kind": "summary",
+      "rhyme": "4句朗朗上口的记忆口诀",
+      "tips": ["要点1", "要点2", "要点3"],
+      "turns": [
+        { "who": "stinger", "text": "蜂医带孩子念一遍总结口诀，鼓励完成今天作业（45字）", "focus": 0 }
+      ]
+    }
+  ]
+}`;
+        const raw = await AIHelper.callVision(prompt, dataUrls);
+        const ov = document.getElementById('chalkOverlay');
+        if (!ov || ov.classList.contains('hidden')) return;
+        const parsed = extractJson(raw);
+        if (!parsed || !Array.isArray(parsed.steps) || !parsed.steps.length) {
+          throw new Error('未能解析出微课剧本，请把课本拍清晰一点重试');
+        }
+        const script = {
+          title: toText(parsed.title || ('📸 实拍课本精讲 · ' + subName)),
+          source: 'ai',
+          steps: parsed.steps.map((st, idx) => normalizeStep(st, idx))
+        };
+        playScript(script, { onRegen: () => MAIC.openFromPhoto(files, subKey, subName, unit) });
+      } catch (e) {
+        const ov = document.getElementById('chalkOverlay');
+        if (ov && !ov.classList.contains('hidden')) MAIC.close();
+        if (window.UI && UI.toast) UI.toast('❌ 拍课本讲微课失败：' + (e && e.message ? e.message : '请重试'));
+      }
     }
   };
 

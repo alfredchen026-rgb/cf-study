@@ -291,6 +291,31 @@
           </div>
 
           <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
+            <div style="font-size:15.5px;font-weight:700">📸 课本真实目录校准（防新旧教材错位）</div>
+            <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
+              如果孩子手里是 2025 新修订版或地方版本课本，对着课本<b>目录页拍 1~3 张照片</b>，AI 自动提取准确课号与篇名并云同步到孩子端，彻底解决小课堂和 AI 批改课号对不上的问题！
+            </div>
+            <div class="p-grid-2">
+              <label class="p-field">选择要校准的科目
+                <select class="p-select" id="tocSubSel">
+                  ${Object.keys(C.semesters.up.subjects).map(k => {
+                    const sj = Course.subject(k);
+                    return `<option value="${k}">${subName(k)}${sj && sj.customCalibrated ? '（✅ 已校准）' : '（默认目录）'}</option>`;
+                  }).join('')}
+                </select>
+              </label>
+              <div class="p-field" style="justify-content:flex-end">
+                <label class="p-btn primary" style="width:100%;cursor:pointer">📸 拍课本目录页<input type="file" id="tocPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <label class="p-btn sm soft-blue" style="cursor:pointer">🖼️ 从相册选目录页<input type="file" id="tocAlbumIn" accept="image/*" multiple class="hidden"></label>
+              <button type="button" class="p-btn sm soft-red" id="tocResetBtn">🔄 恢复该科默认目录</button>
+              <span id="tocStatusTxt" style="font-size:12px;color:var(--p-muted)"></span>
+            </div>
+          </div>
+
+          <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
             <div style="font-size:15.5px;font-weight:700">教材单元进度（${Course.semester().label} 第 ${Course.weekNo()} 周）</div>
             ${Object.keys(C.semesters.up.subjects).map(k => {
               const subj = Course.subject(k), autoU = Course.unitIndex(k), ovKey = Course.unitOverrideKey(k), curOv = st.unitOverride[ovKey];
@@ -609,6 +634,47 @@
       Store.save();
       UI.toast('设置已保存并同步');
       render();
+    };
+
+    const handleTocUpload = async files => {
+      if (!files || !files.length) return;
+      const sub = $('#tocSubSel') ? $('#tocSubSel').value : 'chinese';
+      const stEl = $('#tocStatusTxt');
+      const arr = Array.from(files).slice(0, 3);
+      if (stEl) stEl.textContent = '🤖 正在识别 ' + arr.length + ' 张目录页照片，请稍等 6~12 秒…';
+      try {
+        const urls = [];
+        for (const f of arr) urls.push(await AIHelper.compressImage(f, 1400, 0.85));
+        const parsed = await AIHelper.parseTextbookToc(urls, subName(sub));
+        s.customCurriculum = s.customCurriculum || {};
+        const key = Course.unitOverrideKey(sub);
+        s.customCurriculum[key] = {
+          edition: parsed.edition || (subName(sub) + ' 实拍校准版'),
+          units: parsed.units,
+          updatedAt: Date.now()
+        };
+        Store.save();
+        const totalL = parsed.units.reduce((a, u) => a + (Array.isArray(u.lessons) ? u.lessons.length : 0), 0);
+        UI.toast('✅ ' + subName(sub) + '目录校准成功！共 ' + parsed.units.length + ' 个单元 / ' + totalL + ' 课，已云同步给孩子！');
+        render();
+      } catch (err) {
+        if (stEl) stEl.textContent = '';
+        UI.toast('❌ 目录识别失败：' + (err && err.message ? err.message : '请拍清晰重试'));
+      }
+    };
+    if ($('#tocPhotoIn')) $('#tocPhotoIn').onchange = e => { handleTocUpload(e.target.files); e.target.value = ''; };
+    if ($('#tocAlbumIn')) $('#tocAlbumIn').onchange = e => { handleTocUpload(e.target.files); e.target.value = ''; };
+    if ($('#tocResetBtn')) $('#tocResetBtn').onclick = () => {
+      const sub = $('#tocSubSel') ? $('#tocSubSel').value : 'chinese';
+      const key = Course.unitOverrideKey(sub);
+      if (s.customCurriculum && s.customCurriculum[key]) {
+        delete s.customCurriculum[key];
+        Store.save();
+        UI.toast('🔄 已恢复' + subName(sub) + '默认目录并云同步');
+        render();
+      } else {
+        UI.toast('当前已是默认目录');
+      }
     };
 
     document.querySelectorAll('[data-delrw]').forEach(b => b.onclick = () => { s.rewards = s.rewards.filter(r => r.id !== b.dataset.delrw); Store.save(); render(); });

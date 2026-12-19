@@ -23,7 +23,49 @@
       return 'g' + Course.grade() + '-' + k + '-' + (k === 'up' ? s.upStart : s.downStart);
     },
     semester() { return Course.gradeObj().semesters[Course.semesterKey()]; },
-    subject(sub) { return Course.semester().subjects[sub]; },
+    subject(sub) {
+      const base = Course.semester().subjects[sub];
+      if (!base) return base;
+      const cc = Store.state && Store.state.customCurriculum;
+      const key = Course.unitOverrideKey(sub);
+      const custom = cc && cc[key];
+      if (custom && Array.isArray(custom.units) && custom.units.length) {
+        const mergedUnits = custom.units.map((u, idx) => {
+          const defU = base.units[Math.min(idx, base.units.length - 1)] || base.units[0];
+          return {
+            id: defU ? defU.id : (sub + '_c_' + idx),
+            title: String(u.title || (defU && defU.title) || ('第' + (idx + 1) + '单元')),
+            weeks: Number(u.weeks) || (defU && defU.weeks) || 2,
+            lessons: Array.isArray(u.lessons) && u.lessons.length ? u.lessons : (defU ? defU.lessons : []),
+            keypoints: Array.isArray(u.keypoints) && u.keypoints.length ? u.keypoints : (defU ? defU.keypoints : ['结合课本原文掌握本单元核心知识点'])
+          };
+        });
+        return Object.assign({}, base, {
+          edition: custom.edition || (base.edition + ' · 实拍目录已校准'),
+          verified: true,
+          customCalibrated: true,
+          note: '✅ 已根据家长拍摄的真实课本目录页校准（' + (custom.updatedAt ? new Date(custom.updatedAt).toLocaleDateString() : '已同步') + '）',
+          units: mergedUnits
+        });
+      }
+      return base;
+    },
+    /** 根据作业要求中的课号（如"21课/第21课"），从当前真实课本目录反查精确课文标题，防新旧教材错位误判 */
+    resolveLessonHint(sub, taskText) {
+      if (!sub || !taskText) return '';
+      const m = String(taskText).match(/第?\s*(\d{1,2})\s*课/);
+      if (!m) return '';
+      const num = m[1];
+      const subj = Course.subject(sub);
+      if (!subj || !Array.isArray(subj.units)) return '';
+      const re = new RegExp('^' + num + '(?:\\s|\\*|\\.|、|课)');
+      for (let i = 0; i < subj.units.length; i++) {
+        const u = subj.units[i];
+        const hit = (u.lessons || []).find(l => re.test(String(l).trim()));
+        if (hit) return '【真实课本目录映射】第' + num + '课 = 《' + hit + '》（所属单元：' + u.title + '）';
+      }
+      return '';
+    },
     enabledSubjects() { return C.subjectOrder.filter(s => Store.state.settings.subjectsOn[s] !== false); },
     weekNo() {
       const s = Store.state.settings;
