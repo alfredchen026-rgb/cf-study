@@ -57,9 +57,60 @@
     }
   }
 
+  let radioCurveCache = null;
+  function getRadioCurve() {
+    if (radioCurveCache) return radioCurveCache;
+    const n = 256, curve = new Float32Array(n), k = 12;
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      curve[i] = ((3 + k) * x * 20 * (Math.PI / 180)) / (Math.PI + k * Math.abs(x));
+    }
+    radioCurveCache = curve;
+    return curve;
+  }
+
+  /** GTI 指挥中心无线电开麦/收麦短促提示音（纯 WebAudio 合成，100% 兼容 iPad 4） */
+  function playRadioChirp(ctx, isStart) {
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const dur = isStart ? 0.085 : 0.055;
+      const bufLen = Math.max(1, Math.floor(ctx.sampleRate * dur));
+      const nBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const ch = nBuf.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        const env = Math.sin((i / bufLen) * Math.PI);
+        ch[i] = (Math.random() * 2 - 1) * 0.14 * env;
+      }
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = nBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = isStart ? 2100 : 1600;
+      bp.Q.value = 1.4;
+      nSrc.connect(bp);
+      bp.connect(ctx.destination);
+      nSrc.start(now);
+      if (isStart) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1280, now);
+        osc.frequency.setValueAtTime(1620, now + 0.04);
+        g.gain.setValueAtTime(0.09, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.095);
+      }
+    } catch (e) {}
+  }
+
   /** 用 XHR(arraybuffer) + WebAudio(decodeAudioData 回调版) 播放腾讯云微软神经语音：
-   *  100% 兼容老款 iPad 4 (iOS 10.3.4)，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！ */
-  function playCloudTtsWebAudio(url, rate, token, onStart, onDone, onFail) {
+   *  100% 兼容老款 iPad 4 (iOS 10.3.4)，彻底绕过腾讯云 Content-Disposition: attachment 与 AVPlayer Range 拦截！
+   *  支持 radioOpts = { enabled, first, last } 实时叠加 GTI 指挥中心无线电话筒滤波音效！ */
+  function playCloudTtsWebAudio(url, rate, token, onStart, onDone, onFail, radioOpts) {
     const ctx = ttsCtx || unlockAudioCtx();
     if (!ctx) return onFail('no_ctx');
 
@@ -72,15 +123,42 @@
         if (rate && rate < 0.95) {
           try { src.playbackRate.value = rate; } catch (e) {}
         }
-        src.connect(ctx.destination);
+        const isRadio = !!(radioOpts && radioOpts.enabled);
+        if (isRadio) {
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = 340;
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 3050;
+          const pk = ctx.createBiquadFilter();
+          pk.type = 'peaking';
+          pk.frequency.value = 1650;
+          pk.Q.value = 1.2;
+          pk.gain.value = 4.5;
+          const shaper = ctx.createWaveShaper();
+          shaper.curve = getRadioCurve();
+          const gain = ctx.createGain();
+          gain.gain.value = 1.32;
+          src.connect(hp);
+          hp.connect(lp);
+          lp.connect(pk);
+          pk.connect(shaper);
+          shaper.connect(gain);
+          gain.connect(ctx.destination);
+          if (radioOpts.first) playRadioChirp(ctx, true);
+        } else {
+          src.connect(ctx.destination);
+        }
         activeSource = src;
         src.onended = () => {
           if (activeSource === src) activeSource = null;
+          if (isRadio && radioOpts.last && token === playToken) playRadioChirp(ctx, false);
           if (token === playToken && onDone) onDone();
         };
         setEngineBadge('ms');
         if (onStart) onStart();
-        src.start(0);
+        src.start(isRadio && radioOpts.first ? ctx.currentTime + 0.095 : 0);
       } catch (e) {
         onFail('start');
       }
@@ -148,7 +226,7 @@
   function clearWatchdog() {
     if (activeWatchdog) { clearTimeout(activeWatchdog); activeWatchdog = null; }
   }
-  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail, onComplete) {
+  function playChunksOnAudio(audio, urlsList, rate, token, onAllFail, onComplete, isRadio) {
     let idx = 0;
     const playStep = (altIdx) => {
       if (token !== playToken || idx >= urlsList.length) return;
@@ -209,7 +287,8 @@
           (reason) => {
             setEngineBadge('fallback:' + reason);
             failNext();
-          }
+          },
+          isRadio ? { enabled: true, first: idx === 0, last: idx === urlsList.length - 1 } : null
         );
         return;
       }
@@ -334,10 +413,11 @@
         }
       }
 
-      // 中文：首选腾讯云微软真人多角色神经语音（支持 weilong/wolf/stinger），次选百度柔和女声、有道中文，断网兜底本地语音
+      // 中文：首选腾讯云微软真人多角色神经语音（支持 weilong/wolf/stinger/gti_radio），次选百度柔和女声、有道中文，断网兜底本地语音
       const clean = stripEmojiSafe(text);
-      const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
-      const zhRate = rate < 0.8 ? -18 : (zhRole === 'wolf' ? 4 : -4);
+      const isRadio = (role === 'gti_radio');
+      const zhRole = isRadio ? 'weilong' : ((role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger');
+      const zhRate = rate < 0.8 ? -18 : (isRadio ? 0 : (zhRole === 'wolf' ? 4 : -4));
       const rawParts = (clean.match(/[^。！？；\n]+[。！？；\n]?/g) || []).map(s => s.trim()).filter(Boolean);
       const chunks = [];
       let buf = '';
@@ -369,7 +449,7 @@
       playChunksOnAudio(audio, urlsList, 1.0, token, fromIdx => {
         speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
         if (typeof onComplete === 'function') onComplete();
-      }, onComplete);
+      }, onComplete, isRadio);
     },
 
     stopAudio() {

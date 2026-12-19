@@ -881,6 +881,11 @@
     };
   };
 
+  /* ================= 专项训练（语数英科期末压轴大题） ================= */
+  routes.special = (v, sub) => {
+    if (window.SpecialTrain) SpecialTrain.render(v, sub);
+  };
+
   /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
   routes.homework = (v, section) => {
     Points.updateCompletion();
@@ -916,8 +921,8 @@
         </summary>
         <div class="explain" style="margin-top:6px">${esc(fb)}
           <div class="row" style="margin-top:8px;gap:8px">
-            <button type="button" class="btn small green" data-read-fb="${esc(extractPraise(fb))}">🔊 听鼓励表扬</button>
-            <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}">🔊 听完整评语</button>
+            <button type="button" class="btn small green" data-read-fb="${esc(extractPraise(fb))}">📻 听指挥部表扬</button>
+            <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}">📻 听指挥部评语</button>
             ${hasErrors && itemObj ? `<button type="button" class="btn small purple" data-maic-hw="${esc(itemObj.id)}">🎬 召唤小队白板讲错题</button>` : ''}
           </div>
         </div>
@@ -1087,7 +1092,7 @@
       go(act);
     });
     v.querySelectorAll('[data-pre-sub]').forEach(b => b.onclick = () => { learnState.sub = b.dataset.preSub; go('learn'); });
-    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN', 1.0, 'stinger'));
+    v.querySelectorAll('[data-read-fb]').forEach(b => b.onclick = () => Speech.speak(b.dataset.readFb.replace(/[\n#]+/g, '。'), 'zh-CN', 1.0, 'gti_radio'));
     v.querySelectorAll('[data-maic-hw]').forEach(b => b.onclick = () => {
       const id = b.dataset.maicHw;
       const it = plan.school.find(x => x.id === id) || plan.extra.find(x => x.id === id);
