@@ -13,10 +13,10 @@
     checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（0.10 分）' },
     streak:          { name: '连续签到奖励', tiers: [[3, 0.20], [7, 0.50], [14, 1.00], [30, 2.00]], desc: '连续签到第 3/7/14/30 天额外奖励' },
     lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 0.20 分）' },
-    homeworkPass:    { name: '每日作业达标（>95%）', value: 0.40, desc: '当天开启的科目作业完成率必须高于 95% 才发分，低于或等于 95% 为 0 分' },
-    perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 > 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
-    earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 > 95%）' },
-    weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 > 95%' },
+    homeworkPass:    { name: '每日作业达标（≥95%）', value: 0.40, desc: '当天开启的科目作业完成率达到 95% 及以上即发分，低于 95% 为 0 分' },
+    perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 ≥ 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
+    earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 ≥ 95%）' },
+    weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 ≥ 95%' },
     examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：≤90 分为 0 分；91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
     examPerfect:     { name: '考卷 100 分额外奖励', value: 1.00, desc: '首次考卷获得 100 分：基础 2.00 + 额外满分奖励 1.00 = 3.00 元' },
     examImprove:     { name: '考卷进步奖', value: 0.50, desc: '同科考卷首次得分 > 90 分且比上次提高 10 分及以上' },
@@ -293,11 +293,12 @@
       const s = S(), day = Store.day();
       const prev = day.homework[subject];
       const firstTime = !prev || !prev.submitted;
+      const ansCount = answered != null ? answered : total;
       day.homework[subject] = {
         submitted: true,
         correct: firstTime ? correct : prev.correct,
         total,
-        answered: firstTime ? (answered != null ? answered : total) : prev.answered,
+        answered: firstTime ? ansCount : Math.max(prev.answered || 0, ansCount),
         time: Date.now()
       };
       if (firstTime) s.stats.correct += correct;
@@ -307,19 +308,19 @@
     updateCompletion() {
       const day = Store.day(), rate = Points.syncQuizRate();
       let got = 0;
-      // 严格门槛：软件同步巩固题完成率必须 > 95% 才发放同步题达标积分和单科全对奖
-      if (rate > 95) {
+      // 门槛：软件同步巩固题完成率 ≥ 95% 发放同步题达标积分和单科全对奖
+      if (rate >= 95) {
         if (!day.flags.hwPassAwarded) {
           day.flags.hwPassAwarded = true;
           S().stats.allDone++;
           Store.save();
-          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日同步巩固题完成率 ${rate}%（>95% 达标）`));
+          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日同步巩固题完成率 ${rate}%（≥95% 达标）`));
           if (new Date().getHours() < 20) {
             got = round2(got + Points.award('earlyBird', val('earlyBird'), '晚上 8 点前完成全部作业'));
           }
           got = round2(got + Points.checkWeekly());
         }
-        // 发放所有全对科目的奖励（仅在完成率 > 95% 后生效）
+        // 发放所有全对科目的奖励（仅在完成率 ≥ 95% 后生效）
         day.flags.perfectAwarded = day.flags.perfectAwarded || {};
         Course.enabledSubjects().forEach(sub => {
           const h = day.homework[sub];

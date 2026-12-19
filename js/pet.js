@@ -44,7 +44,9 @@
   let focusRemainSec = 0;
   let focusTotalMin = 0;
   let houseTab = 'home'; // 'home' | 'gacha' | 'dex'
-  let dexFilter = 'ALL'; // 'ALL' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let dexFilter = 'RANK'; // 'OWNED' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let dexPage = 1;
+  const DEX_PAGE_SIZE = 20;
   let lastDraws = [];    // [{ type:'card'|'miss', card, lv, status, refund }]
 
   function getCards() {
@@ -444,52 +446,80 @@
             ${p.snacks < SINGLE_COST ? `<div style="font-size:12px;color:#fca5a5;margin-top:6px">糖果还差 ${SINGLE_COST - p.snacks} 颗就能单抽！快去做完今日作业、口算或番茄伴读赚糖果吧！</div>` : ''}
           </div>`;
       } else {
-        const renderGroup = function (rarity, title) {
-          if (dexFilter !== 'ALL' && dexFilter !== rarity) return '';
-          const list = allCards.filter(function (c) { return c.rarity === rarity; });
-          const cnt = list.filter(function (c) { return ownedSet[c.id]; }).length;
+        const renderCardBtn = function (c) {
+          const owned = !!ownedSet[c.id];
+          const lv = p.cardLevels[c.id] || 1;
+          const eq = p.activeForm === 'card_' + c.id;
+          return `<button type="button" class="pet-dex-card ${c.rarity.toLowerCase()} ${owned ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-card-view="${c.id}">
+            <span class="pet-dex-rar">${c.rarity}${owned ? ' Lv.' + lv : ''}</span>
+            ${renderCardThumb(c, 'pet-dex-img')}
+            <div class="pet-dex-name">${esc(c.name)}</div>
+            <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击装备' : '🔒 未获得')}</div>
+          </button>`;
+        };
+        const renderRankGrid = function (onlyOwned) {
+          const list = onlyOwned ? STAGES.filter(function (st) { return info.pts >= st.min; }) : STAGES;
+          if (!list.length) return '';
           return `
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">${title}（${cnt}/${list.length} · 最高Lv.${MAX_LV[rarity]}）</div>
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
             <div class="pet-dex-grid">
-              ${list.map(function (c) {
-                const owned = !!ownedSet[c.id];
-                const lv = p.cardLevels[c.id] || 1;
-                const eq = p.activeForm === 'card_' + c.id;
-                return `<button type="button" class="pet-dex-card ${rarity.toLowerCase()} ${owned ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-card-view="${c.id}">
-                  <span class="pet-dex-rar">${rarity}${owned ? ' Lv.' + lv : ''}</span>
-                  ${renderCardThumb(c, 'pet-dex-img')}
-                  <div class="pet-dex-name">${esc(c.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击看属性/装备' : '🔒 未获得')}</div>
+              ${list.map(function (st) {
+                const ok = info.pts >= st.min;
+                const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
+                return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
+                  <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
+                  <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
+                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
                 </button>`;
               }).join('')}
             </div>`;
         };
+        const renderPagedGroup = function (rarity, title) {
+          const list = allCards.filter(function (c) { return c.rarity === rarity; });
+          const cnt = list.filter(function (c) { return ownedSet[c.id]; }).length;
+          const totalPages = Math.max(1, Math.ceil(list.length / DEX_PAGE_SIZE));
+          const curPage = Math.max(1, Math.min(dexPage, totalPages));
+          const start = (curPage - 1) * DEX_PAGE_SIZE;
+          const slice = list.slice(start, start + DEX_PAGE_SIZE);
+          const pagerHtml = totalPages > 1 ? `<div class="pet-dex-pager">
+            ${Array.from({ length: totalPages }, function (_, idx) {
+              const pg = idx + 1;
+              const s1 = idx * DEX_PAGE_SIZE + 1;
+              const s2 = Math.min(list.length, pg * DEX_PAGE_SIZE);
+              return `<button type="button" class="btn small ${pg === curPage ? 'orange' : 'ghost'}" data-dpage="${pg}">${s1}-${s2}</button>`;
+            }).join('')}
+          </div>` : '';
+          return `
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">${title}（已获得 ${cnt}/${list.length} · 最高Lv.${MAX_LV[rarity]}）</div>
+            ${pagerHtml}
+            <div class="pet-dex-grid">${slice.map(renderCardBtn).join('')}</div>
+            ${pagerHtml}`;
+        };
+        let dexContent = '';
+        if (dexFilter === 'OWNED') {
+          const ownedCards = allCards.filter(function (c) { return ownedSet[c.id]; });
+          dexContent = renderRankGrid(true) + (ownedCards.length
+            ? `<div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">🐾 已收集动物卡（${ownedCards.length}/132）</div><div class="pet-dex-grid">${ownedCards.map(renderCardBtn).join('')}</div>`
+            : `<div class="pet-say" style="margin-top:8px">🎁 还没有抽到动物卡，去「糖果盲盒」抽第一张吧！</div>`);
+        } else if (dexFilter === 'RANK') {
+          dexContent = renderRankGrid(false);
+        } else if (dexFilter === 'SSR') {
+          dexContent = renderPagedGroup('SSR', '👑 SSR 十二生肖传说卡');
+        } else if (dexFilter === 'SR') {
+          dexContent = renderPagedGroup('SR', '💜 SR 珍稀保护动物');
+        } else {
+          dexContent = renderPagedGroup('R', '💙 R 身边可爱萌宠');
+        }
         bodyHtml = `
           <div class="row" style="flex-wrap:wrap;margin-bottom:6px">
-            ${[['ALL', '全部(' + totalOwned + '/' + totalAll + ')'], ['RANK', '🎖️9军衔'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
+            ${[['RANK', '🎖️9军衔'], ['OWNED', '⭐已拥有(' + totalOwned + ')'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
               return `<button type="button" class="btn small ${dexFilter === f[0] ? 'orange' : 'ghost'}" data-dflt="${f[0]}" style="margin:0 5px 5px 0;padding:4px 9px;font-size:11.5px">${f[1]}</button>`;
             }).join('')}
           </div>
-          <div style="max-height:50vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
-            ${(dexFilter === 'ALL' || dexFilter === 'RANK') ? `
-              <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
-              <div class="pet-dex-grid">
-                ${STAGES.map(function (st) {
-                  const ok = info.pts >= st.min;
-                  const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
-                  return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
-                    <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
-                    <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
-                    <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
-                  </button>`;
-                }).join('')}
-              </div>
-            ` : ''}
-            ${renderGroup('SSR', '👑 SSR 十二生肖传说卡')}
-            ${renderGroup('SR', '💜 SR 珍稀保护动物')}
-            ${renderGroup('R', '💙 R 身边可爱萌宠')}
+          <div id="petDexList" style="max-height:48vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
+            ${dexContent}
           </div>
-          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意已解锁卡片即可查看四维战斗属性与动物百科，并一键设为右下角桌宠！</div>`;
+          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意卡片可查看四维战斗属性与动物百科，已获得卡片点击一键设为桌宠！</div>`;
       }
 
       const html = `<div class="pet-house">
@@ -514,7 +544,7 @@
         tb.onclick = function () { Pet.openHouse(tb.dataset.ptab); };
       });
       document.querySelectorAll('[data-dflt]').forEach(function (fb) {
-        fb.onclick = function () { dexFilter = fb.dataset.dflt; Pet.openHouse('dex'); };
+        fb.onclick = function () { dexFilter = fb.dataset.dflt; dexPage = 1; Pet.openHouse('dex'); };
       });
 
       const renBtn = document.getElementById('petRenameBtn');
@@ -611,34 +641,46 @@
         };
       });
 
-      document.querySelectorAll('[data-rank-pick]').forEach(function (rb) {
-        rb.onclick = function () {
-          p.activeForm = 'rank_' + rb.dataset.rankPick;
-          if (window.Store) Store.save();
-          Pet.renderDock();
-          if (window.UI) UI.toast('🎖️ 已切换为 Lv.' + rb.dataset.rankPick + ' 军衔形态展示！');
-          Pet.openHouse('dex');
-        };
-      });
-      document.querySelectorAll('[data-card-view]').forEach(function (cb) {
-        cb.onclick = function () {
-          const cid = cb.dataset.cardView;
-          const card = allCards.find(function (x) { return x.id === cid; });
-          if (!card) return;
-          const fb = document.getElementById('petFactBar');
-          if (!ownedSet[cid]) {
-            if (fb) fb.innerHTML = '🔒 <b>' + esc(card.name) + '（' + card.rarity + ' · 最高Lv.' + MAX_LV[card.rarity] + '）</b>尚未获得！基础战力：' + statsBarHtml(card, 1);
+      const dexList = document.getElementById('petDexList');
+      if (dexList) {
+        dexList.onclick = function (e) {
+          let el = e.target;
+          while (el && el !== dexList && !el.dataset.dpage && !el.dataset.rankPick && !el.dataset.cardView) {
+            el = el.parentElement;
+          }
+          if (!el || el === dexList) return;
+          if (el.dataset.dpage) {
+            dexPage = Number(el.dataset.dpage) || 1;
+            Pet.openHouse('dex');
             return;
           }
-          const lv = p.cardLevels[cid] || 1;
-          p.activeForm = 'card_' + cid;
-          if (window.Store) Store.save();
-          Pet.renderDock();
-          Pet.openHouse('dex');
-          const fb2 = document.getElementById('petFactBar');
-          if (fb2) fb2.innerHTML = '🐾 已设为桌宠！<b>' + esc(card.name) + ' Lv.' + lv + '/' + MAX_LV[card.rarity] + '</b>：' + esc(card.fact) + statsBarHtml(card, lv);
+          if (el.dataset.rankPick && !el.disabled) {
+            p.activeForm = 'rank_' + el.dataset.rankPick;
+            if (window.Store) Store.save();
+            Pet.renderDock();
+            if (window.UI) UI.toast('🎖️ 已切换为 Lv.' + el.dataset.rankPick + ' 军衔形态展示！');
+            Pet.openHouse('dex');
+            return;
+          }
+          if (el.dataset.cardView) {
+            const cid = el.dataset.cardView;
+            const card = allCards.find(function (x) { return x.id === cid; });
+            if (!card) return;
+            const fb = document.getElementById('petFactBar');
+            if (!ownedSet[cid]) {
+              if (fb) fb.innerHTML = '🔒 <b>' + esc(card.name) + '（' + card.rarity + ' · 最高Lv.' + MAX_LV[card.rarity] + '）</b>尚未获得！基础战力：' + statsBarHtml(card, 1);
+              return;
+            }
+            const lv = p.cardLevels[cid] || 1;
+            p.activeForm = 'card_' + cid;
+            if (window.Store) Store.save();
+            Pet.renderDock();
+            Pet.openHouse('dex');
+            const fb2 = document.getElementById('petFactBar');
+            if (fb2) fb2.innerHTML = '🐾 已设为桌宠！<b>' + esc(card.name) + ' Lv.' + lv + '/' + MAX_LV[card.rarity] + '</b>：' + esc(card.fact) + statsBarHtml(card, lv);
+          }
         };
-      });
+      }
     }
   };
 

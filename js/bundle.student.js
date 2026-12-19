@@ -2800,10 +2800,10 @@ BANK.science = {
     checkin:         { name: '每日签到', value: 0.10, desc: '每天第一次打开软件签到（0.10 分）' },
     streak:          { name: '连续签到奖励', tiers: [[3, 0.20], [7, 0.50], [14, 1.00], [30, 2.00]], desc: '连续签到第 3/7/14/30 天额外奖励' },
     lessonRead:      { name: '课本预习', value: 0.05, desc: '每科每天看完“课本同步”要点并做完预习题目才算完成（4科合计 0.20 分）' },
-    homeworkPass:    { name: '每日作业达标（>95%）', value: 0.40, desc: '当天开启的科目作业完成率必须高于 95% 才发分，低于或等于 95% 为 0 分' },
-    perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 > 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
-    earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 > 95%）' },
-    weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 > 95%' },
+    homeworkPass:    { name: '每日作业达标（≥95%）', value: 0.40, desc: '当天开启的科目作业完成率达到 95% 及以上即发分，低于 95% 为 0 分' },
+    perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 ≥ 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
+    earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 ≥ 95%）' },
+    weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 ≥ 95%' },
     examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：≤90 分为 0 分；91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
     examPerfect:     { name: '考卷 100 分额外奖励', value: 1.00, desc: '首次考卷获得 100 分：基础 2.00 + 额外满分奖励 1.00 = 3.00 元' },
     examImprove:     { name: '考卷进步奖', value: 0.50, desc: '同科考卷首次得分 > 90 分且比上次提高 10 分及以上' },
@@ -3080,11 +3080,12 @@ BANK.science = {
       const s = S(), day = Store.day();
       const prev = day.homework[subject];
       const firstTime = !prev || !prev.submitted;
+      const ansCount = answered != null ? answered : total;
       day.homework[subject] = {
         submitted: true,
         correct: firstTime ? correct : prev.correct,
         total,
-        answered: firstTime ? (answered != null ? answered : total) : prev.answered,
+        answered: firstTime ? ansCount : Math.max(prev.answered || 0, ansCount),
         time: Date.now()
       };
       if (firstTime) s.stats.correct += correct;
@@ -3094,19 +3095,19 @@ BANK.science = {
     updateCompletion() {
       const day = Store.day(), rate = Points.syncQuizRate();
       let got = 0;
-      // 严格门槛：软件同步巩固题完成率必须 > 95% 才发放同步题达标积分和单科全对奖
-      if (rate > 95) {
+      // 门槛：软件同步巩固题完成率 ≥ 95% 发放同步题达标积分和单科全对奖
+      if (rate >= 95) {
         if (!day.flags.hwPassAwarded) {
           day.flags.hwPassAwarded = true;
           S().stats.allDone++;
           Store.save();
-          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日同步巩固题完成率 ${rate}%（>95% 达标）`));
+          got = round2(got + Points.award('homeworkPass', val('homeworkPass'), `今日同步巩固题完成率 ${rate}%（≥95% 达标）`));
           if (new Date().getHours() < 20) {
             got = round2(got + Points.award('earlyBird', val('earlyBird'), '晚上 8 点前完成全部作业'));
           }
           got = round2(got + Points.checkWeekly());
         }
-        // 发放所有全对科目的奖励（仅在完成率 > 95% 后生效）
+        // 发放所有全对科目的奖励（仅在完成率 ≥ 95% 后生效）
         day.flags.perfectAwarded = day.flags.perfectAwarded || {};
         Course.enabledSubjects().forEach(sub => {
           const h = day.homework[sub];
@@ -5859,7 +5860,9 @@ ${recentChat}
   let focusRemainSec = 0;
   let focusTotalMin = 0;
   let houseTab = 'home'; // 'home' | 'gacha' | 'dex'
-  let dexFilter = 'ALL'; // 'ALL' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let dexFilter = 'RANK'; // 'OWNED' | 'RANK' | 'SSR' | 'SR' | 'R'
+  let dexPage = 1;
+  const DEX_PAGE_SIZE = 20;
   let lastDraws = [];    // [{ type:'card'|'miss', card, lv, status, refund }]
 
   function getCards() {
@@ -6259,52 +6262,80 @@ ${recentChat}
             ${p.snacks < SINGLE_COST ? `<div style="font-size:12px;color:#fca5a5;margin-top:6px">糖果还差 ${SINGLE_COST - p.snacks} 颗就能单抽！快去做完今日作业、口算或番茄伴读赚糖果吧！</div>` : ''}
           </div>`;
       } else {
-        const renderGroup = function (rarity, title) {
-          if (dexFilter !== 'ALL' && dexFilter !== rarity) return '';
-          const list = allCards.filter(function (c) { return c.rarity === rarity; });
-          const cnt = list.filter(function (c) { return ownedSet[c.id]; }).length;
+        const renderCardBtn = function (c) {
+          const owned = !!ownedSet[c.id];
+          const lv = p.cardLevels[c.id] || 1;
+          const eq = p.activeForm === 'card_' + c.id;
+          return `<button type="button" class="pet-dex-card ${c.rarity.toLowerCase()} ${owned ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-card-view="${c.id}">
+            <span class="pet-dex-rar">${c.rarity}${owned ? ' Lv.' + lv : ''}</span>
+            ${renderCardThumb(c, 'pet-dex-img')}
+            <div class="pet-dex-name">${esc(c.name)}</div>
+            <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击装备' : '🔒 未获得')}</div>
+          </button>`;
+        };
+        const renderRankGrid = function (onlyOwned) {
+          const list = onlyOwned ? STAGES.filter(function (st) { return info.pts >= st.min; }) : STAGES;
+          if (!list.length) return '';
           return `
-            <div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">${title}（${cnt}/${list.length} · 最高Lv.${MAX_LV[rarity]}）</div>
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
             <div class="pet-dex-grid">
-              ${list.map(function (c) {
-                const owned = !!ownedSet[c.id];
-                const lv = p.cardLevels[c.id] || 1;
-                const eq = p.activeForm === 'card_' + c.id;
-                return `<button type="button" class="pet-dex-card ${rarity.toLowerCase()} ${owned ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-card-view="${c.id}">
-                  <span class="pet-dex-rar">${rarity}${owned ? ' Lv.' + lv : ''}</span>
-                  ${renderCardThumb(c, 'pet-dex-img')}
-                  <div class="pet-dex-name">${esc(c.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (owned ? '点击看属性/装备' : '🔒 未获得')}</div>
+              ${list.map(function (st) {
+                const ok = info.pts >= st.min;
+                const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
+                return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
+                  <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
+                  <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
+                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
                 </button>`;
               }).join('')}
             </div>`;
         };
+        const renderPagedGroup = function (rarity, title) {
+          const list = allCards.filter(function (c) { return c.rarity === rarity; });
+          const cnt = list.filter(function (c) { return ownedSet[c.id]; }).length;
+          const totalPages = Math.max(1, Math.ceil(list.length / DEX_PAGE_SIZE));
+          const curPage = Math.max(1, Math.min(dexPage, totalPages));
+          const start = (curPage - 1) * DEX_PAGE_SIZE;
+          const slice = list.slice(start, start + DEX_PAGE_SIZE);
+          const pagerHtml = totalPages > 1 ? `<div class="pet-dex-pager">
+            ${Array.from({ length: totalPages }, function (_, idx) {
+              const pg = idx + 1;
+              const s1 = idx * DEX_PAGE_SIZE + 1;
+              const s2 = Math.min(list.length, pg * DEX_PAGE_SIZE);
+              return `<button type="button" class="btn small ${pg === curPage ? 'orange' : 'ghost'}" data-dpage="${pg}">${s1}-${s2}</button>`;
+            }).join('')}
+          </div>` : '';
+          return `
+            <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">${title}（已获得 ${cnt}/${list.length} · 最高Lv.${MAX_LV[rarity]}）</div>
+            ${pagerHtml}
+            <div class="pet-dex-grid">${slice.map(renderCardBtn).join('')}</div>
+            ${pagerHtml}`;
+        };
+        let dexContent = '';
+        if (dexFilter === 'OWNED') {
+          const ownedCards = allCards.filter(function (c) { return ownedSet[c.id]; });
+          dexContent = renderRankGrid(true) + (ownedCards.length
+            ? `<div style="font-size:13px;font-weight:900;color:#334155;margin:10px 0 6px">🐾 已收集动物卡（${ownedCards.length}/132）</div><div class="pet-dex-grid">${ownedCards.map(renderCardBtn).join('')}</div>`
+            : `<div class="pet-say" style="margin-top:8px">🎁 还没有抽到动物卡，去「糖果盲盒」抽第一张吧！</div>`);
+        } else if (dexFilter === 'RANK') {
+          dexContent = renderRankGrid(false);
+        } else if (dexFilter === 'SSR') {
+          dexContent = renderPagedGroup('SSR', '👑 SSR 十二生肖传说卡');
+        } else if (dexFilter === 'SR') {
+          dexContent = renderPagedGroup('SR', '💜 SR 珍稀保护动物');
+        } else {
+          dexContent = renderPagedGroup('R', '💙 R 身边可爱萌宠');
+        }
         bodyHtml = `
           <div class="row" style="flex-wrap:wrap;margin-bottom:6px">
-            ${[['ALL', '全部(' + totalOwned + '/' + totalAll + ')'], ['RANK', '🎖️9军衔'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
+            ${[['RANK', '🎖️9军衔'], ['OWNED', '⭐已拥有(' + totalOwned + ')'], ['SSR', '👑SSR(12)'], ['SR', '💜SR(40)'], ['R', '💙R(80)']].map(function (f) {
               return `<button type="button" class="btn small ${dexFilter === f[0] ? 'orange' : 'ghost'}" data-dflt="${f[0]}" style="margin:0 5px 5px 0;padding:4px 9px;font-size:11.5px">${f[1]}</button>`;
             }).join('')}
           </div>
-          <div style="max-height:50vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
-            ${(dexFilter === 'ALL' || dexFilter === 'RANK') ? `
-              <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">🎖️ 9 阶军衔柴犬（${unlockedRanks}/9 · 点任意已解锁等级随时切换）</div>
-              <div class="pet-dex-grid">
-                ${STAGES.map(function (st) {
-                  const ok = info.pts >= st.min;
-                  const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
-                  return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
-                    <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
-                    <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
-                    <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
-                  </button>`;
-                }).join('')}
-              </div>
-            ` : ''}
-            ${renderGroup('SSR', '👑 SSR 十二生肖传说卡')}
-            ${renderGroup('SR', '💜 SR 珍稀保护动物')}
-            ${renderGroup('R', '💙 R 身边可爱萌宠')}
+          <div id="petDexList" style="max-height:48vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-right:2px">
+            ${dexContent}
           </div>
-          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意已解锁卡片即可查看四维战斗属性与动物百科，并一键设为右下角桌宠！</div>`;
+          <div id="petFactBar" class="pet-say" style="margin-top:8px">💡 点击任意卡片可查看四维战斗属性与动物百科，已获得卡片点击一键设为桌宠！</div>`;
       }
 
       const html = `<div class="pet-house">
@@ -6329,7 +6360,7 @@ ${recentChat}
         tb.onclick = function () { Pet.openHouse(tb.dataset.ptab); };
       });
       document.querySelectorAll('[data-dflt]').forEach(function (fb) {
-        fb.onclick = function () { dexFilter = fb.dataset.dflt; Pet.openHouse('dex'); };
+        fb.onclick = function () { dexFilter = fb.dataset.dflt; dexPage = 1; Pet.openHouse('dex'); };
       });
 
       const renBtn = document.getElementById('petRenameBtn');
@@ -6426,34 +6457,46 @@ ${recentChat}
         };
       });
 
-      document.querySelectorAll('[data-rank-pick]').forEach(function (rb) {
-        rb.onclick = function () {
-          p.activeForm = 'rank_' + rb.dataset.rankPick;
-          if (window.Store) Store.save();
-          Pet.renderDock();
-          if (window.UI) UI.toast('🎖️ 已切换为 Lv.' + rb.dataset.rankPick + ' 军衔形态展示！');
-          Pet.openHouse('dex');
-        };
-      });
-      document.querySelectorAll('[data-card-view]').forEach(function (cb) {
-        cb.onclick = function () {
-          const cid = cb.dataset.cardView;
-          const card = allCards.find(function (x) { return x.id === cid; });
-          if (!card) return;
-          const fb = document.getElementById('petFactBar');
-          if (!ownedSet[cid]) {
-            if (fb) fb.innerHTML = '🔒 <b>' + esc(card.name) + '（' + card.rarity + ' · 最高Lv.' + MAX_LV[card.rarity] + '）</b>尚未获得！基础战力：' + statsBarHtml(card, 1);
+      const dexList = document.getElementById('petDexList');
+      if (dexList) {
+        dexList.onclick = function (e) {
+          let el = e.target;
+          while (el && el !== dexList && !el.dataset.dpage && !el.dataset.rankPick && !el.dataset.cardView) {
+            el = el.parentElement;
+          }
+          if (!el || el === dexList) return;
+          if (el.dataset.dpage) {
+            dexPage = Number(el.dataset.dpage) || 1;
+            Pet.openHouse('dex');
             return;
           }
-          const lv = p.cardLevels[cid] || 1;
-          p.activeForm = 'card_' + cid;
-          if (window.Store) Store.save();
-          Pet.renderDock();
-          Pet.openHouse('dex');
-          const fb2 = document.getElementById('petFactBar');
-          if (fb2) fb2.innerHTML = '🐾 已设为桌宠！<b>' + esc(card.name) + ' Lv.' + lv + '/' + MAX_LV[card.rarity] + '</b>：' + esc(card.fact) + statsBarHtml(card, lv);
+          if (el.dataset.rankPick && !el.disabled) {
+            p.activeForm = 'rank_' + el.dataset.rankPick;
+            if (window.Store) Store.save();
+            Pet.renderDock();
+            if (window.UI) UI.toast('🎖️ 已切换为 Lv.' + el.dataset.rankPick + ' 军衔形态展示！');
+            Pet.openHouse('dex');
+            return;
+          }
+          if (el.dataset.cardView) {
+            const cid = el.dataset.cardView;
+            const card = allCards.find(function (x) { return x.id === cid; });
+            if (!card) return;
+            const fb = document.getElementById('petFactBar');
+            if (!ownedSet[cid]) {
+              if (fb) fb.innerHTML = '🔒 <b>' + esc(card.name) + '（' + card.rarity + ' · 最高Lv.' + MAX_LV[card.rarity] + '）</b>尚未获得！基础战力：' + statsBarHtml(card, 1);
+              return;
+            }
+            const lv = p.cardLevels[cid] || 1;
+            p.activeForm = 'card_' + cid;
+            if (window.Store) Store.save();
+            Pet.renderDock();
+            Pet.openHouse('dex');
+            const fb2 = document.getElementById('petFactBar');
+            if (fb2) fb2.innerHTML = '🐾 已设为桌宠！<b>' + esc(card.name) + ' Lv.' + lv + '/' + MAX_LV[card.rarity] + '</b>：' + esc(card.fact) + statsBarHtml(card, lv);
+          }
         };
-      });
+      }
     }
   };
 
@@ -7339,6 +7382,7 @@ ${recentChat}
 
   /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
   routes.homework = (v, section) => {
+    Points.updateCompletion();
     const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
     const camp = Points.campaignProgress();
     const prereqBlock = !camp.byId.school.unlocked ? camp.byId.school.lockedBy : null;
@@ -7458,7 +7502,7 @@ ${recentChat}
           </div></div>`;
       }).join('')}</div>
       <div class="card" style="margin-top:16px">
-        <div class="row space"><b>同步巩固进度：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，做完所有科目即可达标领赏金</span>'}</div>
+        <div class="row space"><b>同步巩固进度：${rate}%</b>${rate >= 95 ? '<span class="pill green">✅ 已达标（≥95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，做完所有科目即可达标领赏金</span>'}</div>
         <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
       </div>
       </div>`;
@@ -7679,7 +7723,7 @@ ${recentChat}
     if (s.mode === 'homework') {
       got = Points.homeworkSubmitted(s.subject, correct, qs.length, answered);
       const rate = Points.syncQuizRate();
-      if (rate <= 95) extraTip = `当前今日同步题完成率 ${rate}%（需 >95% 才发放今日同步题赏金，快去完成其他科目吧！）`;
+      if (rate < 95) extraTip = `当前今日同步题完成率 ${rate}%（需 ≥95% 才发放今日同步题赏金，快去完成其他科目吧！）`;
     }
     if (s.mode === 'exam') {
       got = Points.examSubmitted(s.paperId, s.subject, score, s.title);

@@ -815,7 +815,7 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .pet-evo-row { display: flex; flex-wrap: wrap; justify-content: space-between; }
 .pet-evo-card { width: 18.8%; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 5px 3px; text-align: center; margin-bottom: 6px; }
 .pet-evo-card img { width: 100%; border-radius: 7px; display: block; margin-bottom: 3px; }
-.pet-evo-card.lock img { opacity: 0.35; -webkit-filter: grayscale(100%); filter: grayscale(100%); }
+.pet-evo-card.lock img { opacity: 0.35; }
 .pet-evo-card.cur { border-color: #f59e0b; background: #fffbeb; box-shadow: 0 0 0 2px rgba(245,158,11,0.28); }
 .pet-evo-lv { font-size: 10.5px; font-weight: 800; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pet-evo-req { font-size: 10px; color: #64748b; margin-top: 1px; }
@@ -847,7 +847,9 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .pet-dex-card.sr.on { background: #f5f3ff; border-color: #a78bfa; }
 .pet-dex-card.r.on { background: #f0f9ff; border-color: #38bdf8; }
 .pet-dex-card.cur { box-shadow: 0 0 0 2px #f59e0b; border-color: #d97706 !important; }
-.pet-dex-card.lock { opacity: 0.42; -webkit-filter: grayscale(100%); filter: grayscale(100%); background: #f1f5f9; }
+.pet-dex-card.lock { opacity: 0.45; background: #e2e8f0; border-color: #cbd5e1; color: #64748b; }
+.pet-dex-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin: 6px 0 4px; }
+.pet-dex-pager .btn { margin: 0 4px 4px 0; padding: 4px 9px; font-size: 11.5px; }
 .pet-dex-rar { position: absolute; top: 3px; right: 4px; font-size: 9px; font-weight: 900; padding: 1px 4px; border-radius: 4px; background: rgba(15,23,42,0.75); color: #fff; }
 .pet-dex-card.ssr.on .pet-dex-rar { background: #d97706; }
 .pet-dex-card.sr.on .pet-dex-rar { background: #7c3aed; }

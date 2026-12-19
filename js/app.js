@@ -875,6 +875,7 @@
 
   /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
   routes.homework = (v, section) => {
+    Points.updateCompletion();
     const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
     const camp = Points.campaignProgress();
     const prereqBlock = !camp.byId.school.unlocked ? camp.byId.school.lockedBy : null;
@@ -994,7 +995,7 @@
           </div></div>`;
       }).join('')}</div>
       <div class="card" style="margin-top:16px">
-        <div class="row space"><b>同步巩固进度：${rate}%</b>${rate > 95 ? '<span class="pill green">✅ 已达标（>95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，做完所有科目即可达标领赏金</span>'}</div>
+        <div class="row space"><b>同步巩固进度：${rate}%</b>${rate >= 95 ? '<span class="pill green">✅ 已达标（≥95%），赏金已发放！</span>' : '<span class="pill red">⚠ 未达 95%，做完所有科目即可达标领赏金</span>'}</div>
         <div class="progress" style="margin-top:8px"><div style="width:${rate}%"></div></div>
       </div>
       </div>`;
@@ -1215,7 +1216,7 @@
     if (s.mode === 'homework') {
       got = Points.homeworkSubmitted(s.subject, correct, qs.length, answered);
       const rate = Points.syncQuizRate();
-      if (rate <= 95) extraTip = `当前今日同步题完成率 ${rate}%（需 >95% 才发放今日同步题赏金，快去完成其他科目吧！）`;
+      if (rate < 95) extraTip = `当前今日同步题完成率 ${rate}%（需 ≥95% 才发放今日同步题赏金，快去完成其他科目吧！）`;
     }
     if (s.mode === 'exam') {
       got = Points.examSubmitted(s.paperId, s.subject, score, s.title);
