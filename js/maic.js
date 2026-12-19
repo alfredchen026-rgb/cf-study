@@ -1531,7 +1531,7 @@ ${recentChat}
           throw new Error('未能解析出微课剧本，请把课本拍清晰一点重试');
         }
         const script = {
-          title: toText(parsed.title || ('📸 实拍课本精讲 · ' + subName)),
+          title: String(parsed.title || ('📸 实拍课本精讲 · ' + subName)).trim(),
           source: 'ai',
           steps: parsed.steps.map((st, idx) => normalizeStep(st, idx))
         };

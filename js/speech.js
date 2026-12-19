@@ -58,9 +58,13 @@
   }
 
   const sfxBufCache = new Map();
-  /** 播放真实录制的 GTI 对讲机接通/挂断音效（WebAudio 解码缓存，100% 兼容 iPad 4） */
+  /** 播放真实录制的 GTI 对讲机接通/挂断音效（WebAudio 解码缓存，强制走同源防 CDN 无 CORS 拦截，100% 兼容 iPad 4） */
   function playRealSfx(ctx, url, onReadyStart) {
     if (!ctx) { if (onReadyStart) onReadyStart(0); return; }
+    let resolvedUrl = url;
+    if ((location.protocol === 'http:' || location.protocol === 'https:') && !/^https?:\/\//i.test(url)) {
+      resolvedUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + url.replace(/^\.?\//, '');
+    }
     const trigger = (buf) => {
       try {
         if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
@@ -76,17 +80,17 @@
         if (onReadyStart) onReadyStart(0);
       }
     };
-    if (sfxBufCache.has(url)) return trigger(sfxBufCache.get(url));
+    if (sfxBufCache.has(resolvedUrl)) return trigger(sfxBufCache.get(resolvedUrl));
     try {
       const xhr = new XMLHttpRequest();
-      xhr.open('GET', url, true);
+      xhr.open('GET', resolvedUrl, true);
       xhr.responseType = 'arraybuffer';
       xhr.timeout = 4000;
       xhr.onload = () => {
         if (xhr.status === 200 && xhr.response && xhr.response.byteLength > 200) {
           try {
             ctx.decodeAudioData(xhr.response.slice(0), (ab) => {
-              sfxBufCache.set(url, ab);
+              sfxBufCache.set(resolvedUrl, ab);
               trigger(ab);
             }, () => { if (onReadyStart) onReadyStart(0); });
           } catch (e) { if (onReadyStart) onReadyStart(0); }

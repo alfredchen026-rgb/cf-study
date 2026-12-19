@@ -190,6 +190,9 @@
       primary.checkins = Array.from(cSet).sort();
       primary.daily = Object.assign({}, secondary.daily || {}, primary.daily || {});
       primary.exams = Object.assign({}, secondary.exams || {}, primary.exams || {});
+      if (secondary.customCurriculum || primary.customCurriculum) {
+        primary.customCurriculum = Object.assign({}, secondary.customCurriculum || {}, primary.customCurriculum || {});
+      }
       if (secondary.points && primary.points) {
         primary.points.total = Math.max(Number(primary.points.total) || 0, Number(secondary.points.total) || 0);
       }
