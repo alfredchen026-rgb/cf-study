@@ -5815,18 +5815,18 @@ ${recentChat}
 ;
 /* === js\pet.js === */
 /*
- * 单机版学习桌宠 & 132 张动物科普战斗卡抽卡系统 v3
- * - 9 阶原创柴犬军衔形态（可随时自由切换已解锁等级）
- * - 132 张动物战斗科普卡（12 SSR 十二生肖 0.5% / 40 SR 珍稀动物 3% / 80 R 萌宠 70% / 26.5% 幸运安慰返还）
- * - 单抽 19 糖果 / 五连抽 95 糖果；重复抽到直接升等级（R最高Lv.4 / SR最高Lv.7 / SSR最高Lv.9），满级重复转学习糖果
- * - 四维战斗属性（攻击/防御/精神/体力）随等级成长，为后续好友卡片对战做好完整数据准备
+ * 单机版学习桌宠 & 全拟人 3D 动物科普战斗卡抽卡系统 v4
+ * - 9 阶原创柴犬军衔形态（解锁过即永久保留，绝不随新学期清零，随时自由切换）
+ * - 3D 拟人动物战斗科普卡（SSR 0.5% / SR 3% / R 70% / 26.5% 幸运安慰返还 +2 能量球）
+ * - 单抽 10 能量球 / 五连抽 48 能量球（立省 2 颗）；双保底：30 抽必出 SR，90 抽必出 SSR（1 学期稳拿 3~4 张 SSR）
+ * - 联动军衔提产（Lv.4~6 大任务 +1 / Lv.7~9 全任务 +1）与 5 大枪械学习战术被动技能
  * - 100% 兼容老款 iPad 4 (iOS 10.3.4)，状态随 Store.state.pet 自动云同步
  */
 (function () {
   const STAGES = [
     { lv: 1, min: 0,   name: '萌新小柴',     rank: '🔺 零号列兵',     img: 'assets/pet/pet_lv1.png', line: '汪！我是你的学习小搭子，今天一起拿满分吧！' },
     { lv: 2, min: 3,   name: '突击小柴',     rank: '⚔️ 突击下士',     img: 'assets/pet/pet_lv2.png', line: '护目镜已戴好！侦察到今天还有任务等你通关哦！' },
-    { lv: 3, min: 10,  name: '战术中士柴',   rank: '🛡️ 战术中士',    img: 'assets/pet/pet_r3.png',  line: '能量盾就位！先把学校作业清完赚糖果抽新动物吧！' },
+    { lv: 3, min: 10,  name: '战术中士柴',   rank: '🛡️ 战术中士',    img: 'assets/pet/pet_r3.png',  line: '能量盾就位！先把学校作业清完赚能量球抽新动物吧！' },
     { lv: 4, min: 20,  name: '侦察上士柴',   rank: '🎖️ 侦察上士',    img: 'assets/pet/pet_lv3.png', line: '全息扫描启动！有不懂的错题记得召唤教官一起打败它！' },
     { lv: 5, min: 35,  name: '行动少尉柴',   rank: '⭐ 行动少尉',     img: 'assets/pet/pet_lv4.png', line: '星际推进器预热完毕！冲刺全图通关撤离！' },
     { lv: 6, min: 55,  name: '尖兵中尉柴',   rank: '⭐⭐ 尖兵中尉',   img: 'assets/pet/pet_r6.png',  line: '疾风战甲全开！今天口算和英语复读一定超稳！' },
@@ -5835,10 +5835,12 @@ ${recentChat}
     { lv: 9, min: 150, name: '巅峰统帅神柴', rank: '👑 巅峰统帅',     img: 'assets/pet/pet_r9.png',  line: '星河披风加身！你已经是全营最强的学习小统帅啦！' }
   ];
 
-  const SINGLE_COST = 19; // 单抽 19 糖果
-  const FIVE_COST = 95;   // 五连抽 95 糖果
+  const SINGLE_COST = 10; // 单抽 10 能量球
+  const FIVE_COST = 48;   // 五连抽 48 能量球（立省 2 颗）
+  const SR_PITY = 30;     // 30 抽必出 SR 或 SSR
+  const SSR_PITY = 90;    // 90 抽必出 SSR 十二生肖
   const MAX_LV = { R: 4, SR: 7, SSR: 9 };
-  const MAX_REFUND = { R: 5, SR: 12, SSR: 25 };
+  const MAX_REFUND = { R: 3, SR: 8, SSR: 18 };
 
   const AURAS = [
     { id: 'none',    min: 0,   name: '基础状态',   ico: '🐾', cls: '' },
@@ -5848,11 +5850,11 @@ ${recentChat}
   ];
 
   const CHEERS = [
-    '汪汪！摸摸头好舒服，认真写作业赚糖果去抽 0.5% 的十二生肖 SSR 吧！',
-    '太棒啦！抽到重复动物卡能直接升等级增强攻防属性哦！',
+    '汪汪！摸摸头好舒服，认真写作业赚能量球去抽十二生肖 SSR 吧！',
+    '太棒啦！每 30 抽必出 SR，每 90 抽必出 SSR，抽到重复卡直接升级！',
     '累了就深呼吸一下，喝口水，我一直在这里陪着你！',
-    '写纸质作业时可以点我开启「番茄伴读」，完成直接掉 2 颗糖果！',
-    '点「📖 全部图鉴」可以随时切换 9 阶军衔柴犬或任意已抽到的动物当桌宠！'
+    '写纸质作业时可以点我开启「番茄伴读」，完成直接掉 2 颗能量球！',
+    '点「📖 全部图鉴」里的「小柴」，可以随时切换已永久解锁的 9 阶军衔形态！'
   ];
 
   let bubbleTimer = null;
@@ -5894,11 +5896,27 @@ ${recentChat}
     if (!p.activeForm) p.activeForm = 'auto';
     if (!Array.isArray(p.cards)) p.cards = [];
     if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
+    if (!Array.isArray(p.unlockedRanks)) p.unlockedRanks = [1];
+    if (typeof p.pitySR !== 'number') p.pitySR = 0;
+    if (typeof p.pitySSR !== 'number') p.pitySSR = 0;
+    // 永久保留已解锁过的小柴军衔形态（跨学期不清零）
+    const curPts = (window.Points && Points.seasonPoints) ? Points.seasonPoints() : 0;
+    STAGES.forEach(function (st) {
+      if ((curPts >= st.min || st.lv <= (p.lastStage || 1)) && p.unlockedRanks.indexOf(st.lv) === -1) {
+        p.unlockedRanks.push(st.lv);
+      }
+    });
     // 兼容迁移旧版已拥有卡片默认设为 Lv.1
     p.cards.forEach(function (cid) {
       if (!p.cardLevels[cid]) p.cardLevels[cid] = 1;
     });
     return p;
+  }
+
+  function isRankUnlocked(p, lv, pts) {
+    if (p.unlockedRanks && p.unlockedRanks.indexOf(lv) !== -1) return true;
+    const st = STAGES.find(function (x) { return x.lv === lv; });
+    return !!(st && pts >= st.min);
   }
 
   function calcStats(card, lv) {
@@ -5949,7 +5967,7 @@ ${recentChat}
     if (af.indexOf('rank_') === 0) {
       const lv = Number(af.slice(5));
       const st = STAGES.find(function (x) { return x.lv === lv; });
-      if (st && info.pts >= st.min) {
+      if (st && isRankUnlocked(p, lv, info.pts)) {
         return { type: 'rank', stage: st, label: 'Lv.' + st.lv + ' ' + p.name, line: st.line };
       }
     }
@@ -5974,12 +5992,12 @@ ${recentChat}
   }
 
   function nextMissionTip() {
-    if (!window.Points || !Points.campaignProgress) return '点我可以打开宠物小屋和糖果盲盒哦！';
+    if (!window.Points || !Points.campaignProgress) return '点我可以打开宠物小屋和能量球盲盒哦！';
     const cp = Points.campaignProgress();
     if (!cp || !cp.steps) return '今天也要元气满满地学习哦！';
     const firstTodo = cp.steps.find(function (st) { return !st.done; });
     if (!firstTodo) return '🎉 太牛啦！今天 4 张地图全部通关，快去领赏撤离吧！';
-    return '🎯 下一步任务：去完成「' + firstTodo.name + '」赚积分和学习糖果吧！';
+    return '🎯 下一步任务：去完成「' + firstTodo.name + '」赚积分和能量球吧！';
   }
 
   function fmtSec(sec) {
@@ -6009,8 +6027,8 @@ ${recentChat}
       p.intimacy += 15;
       if (window.Store) Store.save();
       if (window.SoundFX && SoundFX.success) SoundFX.success();
-      if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 2 颗学习糖果 + 15 亲密度', 'points');
-      sayBubble('🎉 专注伴读完成！奖励你 2 颗学习糖果，继续攒糖果抽卡吧！', 5500);
+      if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 2 颗能量球 + 15 亲密度', 'points');
+      sayBubble('🎉 专注伴读完成！奖励你 2 颗能量球，继续攒能量球抽卡吧！', 5500);
     }
     focusRemainSec = 0;
     focusTotalMin = 0;
@@ -6033,43 +6051,61 @@ ${recentChat}
     }, 1000);
   }
 
-  /** 硬核低爆率抽卡：SSR 0.5% / SR 3% / R 70% / 26.5% 空盒返还安慰糖果 */
+  /** 硬核双保底抽卡：SSR 0.5% / SR 3% / R 70% / 26.5% 空盒返还 +2 能量球；30 抽必出 SR，90 抽必出 SSR */
   function drawOnce(p) {
     const cards = getCards();
+    p.pitySR = (p.pitySR || 0) + 1;
+    p.pitySSR = (p.pitySSR || 0) + 1;
     const r = Math.random() * 100;
     let tier = null;
-    if (r < 0.5) tier = 'SSR';
-    else if (r < 3.5) tier = 'SR';
-    else if (r < 73.5) tier = 'R';
-    else {
+    let pityTag = '';
+    if (p.pitySSR >= SSR_PITY) {
+      tier = 'SSR';
+      pityTag = '👑 90抽SSR大保底！';
+    } else if (p.pitySR >= SR_PITY) {
+      tier = (r < 0.5) ? 'SSR' : 'SR';
+      pityTag = tier === 'SSR' ? '👑 保底出SSR！' : '💜 30抽SR保底！';
+    } else if (r < 0.5) {
+      tier = 'SSR';
+    } else if (r < 3.5) {
+      tier = 'SR';
+    } else if (r < 73.5) {
+      tier = 'R';
+    } else {
       // 26.5% 幸运安慰返还
-      p.snacks += 4;
+      p.snacks += 2;
       p.intimacy += 8;
-      return { type: 'miss', refund: 4 };
+      return { type: 'miss', refund: 2 };
     }
     let pool = cards.filter(function (c) { return c.rarity === tier; });
-    // 若当前稀有度卡池暂未上架原画，自动回落至 R 池（绝不误发 SSR 破坏 0.5% 爆率）
-    if (!pool.length) pool = cards.filter(function (c) { return c.rarity === 'R'; });
+    // 若 SR 精绘卡池暂未上架，保留 29 抽 SR 保底进度不浪费，并回落至 R 池（绝不误发 SSR）
     if (!pool.length) {
-      p.snacks += 4;
+      if (tier === 'SR' && p.pitySR >= SR_PITY) p.pitySR = SR_PITY - 1;
+      pityTag = '';
+      pool = cards.filter(function (c) { return c.rarity === 'R'; });
+    }
+    if (!pool.length) {
+      p.snacks += 2;
       p.intimacy += 8;
-      return { type: 'miss', refund: 4 };
+      return { type: 'miss', refund: 2 };
     }
     const card = pool[Math.floor(Math.random() * pool.length)];
+    if (card.rarity === 'SSR') { p.pitySSR = 0; p.pitySR = 0; }
+    else if (card.rarity === 'SR') { p.pitySR = 0; }
     const maxLv = MAX_LV[card.rarity] || 4;
     if (p.cards.indexOf(card.id) === -1) {
       p.cards.push(card.id);
       p.cardLevels[card.id] = 1;
-      return { type: 'card', card: card, lv: 1, maxLv: maxLv, status: 'new', refund: 0 };
+      return { type: 'card', card: card, lv: 1, maxLv: maxLv, status: 'new', refund: 0, pityTag: pityTag };
     }
     const curLv = p.cardLevels[card.id] || 1;
     if (curLv < maxLv) {
       p.cardLevels[card.id] = curLv + 1;
-      return { type: 'card', card: card, lv: curLv + 1, maxLv: maxLv, status: 'up', refund: 0 };
+      return { type: 'card', card: card, lv: curLv + 1, maxLv: maxLv, status: 'up', refund: 0, pityTag: pityTag };
     }
-    const ref = MAX_REFUND[card.rarity] || 5;
+    const ref = MAX_REFUND[card.rarity] || 3;
     p.snacks += ref;
-    return { type: 'card', card: card, lv: maxLv, maxLv: maxLv, status: 'max', refund: ref };
+    return { type: 'card', card: card, lv: maxLv, maxLv: maxLv, status: 'max', refund: ref, pityTag: pityTag };
   }
 
   function renderCardThumb(card, sizeCls) {
@@ -6145,13 +6181,38 @@ ${recentChat}
       Pet.renderDock();
     },
 
+    addOrbs(n, reason) {
+      if (!n || n <= 0) return 0;
+      const p = ensurePetState();
+      p.snacks = Math.min(9999, (p.snacks || 0) + n);
+      if (window.Store) Store.save();
+      Pet.renderDock();
+      if (reason) {
+        if (window.UI) UI.toast('🔮 +' + n + ' 能量球 · ' + reason, 'points');
+        sayBubble('🔮 ' + reason + '，获得 +' + n + ' 颗能量球！', 4500);
+      }
+      return n;
+    },
+
     onTaskReward(rule) {
       const p = ensurePetState();
-      const big = (rule === 'schoolHwAll' || rule === 'homeworkPass' || rule === 'exam' || rule === 'mapOp');
-      const add = big ? 2 : 1;
+      const info = getStageInfo();
+      const rankLv = info.cur ? info.cur.lv : 1;
+      const big = (rule === 'schoolHwAll' || rule === 'homeworkPass' || rule === 'examStep' || rule === 'examPerfect' || rule === 'mapOp');
+      let add = big ? 2 : 1;
+      let bonusNote = '';
+      // 1. 军衔产量加成（Lv.4~6 大任务 +1；Lv.7~9 全任务 +1）
+      if (rankLv >= 7) { add += 1; bonusNote += ' 🎖️军衔+1'; }
+      else if (rankLv >= 4 && big) { add += 1; bonusNote += ' 🎖️军衔+1'; }
+      // 2. 装备枪械学习战术被动技能加成
+      const wid = window.getEquippedWeaponId ? window.getEquippedWeaponId() : 'm4a1';
+      if (wid === 'm4a1' && rule === 'checkin') { add += 1; bonusNote += ' 🔫M4A1补给+1'; }
+      else if (wid === 'vector' && (rule === 'oral' || rule === 'repeat')) { add += 1; bonusNote += ' ⚡维克托连射+1'; }
+      else if (wid === 'm7' && rule === 'mistakeFix' && window.Store && Store.state.stats && (Store.state.stats.fixed % 3 === 0)) { add += 1; bonusNote += ' 🛡️M7排雷+1'; }
+      else if (wid === 'awm' && (rule === 'perfectHomework' || rule === 'examPerfect')) { add += 2; bonusNote += ' 🎯AWM满分+2'; }
       p.snacks = Math.min(9999, (p.snacks || 0) + add);
       Pet.renderDock();
-      sayBubble('🍬 奖励 ' + add + ' 颗学习糖果！攒够 19 颗单抽 / 95 颗五连抽！', 4000);
+      sayBubble('🔮 奖励 +' + add + ' 颗能量球' + (bonusNote ? '（' + bonusNote.trim() + '）' : '') + '！攒够 10 颗单抽 / 48 颗五连抽！', 4200);
     },
 
     openHouse(tab) {
@@ -6168,7 +6229,7 @@ ${recentChat}
       const nextHint = info.next
         ? ('距解锁 <b>Lv.' + info.next.lv + ' ' + info.next.name + '</b> 还差 <b>' + Math.max(0, info.next.min - info.pts).toFixed(2) + '</b> 积分')
         : '👑 已解锁全部 9 阶军衔形态！';
-      const unlockedRanks = STAGES.filter(function (s) { return info.pts >= s.min; }).length;
+      const unlockedRanks = STAGES.filter(function (s) { return isRankUnlocked(p, s.lv, info.pts); }).length;
       const ownedSet = {};
       p.cards.forEach(function (id) { ownedSet[id] = true; });
       const totalOwned = 1 + p.cards.length; // 「小柴」本身算 1 张专属伙伴卡，点开后展开 9 阶形态
@@ -6192,7 +6253,7 @@ ${recentChat}
               <div class="pet-prog"><div style="width:${pct}%"></div></div>
               <div class="pet-stats">
                 <span>❤️ 亲密度 <b id="petIntimacyVal">${p.intimacy}</b></span>
-                <span>🍬 糖果 <b>${p.snacks}</b></span>
+                <span>🔮 能量球 <b>${p.snacks}</b></span>
                 <span>🍅 伴读 <b>${p.focusMins}分</b></span>
               </div>
               ${form.type === 'card' ? statsBarHtml(form.card, form.lv) : ''}
@@ -6203,8 +6264,8 @@ ${recentChat}
 
           <div class="row" style="flex-wrap:wrap;margin:10px 0">
             <button type="button" class="btn small green" id="petPatBtn" style="margin:0 6px 6px 0">👋 摸摸头</button>
-            <button type="button" class="btn small orange" id="petFeedBtn" style="margin:0 6px 6px 0">🍬 喂糖果 (${p.snacks})</button>
-            <button type="button" class="btn small purple" id="petGoGachaBtn" style="margin:0 6px 6px 0">🎁 去抽动物盲盒</button>
+            <button type="button" class="btn small orange" id="petFeedBtn" style="margin:0 6px 6px 0">🔮 喂能量球 (${p.snacks})</button>
+            <button type="button" class="btn small purple" id="petGoGachaBtn" style="margin:0 6px 6px 0">🎁 去抽能量球盲盒</button>
             ${focusRemainSec > 0
               ? `<button type="button" class="btn small ghost" id="petStopFocusBtn" style="margin:0 6px 6px 0;color:#dc2626">⏹ 结束伴读</button>`
               : `<button type="button" class="btn small ghost" id="petFocus25Btn" style="margin:0 6px 6px 0">🍅 25分伴读</button>
@@ -6213,7 +6274,7 @@ ${recentChat}
           </div>
           ${focusRemainSec > 0 ? `<div id="petHouseTimer" style="padding:8px 10px;border-radius:9px;background:#fef3c7;color:#92400e;font-weight:800;font-size:13.5px;margin-bottom:8px">🍅 番茄伴读进行中：${fmtSec(focusRemainSec)}</div>` : ''}
 
-          <div style="font-size:13px;font-weight:900;color:#334155;margin:8px 0 6px">✨ 亲密度轮廓光效 ${nxtAura ? `<span class="muted" style="font-weight:600">（喂糖果到 ${nxtAura.min} 亲密度解锁 ${nxtAura.ico}${nxtAura.name}）</span>` : '<span style="color:#059669">（已全部解锁！）</span>'}</div>
+          <div style="font-size:13px;font-weight:900;color:#334155;margin:8px 0 6px">✨ 亲密度轮廓光效 ${nxtAura ? `<span class="muted" style="font-weight:600">（喂能量球到 ${nxtAura.min} 亲密度解锁 ${nxtAura.ico}${nxtAura.name}）</span>` : '<span style="color:#059669">（已全部解锁！）</span>'}</div>
           <div class="row" style="flex-wrap:wrap">
             ${AURAS.map(function (a) {
               const ok = (p.intimacy || 0) >= a.min;
@@ -6228,11 +6289,16 @@ ${recentChat}
         const ssrOwned = ssrAll.filter(function (c) { return ownedSet[c.id]; }).length;
         const srOwned = srAll.filter(function (c) { return ownedSet[c.id]; }).length;
         const rOwned = rAll.filter(function (c) { return ownedSet[c.id]; }).length;
+        const srLeft = Math.max(1, SR_PITY - (p.pitySR || 0));
+        const ssrLeft = Math.max(1, SSR_PITY - (p.pitySSR || 0));
         bodyHtml = `
           <div class="pet-gacha-box">
-            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🎁 3D 拟人动物战斗科普盲盒 · 收集 12 生肖 SSR！</div>
-            <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px">
-              当前糖果：<b style="color:#fde047;font-size:15px">🍬 ${p.snacks}</b> 颗 · 爆率：<b>SSR 0.5%</b> / <b>SR 3%</b> / <b>R 70%</b>（重复自动升级，满级转糖果）
+            <div style="font-size:14.5px;font-weight:900;color:#fef08a;margin-bottom:4px">🔮 3D 拟人动物能量球盲盒 · 收集 12 生肖 SSR！</div>
+            <div style="font-size:12px;color:#cbd5e1;margin-bottom:6px">
+              当前能量球：<b style="color:#fde047;font-size:15px">🔮 ${p.snacks}</b> 颗 · 爆率：<b>SSR 0.5%</b> / <b>SR 3%</b> / <b>R 70%</b>（重复自动升级，满级转能量球）
+            </div>
+            <div style="font-size:11.5px;color:#93c5fd;margin-bottom:6px;font-weight:700">
+              🛡️ 双保底：再抽 <b>${srLeft}</b> 次必出 💜SR · 再抽 <b>${ssrLeft}</b> 次必出 👑SSR
             </div>
             <div style="font-size:11.5px;color:#94a3b8;margin-bottom:10px">
               已上架精绘卡：👑 SSR ${ssrOwned}/${ssrAll.length}${srAll.length ? ' · 💜 SR ' + srOwned + '/' + srAll.length : ''} · 💙 R ${rOwned}/${rAll.length}（其余精绘中陆续上架）
@@ -6242,16 +6308,16 @@ ${recentChat}
                 ${lastDraws.map(function (dr) {
                   if (dr.type === 'miss') {
                     return `<div class="pet-draw-res miss">
-                      <div class="pet-draw-rar">💨 差一点点！开出幸运安慰糖果包</div>
-                      <div style="font-size:13px;margin:4px 0">返还 <b>+${dr.refund} 🍬 糖果</b> + 8 亲密度，继续做作业攒糖果再战！</div>
+                      <div class="pet-draw-rar">💨 差一点点！开出幸运能量补给</div>
+                      <div style="font-size:13px;margin:4px 0">返还 <b>+${dr.refund} 🔮 能量球</b> + 8 亲密度（已累计保底次数！）</div>
                     </div>`;
                   }
                   const c = dr.card;
                   const tagTxt = dr.status === 'new'
                     ? '✨ 新卡解锁 Lv.1！'
-                    : (dr.status === 'up' ? ('⬆️ 重复自动升级 → Lv.' + dr.lv + '/' + dr.maxLv + '！') : ('🍬 已满级 Lv.' + dr.maxLv + ' · 转化 +' + dr.refund + ' 糖果！'));
+                    : (dr.status === 'up' ? ('⬆️ 重复自动升级 → Lv.' + dr.lv + '/' + dr.maxLv + '！') : ('🔮 已满级 Lv.' + dr.maxLv + ' · 转化 +' + dr.refund + ' 能量球！'));
                   return `<div class="pet-draw-res ${c.rarity.toLowerCase()}">
-                    <div class="pet-draw-rar">${c.rarity === 'SSR' ? '👑 SSR 十二生肖传说' : (c.rarity === 'SR' ? '💜 SR 珍稀保护动物' : '💙 R 可爱萌宠')} · ${tagTxt}</div>
+                    <div class="pet-draw-rar">${dr.pityTag ? dr.pityTag + ' ' : ''}${c.rarity === 'SSR' ? '👑 SSR 十二生肖传说' : (c.rarity === 'SR' ? '💜 SR 珍稀保护动物' : '💙 R 可爱萌宠')} · ${tagTxt}</div>
                     ${c.img ? `<img src="${c.img}" alt="${esc(c.name)}" style="width:68px;height:68px;object-fit:contain;margin:4px auto;display:block">` : `<div class="pet-draw-ico">${c.ico}</div>`}
                     <div class="pet-draw-name">${esc(c.name)} <span style="font-size:12px;font-weight:700">Lv.${dr.lv}/${dr.maxLv} · ${esc(c.tag)}</span></div>
                     ${statsBarHtml(c, dr.lv)}
@@ -6261,17 +6327,17 @@ ${recentChat}
                 }).join('')}
               </div>
             ` : `
-              <div style="padding:16px 8px;color:#e2e8f0;font-size:13px">
-                <div style="font-size:44px;margin-bottom:6px">🎁</div>
-                <div>单抽 <b>${SINGLE_COST} 颗糖果</b> / 五连抽 <b>${FIVE_COST} 颗糖果</b></div>
-                <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">R最高Lv.4 · SR最高Lv.7 · SSR最高Lv.9（属性随等级成长，备战好友对决！）</div>
+              <div style="padding:14px 8px;color:#e2e8f0;font-size:13px">
+                <div style="font-size:42px;margin-bottom:6px">🔮</div>
+                <div>单抽 <b>${SINGLE_COST} 颗能量球</b> / 五连抽 <b>${FIVE_COST} 颗能量球</b>（五连立省 2 颗）</div>
+                <div style="font-size:11.5px;color:#94a3b8;margin-top:4px">R最高Lv.4 · SR最高Lv.7 · SSR最高Lv.9 · 30抽保底SR · 90抽保底SSR（所有卡片永久保留）</div>
               </div>
             `}
             <div class="row" style="justify-content:center;flex-wrap:wrap">
-              <button type="button" class="btn orange" id="petDraw1Btn" style="margin:0 8px 6px 0" ${p.snacks < SINGLE_COST ? 'disabled' : ''}>🍬 单抽 (${SINGLE_COST}糖果)</button>
-              <button type="button" class="btn purple" id="petDraw5Btn" style="margin:0 0 6px 0" ${p.snacks < FIVE_COST ? 'disabled' : ''}>✨ 五连抽 (${FIVE_COST}糖果)</button>
+              <button type="button" class="btn orange" id="petDraw1Btn" style="margin:0 8px 6px 0" ${p.snacks < SINGLE_COST ? 'disabled' : ''}>🔮 单抽 (${SINGLE_COST}能量球)</button>
+              <button type="button" class="btn purple" id="petDraw5Btn" style="margin:0 0 6px 0" ${p.snacks < FIVE_COST ? 'disabled' : ''}>✨ 五连抽 (${FIVE_COST}能量球)</button>
             </div>
-            ${p.snacks < SINGLE_COST ? `<div style="font-size:12px;color:#fca5a5;margin-top:6px">糖果还差 ${SINGLE_COST - p.snacks} 颗就能单抽！快去做完今日作业、口算或番茄伴读赚糖果吧！</div>` : ''}
+            ${p.snacks < SINGLE_COST ? `<div style="font-size:12px;color:#fca5a5;margin-top:6px">能量球还差 ${SINGLE_COST - p.snacks} 颗就能单抽！快去做完今日作业、口算或番茄伴读赚能量球吧！</div>` : ''}
           </div>`;
       } else {
         const renderCardBtn = function (c) {
@@ -6306,12 +6372,12 @@ ${recentChat}
             </div>
             <div class="pet-dex-grid">
               ${STAGES.map(function (st) {
-                const ok = info.pts >= st.min;
+                const ok = isRankUnlocked(p, st.lv, info.pts);
                 const eq = (p.activeForm === 'rank_' + st.lv) || (p.activeForm === 'auto' && st.lv === info.cur.lv);
                 return `<button type="button" class="pet-dex-card rank ${ok ? 'on' : 'lock'} ${eq ? 'cur' : ''}" data-rank-pick="${st.lv}" ${ok ? '' : 'disabled'}>
                   <img src="${st.img}" alt="${esc(st.name)}" class="pet-dex-img">
                   <div class="pet-dex-name">Lv.${st.lv} ${esc(st.name)}</div>
-                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换' : '🔒 ' + st.min + '分')}</div>
+                  <div class="pet-dex-st">${eq ? '🌟 展示中' : (ok ? '点击切换(永久)' : '🔒 ' + st.min + '分')}</div>
                 </button>`;
               }).join('')}
             </div>
@@ -6345,7 +6411,7 @@ ${recentChat}
             <div style="font-size:13px;font-weight:900;color:#334155;margin:4px 0 6px">⭐ 已拥有卡片（${totalOwned}/${totalAll} · 点击「${esc(p.name)}」可展开 9 阶形态）</div>
             <div class="pet-dex-grid">${renderShibaMasterCard()}${ownedCards.map(renderCardBtn).join('')}</div>
             ${renderShibaFormsDrawer()}
-            ${!ownedCards.length ? `<div class="pet-say" style="margin-top:6px">🎁 还没有抽到其他拟人动物卡，攒够 19 颗糖果去「糖果盲盒」开第一张吧！</div>` : ''}`;
+            ${!ownedCards.length ? `<div class="pet-say" style="margin-top:6px">🔮 还没有抽到其他拟人动物卡，攒够 ${SINGLE_COST} 颗能量球去「能量球盲盒」开第一张吧！</div>` : ''}`;
         } else if (dexFilter === 'SSR') {
           dexContent = renderPagedGroup('SSR', '👑 SSR 十二生肖传说卡');
         } else if (dexFilter === 'SR') {
@@ -6374,12 +6440,12 @@ ${recentChat}
 
       const html = `<div class="pet-house">
         <div class="row space" style="align-items:center;margin-bottom:8px">
-          <h3 style="margin:0">🐾 ${esc(p.name)} 桌宠与卡库 <span class="pill orange">🍬 ${p.snacks} 糖果</span></h3>
+          <h3 style="margin:0">🐾 ${esc(p.name)} 桌宠与卡库 <span class="pill orange">🔮 ${p.snacks} 能量球</span></h3>
           <button type="button" class="btn small ghost" id="petRenameBtn">✏️ 改名</button>
         </div>
         <div class="pet-tabs">
           <button type="button" class="pet-tab ${houseTab === 'home' ? 'on' : ''}" data-ptab="home">🏠 宠物小屋</button>
-          <button type="button" class="pet-tab ${houseTab === 'gacha' ? 'on' : ''}" data-ptab="gacha">🎁 糖果盲盒</button>
+          <button type="button" class="pet-tab ${houseTab === 'gacha' ? 'on' : ''}" data-ptab="gacha">🔮 能量球盲盒</button>
           <button type="button" class="pet-tab ${houseTab === 'dex' ? 'on' : ''}" data-ptab="dex">📖 全部图鉴 (${totalOwned}/${totalAll})</button>
         </div>
         ${bodyHtml}
@@ -6424,7 +6490,7 @@ ${recentChat}
       const feedBtn = document.getElementById('petFeedBtn');
       if (feedBtn) feedBtn.onclick = function () {
         if (p.snacks <= 0) {
-          if (sayEl) sayEl.textContent = '💬 糖果吃光啦！完成学校作业、口算、英语复读都会自动掉糖果哦！';
+          if (sayEl) sayEl.textContent = '💬 能量球用光啦！完成学校作业、口算、英语复读都会自动掉能量球哦！';
           return;
         }
         p.snacks -= 1;
@@ -6440,7 +6506,7 @@ ${recentChat}
         Pet.renderDock();
         Pet.openHouse('home');
         const s2 = document.getElementById('petHouseSay');
-        if (s2) s2.textContent = '💬 啊呜！学习糖果真甜！亲密度 +10，浑身充满学习能量！';
+        if (s2) s2.textContent = '💬 吸收了 1 颗能量球！亲密度 +10，浑身充满学习能量！';
       };
 
       const goGacha = document.getElementById('petGoGachaBtn');
@@ -6560,11 +6626,11 @@ ${recentChat}
     { id: 'weilong',  name: '威龙 · 王宇昊',   img: 'assets/delta/op_weilong.jpg',  desc: '突击干员 · 动力推进' }
   ];
   const ARMORY = [
-    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',       desc: '零号列兵标配 · 全能突击主武器', fire: 76, acc: 80, mob: 84 },
-    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg?v=2', desc: '突击下士解锁 (3分) · 超高射速', fire: 72, acc: 74, mob: 96 },
-    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg?v=2',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', fire: 90, acc: 86, mob: 76 },
-    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg?v=2',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', fire: 99, acc: 98, mob: 62 },
-    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
+    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',       desc: '零号列兵标配 · 全能突击主武器', skill: '🔫 均衡补给：每日签到额外 +1 🔮能量球', fire: 76, acc: 80, mob: 84 },
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg?v=2', desc: '突击下士解锁 (3分) · 超高射速', skill: '⚡ 极速连射：口算/英语复读额外 +1 🔮能量球', fire: 72, acc: 74, mob: 96 },
+    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg?v=2',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', skill: '🛡️ 精准排雷：错题排雷每清 3 题额外 +1 🔮能量球', fire: 90, acc: 86, mob: 76 },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg?v=2',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', skill: '🎯 狙击提示镜：每日 1 次免费思路点拨 + 满分额外 +2 🔮', fire: 99, acc: 98, mob: 62 },
+    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', skill: '🔥 巅峰火力：4 图全通撤离额外狂掉 +5 🔮能量球', fire: 96, acc: 82, mob: 58 }
   ];
   const DELTA_MAPS = [
     { id: 'dam',     stars: '⭐',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: 'Lv.1 入门基础区 · 巩固本单元核心考点' },
@@ -6600,6 +6666,7 @@ ${recentChat}
     const wid = Store.state.profile.weapon;
     return unlocked.find(g => g.id === wid) || unlocked[unlocked.length - 1] || ARMORY[0];
   }
+  window.getEquippedWeaponId = () => curWeapon().id;
 
   let parentUnlocked = false;
   let activeTimer = null;
@@ -6663,6 +6730,7 @@ ${recentChat}
             <div class="gun-card-body">
               <div class="gun-name">${eq === g.id ? '✅ 已装备 · ' : (unlocked ? '🔓 点击装备 · ' : '🔒 ')}${esc(g.name)}</div>
               <div class="gun-meta">${esc(g.desc)}</div>
+              <div style="font-size:11.5px;color:#059669;font-weight:800;margin-top:4px">${esc(g.skill || '')}</div>
             </div></div>`;
         }).join('')}</div>
         <div style="text-align:right;margin-top:14px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
@@ -7180,8 +7248,12 @@ ${recentChat}
       exam:     { cls: 'school',  ico: '📝', run: () => go('exam') },
       mistakes: { cls: 'special', ico: '💣', run: () => go('mistakes') },
       extract:  { cls: 'extract', ico: '🚁', run: () => {
+        const firstExtract = !Store.day().flags.extracted;
         Store.day().flags.extracted = true;
         Store.save();
+        if (firstExtract && curWeapon().id === 'pkm' && window.Pet && Pet.addOrbs) {
+          Pet.addOrbs(5, '🔥 PKM 巅峰火力全图撤离奖励');
+        }
         UI.celebrateExtract('全战区 4 大地图', Points.todayPoints());
         go('home');
       } }
@@ -7667,7 +7739,7 @@ ${recentChat}
         <div class="q-head"><span>${subTag(q.subject)}${q.isOlympiad ? '<span class="pill orange" style="margin-left:4px">🧠 奥数思维</span>' : (q.isAhead ? '<span class="pill" style="margin-left:4px">🚀 超前侦察</span>' : '')}</span><span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
         ${q.hint ? `<div class="q-hint-box">${esc(q.hint)}</div>` : ''}
         <div class="q-stem">${esc(q.q)}</div>
-        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : ''}
+        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : (curWeapon().id === 'awm' && !Store.day().flags.awmHintUsed ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small orange" id="qAwmHint">🎯 AWM 狙击提示（今日剩 1 次）</button></div>` : '')}
         ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
         ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
           : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
@@ -7681,6 +7753,17 @@ ${recentChat}
     </div>`;
     if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
     if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q, true);
+    if ($('#qAwmHint')) $('#qAwmHint').onclick = () => {
+      Store.day().flags.awmHintUsed = true;
+      Store.save();
+      const raw = String(q.hint || q.e || '仔细读题，圈出题目里的关键词和已知条件，一步一步验算！');
+      const tip = raw.replace(/答案[是为：:]\s*[^\s，。！；]+/g, '（自己算一算答案吧！）');
+      UI.modal(`<h3>🎯 AWM 狙击提示镜 · 教官思路点拨</h3>
+        <div class="card" style="background:#fefce8;border-color:#facc15;font-size:15px;line-height:1.7;margin:12px 0">${esc(tip)}</div>
+        <div class="muted" style="font-size:12px">提示：今日 AWM 免费狙击点拨已使用（明天自动刷新），试着根据思路自己选出正确答案吧！</div>
+        <div style="text-align:right;margin-top:14px"><button class="btn green" onclick="UI.close()">明白了，继续答题</button></div>`);
+      const b = $('#qAwmHint'); if (b) b.remove();
+    };
     v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
       const picked = q.o[Number(el.dataset.o)];
       session.answers[q.id] = picked;
@@ -8071,7 +8154,7 @@ ${recentChat}
     }
     if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
     Store.save();
-    // 2. 补发积分与学习糖果
+    // 2. 补发积分与能量球
     Points.award('mistakeFix', Points.val('mistakeFix'), '家长改判纠错补分');
     // 3. 静默上报腾讯云 _feedback_log 纠错库，持续优化题库与 AI 批改准确率
     try {
@@ -8091,7 +8174,7 @@ ${recentChat}
         }
       }));
     } catch (e) {}
-    UI.toast('✅ 已改判为对（移出错题并补分+糖果），并已上报云端纠错库！', 'points');
+    UI.toast('✅ 已改判为对（移出错题并补分+能量球），并已上报云端纠错库！', 'points');
     if (info.onDone) info.onDone();
   }
 

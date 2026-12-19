@@ -14,11 +14,11 @@
     { id: 'weilong',  name: '威龙 · 王宇昊',   img: 'assets/delta/op_weilong.jpg',  desc: '突击干员 · 动力推进' }
   ];
   const ARMORY = [
-    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',       desc: '零号列兵标配 · 全能突击主武器', fire: 76, acc: 80, mob: 84 },
-    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg?v=2', desc: '突击下士解锁 (3分) · 超高射速', fire: 72, acc: 74, mob: 96 },
-    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg?v=2',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', fire: 90, acc: 86, mob: 76 },
-    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg?v=2',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', fire: 99, acc: 98, mob: 62 },
-    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', fire: 96, acc: 82, mob: 58 }
+    { id: 'm4a1',   name: 'M4A1 战术突击步枪',   min: 0,   img: 'assets/delta/gun_m4a1.jpg',       desc: '零号列兵标配 · 全能突击主武器', skill: '🔫 均衡补给：每日签到额外 +1 🔮能量球', fire: 76, acc: 80, mob: 84 },
+    { id: 'vector', name: 'Vector 维克托冲锋枪', min: 3,   img: 'assets/delta/gun_vector.jpg?v=2', desc: '突击下士解锁 (3分) · 超高射速', skill: '⚡ 极速连射：口算/英语复读额外 +1 🔮能量球', fire: 72, acc: 74, mob: 96 },
+    { id: 'm7',     name: 'M7 全威力战斗步枪',   min: 20,  img: 'assets/delta/gun_m7.jpg?v=2',     desc: '侦察上士解锁 (20分) · 6.8mm重火力', skill: '🛡️ 精准排雷：错题排雷每清 3 题额外 +1 🔮能量球', fire: 90, acc: 86, mob: 76 },
+    { id: 'awm',    name: 'AWM 战术狙击步枪',    min: 35,  img: 'assets/delta/gun_awm.jpg?v=2',    desc: '行动少尉解锁 (35分) · .338一枪定乾坤', skill: '🎯 狙击提示镜：每日 1 次免费思路点拨 + 满分额外 +2 🔮', fire: 99, acc: 98, mob: 62 },
+    { id: 'pkm',    name: 'PKM 通用机枪 · 典藏', min: 110, img: 'assets/delta/gun_pkm.jpg?v=2',    desc: '指挥少校解锁 (110分) · 巅峰火力压制', skill: '🔥 巅峰火力：4 图全通撤离额外狂掉 +5 🔮能量球', fire: 96, acc: 82, mob: 58 }
   ];
   const DELTA_MAPS = [
     { id: 'dam',     stars: '⭐',     name: '零号大坝', img: 'assets/delta/maps/map_dam.jpg',     desc: 'Lv.1 入门基础区 · 巩固本单元核心考点' },
@@ -54,6 +54,7 @@
     const wid = Store.state.profile.weapon;
     return unlocked.find(g => g.id === wid) || unlocked[unlocked.length - 1] || ARMORY[0];
   }
+  window.getEquippedWeaponId = () => curWeapon().id;
 
   let parentUnlocked = false;
   let activeTimer = null;
@@ -117,6 +118,7 @@
             <div class="gun-card-body">
               <div class="gun-name">${eq === g.id ? '✅ 已装备 · ' : (unlocked ? '🔓 点击装备 · ' : '🔒 ')}${esc(g.name)}</div>
               <div class="gun-meta">${esc(g.desc)}</div>
+              <div style="font-size:11.5px;color:#059669;font-weight:800;margin-top:4px">${esc(g.skill || '')}</div>
             </div></div>`;
         }).join('')}</div>
         <div style="text-align:right;margin-top:14px"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
@@ -634,8 +636,12 @@
       exam:     { cls: 'school',  ico: '📝', run: () => go('exam') },
       mistakes: { cls: 'special', ico: '💣', run: () => go('mistakes') },
       extract:  { cls: 'extract', ico: '🚁', run: () => {
+        const firstExtract = !Store.day().flags.extracted;
         Store.day().flags.extracted = true;
         Store.save();
+        if (firstExtract && curWeapon().id === 'pkm' && window.Pet && Pet.addOrbs) {
+          Pet.addOrbs(5, '🔥 PKM 巅峰火力全图撤离奖励');
+        }
         UI.celebrateExtract('全战区 4 大地图', Points.todayPoints());
         go('home');
       } }
@@ -1121,7 +1127,7 @@
         <div class="q-head"><span>${subTag(q.subject)}${q.isOlympiad ? '<span class="pill orange" style="margin-left:4px">🧠 奥数思维</span>' : (q.isAhead ? '<span class="pill" style="margin-left:4px">🚀 超前侦察</span>' : '')}</span><span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
         ${q.hint ? `<div class="q-hint-box">${esc(q.hint)}</div>` : ''}
         <div class="q-stem">${esc(q.q)}</div>
-        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : ''}
+        ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : (curWeapon().id === 'awm' && !Store.day().flags.awmHintUsed ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small orange" id="qAwmHint">🎯 AWM 狙击提示（今日剩 1 次）</button></div>` : '')}
         ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
         ${q.t === 'c' ? `<div class="q-options">${q.o.map((o, i) => `<div class="q-opt ${ans === o ? 'selected' : ''}" data-o="${i}">${'ABCDEF'[i]}. ${esc(o)}</div>`).join('')}</div>`
           : `<input class="q-input" id="qInput" placeholder="在这里输入答案" value="${esc(ans || '')}" autocomplete="off">
@@ -1135,6 +1141,17 @@
     </div>`;
     if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
     if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q, true);
+    if ($('#qAwmHint')) $('#qAwmHint').onclick = () => {
+      Store.day().flags.awmHintUsed = true;
+      Store.save();
+      const raw = String(q.hint || q.e || '仔细读题，圈出题目里的关键词和已知条件，一步一步验算！');
+      const tip = raw.replace(/答案[是为：:]\s*[^\s，。！；]+/g, '（自己算一算答案吧！）');
+      UI.modal(`<h3>🎯 AWM 狙击提示镜 · 教官思路点拨</h3>
+        <div class="card" style="background:#fefce8;border-color:#facc15;font-size:15px;line-height:1.7;margin:12px 0">${esc(tip)}</div>
+        <div class="muted" style="font-size:12px">提示：今日 AWM 免费狙击点拨已使用（明天自动刷新），试着根据思路自己选出正确答案吧！</div>
+        <div style="text-align:right;margin-top:14px"><button class="btn green" onclick="UI.close()">明白了，继续答题</button></div>`);
+      const b = $('#qAwmHint'); if (b) b.remove();
+    };
     v.querySelectorAll('.q-opt').forEach(el => el.onclick = () => {
       const picked = q.o[Number(el.dataset.o)];
       session.answers[q.id] = picked;
@@ -1525,7 +1542,7 @@
     }
     if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
     Store.save();
-    // 2. 补发积分与学习糖果
+    // 2. 补发积分与能量球
     Points.award('mistakeFix', Points.val('mistakeFix'), '家长改判纠错补分');
     // 3. 静默上报腾讯云 _feedback_log 纠错库，持续优化题库与 AI 批改准确率
     try {
@@ -1545,7 +1562,7 @@
         }
       }));
     } catch (e) {}
-    UI.toast('✅ 已改判为对（移出错题并补分+糖果），并已上报云端纠错库！', 'points');
+    UI.toast('✅ 已改判为对（移出错题并补分+能量球），并已上报云端纠错库！', 'points');
     if (info.onDone) info.onDone();
   }
 
