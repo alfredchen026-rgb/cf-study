@@ -329,6 +329,33 @@
             <button type="button" class="p-btn primary" id="saveSet" style="width:100%;margin-top:4px">保存全部设置</button>
           </div>
 
+          <details class="p-card" style="padding:14px 16px">
+            <summary style="cursor:pointer;font-size:15px;font-weight:700;user-select:none">🤖 连接家庭管家（HomeMind 协议 v1.0 · P0）</summary>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+              <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
+                允许客厅 K70 Pro 上的 HomeMind 只读查看今日主线进度与作业状态（绝不泄露照片、声纹、PIN 与密钥，且管家不能改分或替孩子打勾）。
+              </div>
+              <label class="p-field">HomeMind 服务端地址（已配置 assistant-v1 后填写）
+                <input class="p-input" id="hmBaseUrl" value="${esc(localStorage.getItem('hm_base_url') || 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/assistant-v1')}" placeholder="https://.../assistant-v1">
+              </label>
+              <div class="p-grid-2">
+                <label class="p-field">独立管理口令（非本地PIN）
+                  <input class="p-input" type="password" id="hmAdminPwd" placeholder="输入已初始化的管理口令">
+                </label>
+                <label class="p-field">授权孩子
+                  <select class="p-select" id="hmChildSel">
+                    ${Store.getChildren().map(ch => `<option value="${esc(ch.id)}">${esc(ch.name)} (${esc(ch.id)})</option>`).join('')}
+                  </select>
+                </label>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="p-btn sm primary" id="hmPairBtn">🔗 生成 5 分钟配对码</button>
+                <button type="button" class="p-btn sm soft-blue" id="hmListGrantsBtn">📋 查看已连设备</button>
+              </div>
+              <div id="hmOutBox" style="font-size:12.5px;color:#0f172a"></div>
+            </div>
+          </details>
+
           <details class="p-fold">
             <summary><span style="font-size:14px;font-weight:700">积分单价微调</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div class="p-grid-2" style="margin-top:12px">
@@ -674,6 +701,69 @@
         render();
       } else {
         UI.toast('当前已是默认目录');
+      }
+    };
+
+    // HomeMind P0 连接家庭管家：独立管理口令登录 -> 签发一次性 128 位配对码 / 查看与撤销设备
+    const getHmOwnerToken = async () => {
+      const base = ($('#hmBaseUrl') ? $('#hmBaseUrl').value.trim() : '').replace(/\/+$/, '');
+      const pwd = $('#hmAdminPwd') ? $('#hmAdminPwd').value : '';
+      const fc = Store.getFamilyCode();
+      if (!base || !fc || !pwd) throw new Error('请先填写家庭码、服务端地址和独立管理口令');
+      localStorage.setItem('hm_base_url', base);
+      const r = await fetch(base + '/owner/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ familyCode: fc, adminPassword: pwd })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ownerToken) throw new Error((d.error && d.error.code) || ('登录失败 HTTP ' + r.status));
+      return { base, ownerToken: d.ownerToken };
+    };
+    if ($('#hmPairBtn')) $('#hmPairBtn').onclick = async () => {
+      const box = $('#hmOutBox');
+      if (box) box.textContent = '⏳ 正在向 assistant-v1 申请一次性配对码…';
+      try {
+        const { base, ownerToken } = await getHmOwnerToken();
+        const subjectId = $('#hmChildSel') ? $('#hmChildSel').value : 'c1';
+        const r = await fetch(base + '/pairings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ownerToken },
+          body: JSON.stringify({ appId: 'cn.jiaoxueruanj.study', subjectId, scopes: ['study.today:read'] })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.pairingCode) throw new Error((d.error && d.error.code) || ('生成失败 HTTP ' + r.status));
+        if (box) box.innerHTML = `<div style="padding:10px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7">
+          <b>✅ 配对码已生成（5 分钟内有效，仅可用 1 次）：</b>
+          <div style="font-family:monospace;font-size:15px;font-weight:900;margin:6px 0;word-break:break-all">${esc(d.pairingCode)}</div>
+          <div style="font-size:11.5px;color:#065f46">请在 K70 Pro 上的 HomeMind 中粘贴或扫码完成连接（权限：仅只读今日主线与作业状态）。</div>
+        </div>`;
+      } catch (err) {
+        if (box) box.textContent = '❌ ' + (err && err.message ? err.message : '请求失败');
+      }
+    };
+    if ($('#hmListGrantsBtn')) $('#hmListGrantsBtn').onclick = async () => {
+      const box = $('#hmOutBox');
+      if (box) box.textContent = '⏳ 正在查询已授权设备…';
+      try {
+        const { base, ownerToken } = await getHmOwnerToken();
+        const r = await fetch(base + '/grants', { headers: { 'Authorization': 'Bearer ' + ownerToken } });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error((d.error && d.error.code) || ('查询失败 HTTP ' + r.status));
+        const list = Array.isArray(d.grants) ? d.grants : [];
+        if (!list.length) { if (box) box.textContent = '当前没有已连接的家庭管家设备。'; return; }
+        if (box) box.innerHTML = list.map(g => `<div class="p-list-item">
+          <div><b>${esc(g.deviceName)}</b> <span style="font-size:11.5px;color:var(--p-muted)">(${esc(g.subjectId)} · ${esc((g.scopes || []).join(','))})</span></div>
+          <button type="button" class="p-btn sm soft-red" data-hm-revoke="${esc(g.grantId)}">撤销授权</button>
+        </div>`).join('');
+        box.querySelectorAll('[data-hm-revoke]').forEach(btn => btn.onclick = async () => {
+          const gid = btn.dataset.hmRevoke;
+          const dr = await fetch(base + '/grants/' + encodeURIComponent(gid), { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + ownerToken } });
+          if (dr.status === 204) { UI.toast('✅ 已立即撤销该设备授权'); btn.closest('.p-list-item').remove(); }
+          else UI.toast('❌ 撤销失败 HTTP ' + dr.status);
+        });
+      } catch (err) {
+        if (box) box.textContent = '❌ ' + (err && err.message ? err.message : '查询失败');
       }
     };
 

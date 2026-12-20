@@ -5940,16 +5940,16 @@ ${recentChat}
     ['sr_whale',     '🐋', '蓝鲸',       '地球最大',   68, 86, 70, 96, '蓝鲸是地球史上最大的动物，心跳每分钟最低只有 2 次！', 'assets/pet/cards/sr_whale.png'],
     ['sr_shark',     '🦈', '大白鲨',     '深海猎手',   94, 66, 62, 72, '大白鲨嗅觉极敏锐，且牙齿掉了一排后面新牙会立刻顶上！', 'assets/pet/cards/sr_shark.png'],
     ['sr_eagle',     '🦅', '金雕',       '天空王者',   88, 56, 82, 64, '金雕视力是人类数倍，能在几千米高空发现草丛里的小兔！', 'assets/pet/cards/sr_eagle.png'],
-    ['sr_wolf',      '🐺', '灰狼',       '荒野团队',   82, 64, 76, 70, '狼群非常讲究团队配合，靠嚎叫声在几公里外互相联络！'],
-    ['sr_leopard',   '🐆', '雪豹',       '雪山之王',   88, 60, 74, 66, '雪豹长尾巴几乎和身体一样长，跳跃时用来精准保持平衡！'],
-    ['sr_rhino',     '🦏', '白犀牛',     '重甲冲锋',   78, 94, 48, 88, '犀牛角其实不是骨头，而是由角蛋白紧密压实长成的！'],
+    ['sr_wolf',      '🐺', '灰狼',       '荒野团队',   82, 64, 76, 70, '狼群非常讲究团队配合，靠嚎叫声在几公里外互相联络！', 'assets/pet/cards/sr_wolf.png'],
+    ['sr_leopard',   '🐆', '雪豹',       '雪山之王',   88, 60, 74, 66, '雪豹长尾巴几乎和身体一样长，跳跃时用来精准保持平衡！', 'assets/pet/cards/sr_leopard.png'],
+    ['sr_rhino',     '🦏', '白犀牛',     '重甲冲锋',   78, 94, 48, 88, '犀牛角其实不是骨头，而是由角蛋白紧密压实长成的！', 'assets/pet/cards/sr_rhino.png'],
     ['sr_hippo',     '🦛', '河马',       '河道巨兽',   76, 84, 52, 92, '河马皮肤会分泌淡红色防晒汗液，别看胖，短跑比人还快！'],
     ['sr_gorilla',   '🦍', '银背大猩猩', '雨林守护',   84, 82, 74, 82, '大猩猩其实性格温和，主要吃植物，还会用简单手势交流！'],
-    ['sr_orangutan', '🦧', '红毛猩猩',   '树冠智者',   64, 68, 88, 72, '红毛猩猩臂展超过 2 米，几乎一生都生活在热带雨林树冠上！'],
-    ['sr_camel',     '🐪', '双峰驼',     '沙漠之舟',   58, 76, 64, 94, '骆驼驼峰里装的不是水而是脂肪，眼睫毛双层能挡风沙！'],
-    ['sr_bison',     '🦬', '美洲野牛',   '草原铁壁',   80, 86, 52, 86, '野牛冬天会用大脑袋铲开厚厚积雪，寻找底下枯草充饥！'],
-    ['sr_moose',     '🫎', '驼鹿',       '林海巨角',   76, 74, 62, 84, '驼鹿是世界上体型最大的鹿科动物，还特别擅长潜水吃水草！'],
-    ['sr_croc',      '🐊', '扬子鳄',     '活化石',     86, 88, 54, 72, '扬子鳄是中国特有珍稀动物，已在地球生存了两亿多年！'],
+    ['sr_orangutan', '🦧', '红毛猩猩',   '树冠智者',   64, 68, 88, 72, '红毛猩猩臂展超过 2 米，几乎一生都生活在热带雨林树冠上！', 'assets/pet/cards/sr_orangutan.png'],
+    ['sr_camel',     '🐪', '双峰驼',     '沙漠之舟',   58, 76, 64, 94, '骆驼驼峰里装的不是水而是脂肪，眼睫毛双层能挡风沙！', 'assets/pet/cards/sr_camel.png'],
+    ['sr_bison',     '🦬', '美洲野牛',   '草原铁壁',   80, 86, 52, 86, '野牛冬天会用大脑袋铲开厚厚积雪，寻找底下枯草充饥！', 'assets/pet/cards/sr_bison.png'],
+    ['sr_moose',     '🫎', '驼鹿',       '林海巨角',   76, 74, 62, 84, '驼鹿是世界上体型最大的鹿科动物，还特别擅长潜水吃水草！', 'assets/pet/cards/sr_moose.png'],
+    ['sr_croc',      '🐊', '扬子鳄',     '活化石',     86, 88, 54, 72, '扬子鳄是中国特有珍稀动物，已在地球生存了两亿多年！', 'assets/pet/cards/sr_croc.png'],
     ['sr_peacock',   '🦚', '蓝孔雀',     '百鸟霓裳',   56, 58, 90, 64, '开屏的都是雄孔雀，羽毛上的眼状斑纹靠光线折射闪耀！'],
     ['sr_octopus',   '🐙', '拟态章鱼',   '深海变装',   66, 56, 96, 64, '章鱼有 3 颗心脏和 9 个大脑，还会瞬间变色伪装成礁石！'],
     ['sr_seal',      '🦭', '斑海豹',     '冰海萌将',   60, 74, 70, 78, '海豹潜水时能把心跳降到每分钟几下，一口气在水下待半小时！'],
@@ -8897,6 +8897,9 @@ ${recentChat}
         const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
         const firstLine = String(fb || '').split(/\n/)[0] || '';
         const allRight = !mismatch && /全对|全部正确|完全正确/.test(firstLine);
+        const hasErr = !mismatch && !allRight && /部分错误|错题|有[1-9一二两三四五]道|需要修改|漏题/.test(fb);
+        item.verdict = mismatch ? 'mismatch' : (allRight ? 'all_right' : (hasErr ? 'needs_correction' : 'submitted'));
+        item.updatedAt = Date.now();
         if (allRight) {
           item.done = true;
           if (isExtra) Points.extraTaskDone(Store.today(), item.id, item.text);
@@ -8936,12 +8939,12 @@ ${recentChat}
     v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
       const it = plan.school.find(x => x.id === b.dataset.passSchool);
       if (!it) return;
-      askPin(() => { it.done = true; Store.save(); Points.checkSchoolPlan(Store.today()); go('homework'); });
+      askPin(() => { it.done = true; it.verdict = 'parent_confirmed'; it.updatedAt = Date.now(); Store.save(); Points.checkSchoolPlan(Store.today()); go('homework'); });
     });
     v.querySelectorAll('[data-pass-extra]').forEach(b => b.onclick = () => {
       const it = plan.extra.find(x => x.id === b.dataset.passExtra);
       if (!it) return;
-      askPin(() => { it.done = true; Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
+      askPin(() => { it.done = true; it.verdict = 'parent_confirmed'; it.updatedAt = Date.now(); Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
     });
     v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => {
       const act = b.dataset.goAct, sub = b.dataset.goSub;

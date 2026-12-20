@@ -1088,6 +1088,9 @@
         const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
         const firstLine = String(fb || '').split(/\n/)[0] || '';
         const allRight = !mismatch && /全对|全部正确|完全正确/.test(firstLine);
+        const hasErr = !mismatch && !allRight && /部分错误|错题|有[1-9一二两三四五]道|需要修改|漏题/.test(fb);
+        item.verdict = mismatch ? 'mismatch' : (allRight ? 'all_right' : (hasErr ? 'needs_correction' : 'submitted'));
+        item.updatedAt = Date.now();
         if (allRight) {
           item.done = true;
           if (isExtra) Points.extraTaskDone(Store.today(), item.id, item.text);
@@ -1127,12 +1130,12 @@
     v.querySelectorAll('[data-pass-school]').forEach(b => b.onclick = () => {
       const it = plan.school.find(x => x.id === b.dataset.passSchool);
       if (!it) return;
-      askPin(() => { it.done = true; Store.save(); Points.checkSchoolPlan(Store.today()); go('homework'); });
+      askPin(() => { it.done = true; it.verdict = 'parent_confirmed'; it.updatedAt = Date.now(); Store.save(); Points.checkSchoolPlan(Store.today()); go('homework'); });
     });
     v.querySelectorAll('[data-pass-extra]').forEach(b => b.onclick = () => {
       const it = plan.extra.find(x => x.id === b.dataset.passExtra);
       if (!it) return;
-      askPin(() => { it.done = true; Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
+      askPin(() => { it.done = true; it.verdict = 'parent_confirmed'; it.updatedAt = Date.now(); Store.save(); Points.extraTaskDone(Store.today(), it.id, it.text); go('homework'); });
     });
     v.querySelectorAll('[data-go-act]').forEach(b => b.onclick = () => {
       const act = b.dataset.goAct, sub = b.dataset.goSub;
