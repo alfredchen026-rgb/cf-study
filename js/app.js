@@ -641,6 +641,7 @@
         const firstExtract = !Store.day().flags.extracted;
         Store.day().flags.extracted = true;
         Store.save();
+        if (firstExtract) Points.extractDone();
         if (firstExtract && curWeapon().id === 'pkm' && window.Pet && Pet.addOrbs) {
           Pet.addOrbs(5, '🔥 PKM 巅峰火力全图撤离奖励');
         }
@@ -959,7 +960,7 @@
       <div class="card" id="hwSecSchool" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
-          ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+' + fmt(Points.val('schoolHwAll')) + '）</span>'}
+          ${schoolAllDone ? '<span class="pill green">✅ 全部完成（每项 +' + fmt(Points.val('schoolHwItem')) + ' + 全清 +' + fmt(Points.val('schoolHwAll')) + '）</span>' : '<span class="pill orange">每做 1 项 +' + fmt(Points.val('schoolHwItem')) + '，全清再 +' + fmt(Points.val('schoolHwAll')) + '</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">支持<b>连拍多张</b>（如试卷正反面、多页作业、或附拍课本原页对照），全部拍完后再点<b>「✅ 拍完了，一键审核」</b>统一批改！</div>
         ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
@@ -981,7 +982,7 @@
     const planHtml = `${schoolCardHtml}
       <div class="card" style="border-top:4px solid #8b5cf6;margin-bottom:18px;${schoolAllDone ? '' : 'opacity:.72'}">
         <div class="row space">
-          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，上限 ${fmt(Points.val('extraHwCap'))} 分）</h2>
+          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，不封顶做得多拿得多）</h2>
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可连拍多页后点「✅ 拍完了，一键审核」（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外积分！'}</div>
@@ -1315,11 +1316,14 @@
     if (s.mode === 'exam') {
       got = Points.examSubmitted(s.paperId, s.subject, score, s.title);
       scoreText = score + ' 分';
-      if (score <= 90) extraTip = '考卷需高于 90 分（91 分起）才有赏金，看看错题讲解，下次冲刺 95+ / 100 分！';
+      if (score >= 80 && score <= 90) extraTip = '👏 认真作答已领努力奖 +' + fmt(Points.val('examEffort')) + ' 分！继续冲刺 91+ / 100 分赏金更高哦！';
+      else if (score < 80) extraTip = '看看错题讲解，下次冲刺 80+ 拿努力奖、91+ 拿高额阶梯赏金！';
     }
     if (s.mode === 'mistake') {
-      results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
-      if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
+      let fixedNow = 0;
+      results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); fixedNow++; });
+      if (fixedNow > 0 && Store.state.mistakes.length === 0) got = Points.round2(got + Points.checkMistakesCleared());
+      else if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
       Store.save();
     }
     if (s.mode === 'mapop') {
@@ -1647,7 +1651,7 @@
   routes.mistakes = v => {
     const list = Store.state.mistakes;
     v.innerHTML = `<h1>💣 错题排雷本</h1>
-      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（每日上限 ${fmt(Points.val('mistakeFixCap'))} 分）。</div>
+      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（不封顶），全部清零再奖 +${fmt(Points.val('mistakeClear'))} 分！</div>
       ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键全量排雷（共 ${list.length} 题）</button></div>
       ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><button class="btn small ghost" data-fix-m="${mi}" style="color:#d97706">🛠️ 判错了？家长改判</button><span class="muted">${m.date}</span></div></div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
@@ -1680,7 +1684,7 @@
       const r = R[k];
       const pts = r.tiers
         ? r.tiers.map(t => (k === 'streak' ? t[0] + '天' : k === 'oral' ? t[0] + '题' : t[0] + '%') + '→' + fmt(t[1])).join('，')
-        : (k.endsWith('Cap') ? '每日上限 ' + fmt(Points.val(k)) : '+' + fmt(Points.val(k)));
+        : (k.endsWith('Cap') ? (Points.val(k) >= 50 ? '不封顶' : '每日上限 ' + fmt(Points.val(k))) : '+' + fmt(Points.val(k)));
       return `<tr><td><b>${r.name}</b></td><td style="color:#ea580c;font-weight:bold">${pts}</td><td class="muted">${r.desc}</td></tr>`;
     }).join('');
     v.innerHTML = `<h1>💰 积分与军衔</h1>

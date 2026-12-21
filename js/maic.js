@@ -1078,8 +1078,16 @@
       document.getElementById('chalkReplay').onclick = () => { playStepSpeech(); };
       document.getElementById('chalkNext').onclick = () => {
         clearAnimTimer();
-        if (idx < steps.length - 1) { idx++; interactiveState = {}; drawStep(); }
-        else { idx = 0; interactiveState = {}; drawStep(); }
+        if (idx < steps.length - 1) {
+          idx++;
+          interactiveState = {};
+          if (idx === steps.length - 1 && window.Points && Points.maicLessonDone) {
+            Points.maicLessonDone(script.title || 'lesson', script.title || '互动微课');
+          }
+          drawStep();
+        } else {
+          idx = 0; interactiveState = {}; drawStep();
+        }
       };
 
       // 交互白板事件：分数切分实验盘
@@ -1208,6 +1216,7 @@ ${recentChat}
           if (!qaPanel) return;
           qaHistory.push({ role: 'a', text: ans || '好问题！把这一步再对照白板慢慢看一遍就明白啦！', points: pts });
           if (wRep) qaHistory.push({ role: 'w', text: wRep });
+          if (window.Points && Points.maicAsked) Points.maicAsked(qTxt);
           qaPanel = { loading: false, history: qaHistory.slice(), lastSay: ans, lastWolf: wRep };
           drawStep(true);
           const h2 = document.getElementById('maicQaHist');

@@ -209,10 +209,11 @@
       p.focusMins += focusTotalMin;
       p.snacks += 2;
       p.intimacy += 15;
+      const fPts = (window.Points && Points.focusDone) ? Points.focusDone(focusTotalMin) : 0;
       if (window.Store) Store.save();
       if (window.SoundFX && SoundFX.success) SoundFX.success();
-      if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 2 颗能量球 + 15 亲密度', 'points');
-      sayBubble('🎉 专注伴读完成！奖励你 2 颗能量球，继续攒能量球抽卡吧！', 5500);
+      if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 ' + (fPts > 0 ? ('+' + fPts.toFixed(2) + ' 分 + ') : '') + '2 颗能量球 + 15 亲密度', 'points');
+      sayBubble('🎉 专注伴读完成！奖励你 ' + (fPts > 0 ? ('+' + fPts.toFixed(2) + ' 分和 ') : '') + '2 颗能量球！', 5500);
     }
     focusRemainSec = 0;
     focusTotalMin = 0;

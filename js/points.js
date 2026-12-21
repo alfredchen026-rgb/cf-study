@@ -17,20 +17,28 @@
     perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 ≥ 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
     earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 ≥ 95%）' },
     weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 ≥ 95%' },
-    examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：≤90 分为 0 分；91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
+    examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
+    examEffort:      { name: '考卷认真作答努力奖（80~90分）', value: 0.20, desc: '首次考卷得分 80~90 分发放努力奖 +0.20 分，鼓励认真作答' },
     examPerfect:     { name: '考卷 100 分额外奖励', value: 1.00, desc: '首次考卷获得 100 分：基础 2.00 + 额外满分奖励 1.00 = 3.00 元' },
     examImprove:     { name: '考卷进步奖', value: 0.50, desc: '同科考卷首次得分 > 90 分且比上次提高 10 分及以上' },
     examRetryPass:   { name: '考卷订正达标', value: 0.20, desc: '首次未达 95 分的考卷，订正重考首次达到 95 分以上（每卷一次）' },
     repeat:          { name: '英语复读准确率', tiers: [[90, 0.05], [75, 0.03], [60, 0.01]], desc: '每句跟读准确率 90%+/75%+/60%+（每句每天按最高分计）' },
-    repeatCap:       { name: '英语复读每日上限', value: 0.20, desc: '英语复读每天最多获得的积分' },
-    mistakeFix:      { name: '错题订正', value: 0.02, desc: '在错题本中重做并答对一道错题' },
-    mistakeFixCap:   { name: '错题订正每日上限', value: 0.10, desc: '错题订正每天最多获得的积分' },
+    repeatCap:       { name: '英语复读每日上限', value: 0.60, desc: '英语复读每天最多获得的积分（覆盖全部 10 句主线 + 额外多读）' },
+    mistakeFix:      { name: '错题订正', value: 0.02, desc: '在错题本中重做并答对一道错题（不设封顶，排得越多拿得越多）' },
+    mistakeFixCap:   { name: '错题订正每日上限', value: 99, desc: '不设封顶，错多少排多少全额给分' },
+    mistakeClear:    { name: '错题排雷全部清零奖', value: 0.10, desc: '将错题排雷本中全部错题清零后额外奖励' },
     oral:            { name: '口算挑战', tiers: [[15, 0.15], [10, 0.10], [5, 0.05]], desc: '60 秒口算答对 5/10/15 题（照顾平板输入耗时，每天按最高档发一次）' },
     oralRecord:      { name: '口算新纪录', value: 0.20, desc: '打破自己的口算最高纪录' },
     recite:          { name: '背诵打卡', value: 0.20, desc: '古诗/课文背诵，家长确认后发放' },
-    schoolHwAll:     { name: '学校钉钉作业全完成', value: 0.30, desc: '当天学校布置的全部作业完成后发放，并解锁课外作业清单' },
-    extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务奖励' },
-    extraHwCap:      { name: '课外拓展每日上限', value: 0.30, desc: '课外拓展作业每天最多获得的积分' },
+    schoolHwItem:    { name: '学校作业逐条完成', value: 0.05, desc: '每完成 1 项学校布置的作业立即奖 +0.05 分（做得多拿得多）' },
+    schoolHwAll:     { name: '学校钉钉作业全清奖', value: 0.20, desc: '当天学校布置的全部作业完成后额外发放，并解锁课外作业清单' },
+    extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务实发 +0.10 分（不设封顶）' },
+    extraHwCap:      { name: '课外拓展每日上限', value: 99, desc: '不设封顶，做得多拿得多' },
+    extractWin:      { name: '全图主线撤离终极大奖', value: 0.30, desc: '按顺序通关 4 张地图全部主线并撤离，每日首次实发 +0.30 分' },
+    maicLesson:      { name: '互动白板微课完课', value: 0.08, desc: '完整看完一节 6 幕互动微课或拍课本讲微课（每课每天 1 次）' },
+    maicAsk:         { name: '课堂主动举手追问', value: 0.03, desc: '在互动白板中主动向教官举手提问（每天前 3 次）' },
+    focus15:         { name: '番茄专注伴读（15分钟）', value: 0.05, desc: '桌宠 15 分钟专注学习计时完成（每天最多 3 次）' },
+    focus25:         { name: '番茄专注伴读（25分钟）', value: 0.10, desc: '桌宠 25 分钟深度专注计时完成（每天最多 3 次）' },
     mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 0.05 分~0.20 分，航天基地绝密为每日 1 题奥数 +0.20 分）' },
     parent:          { name: '家长奖惩', desc: '家长手动奖励或扣除' },
     redeem:          { name: '赏金兑换', desc: '在赏金商城兑换零花钱或奖励' }
@@ -360,6 +368,8 @@
         const calc = Points.calcExamPoints(score);
         if (calc.base > 0) {
           got = round2(got + Points.award('examStep', calc.base, `考卷一次得分 ${score} 分：${title}`));
+        } else if (score >= 80 && score <= 90) {
+          got = round2(got + Points.award('examEffort', val('examEffort'), `考卷认真作答努力奖（${score} 分）：${title}`));
         }
         if (calc.bonus > 0) {
           s.stats.perfectExams++;
@@ -397,9 +407,24 @@
     },
     mistakeFixed() {
       const s = S(); s.stats.fixed++; Store.save();
-      const left = round2(val('mistakeFixCap') - Points.todayPoints('mistakeFix'));
-      if (left <= 0) { Points.checkBadges(); return 0; }
-      return Points.award('mistakeFix', Math.min(val('mistakeFix'), left), '错题订正成功');
+      const cap = val('mistakeFixCap');
+      if (cap < 50) {
+        const left = round2(cap - Points.todayPoints('mistakeFix'));
+        if (left <= 0) { Points.checkBadges(); return 0; }
+        return Points.award('mistakeFix', Math.min(val('mistakeFix'), left), '错题订正成功');
+      }
+      return Points.award('mistakeFix', val('mistakeFix'), '错题订正成功');
+    },
+    checkMistakesCleared() {
+      const day = Store.day();
+      if (day.flags.mistakeClearAwarded) return 0;
+      if (Array.isArray(S().mistakes) && S().mistakes.length === 0) {
+        day.flags.mistakeClearAwarded = true;
+        day.flags.mistakesCleared = true;
+        Store.save();
+        return Points.award('mistakeClear', val('mistakeClear'), '💣 错题排雷本全部清零奖励');
+      }
+      return 0;
     },
     oralDone(count) {
       const s = S(), day = Store.day(); let got = 0;
@@ -418,25 +443,73 @@
     checkSchoolPlan(date) {
       const p = Store.plan(date);
       if (!p.school.length) return 0;
+      p.schoolItemAwarded = p.schoolItemAwarded || {};
+      let got = 0;
+      const itemPts = val('schoolHwItem');
+      p.school.forEach(x => {
+        if (x && x.done && !p.schoolItemAwarded[x.id]) {
+          p.schoolItemAwarded[x.id] = true;
+          got = round2(got + Points.award('schoolHwItem', itemPts, '🏫 完成学校作业：' + String(x.text || '').slice(0, 16)));
+        }
+      });
       const allDone = p.school.every(x => x.done);
       if (allDone && !p.schoolAwarded) {
         p.schoolAwarded = true;
         Store.save();
-        return Points.award('schoolHwAll', val('schoolHwAll'), '🏫 完成今日全部学校作业，解锁课外拓展清单');
+        got = round2(got + Points.award('schoolHwAll', val('schoolHwAll'), '🏫 今日学校作业全部清零奖，解锁课外拓展'));
+      } else if (got > 0) {
+        Store.save();
       }
-      return 0;
+      return got;
     },
     extraTaskDone(date, itemId, label) {
       const p = Store.plan(date);
       if (p.school.length && !p.school.every(x => x.done)) return 0; // 必须先完成学校作业
       p.extraAwarded = p.extraAwarded || {};
       if (p.extraAwarded[itemId]) return 0;
-      const left = round2(val('extraHwCap') - Points.todayPoints('extraHwItem'));
-      if (left <= 0) return 0;
-      const pts = round2(Math.min(val('extraHwItem'), left));
+      const cap = val('extraHwCap');
+      let pts = val('extraHwItem');
+      if (cap < 50) {
+        const left = round2(cap - Points.todayPoints('extraHwItem'));
+        if (left <= 0) return 0;
+        pts = round2(Math.min(pts, left));
+      }
       p.extraAwarded[itemId] = true;
       Store.save();
       return Points.award('extraHwItem', pts, '🚀 课外拓展完成：' + (label || '').slice(0, 18));
+    },
+    extractDone() {
+      const day = Store.day();
+      if (day.flags.extractAwarded) return 0;
+      day.flags.extractAwarded = true;
+      Store.save();
+      return Points.award('extractWin', val('extractWin'), '🚁 全战区 4 大地图主线通关撤离终极大奖');
+    },
+    maicLessonDone(lessonKey, title) {
+      const day = Store.day();
+      day.flags.maicLessons = day.flags.maicLessons || {};
+      const k = String(lessonKey || 'lesson').slice(0, 48);
+      if (day.flags.maicLessons[k]) return 0;
+      day.flags.maicLessons[k] = true;
+      Store.save();
+      return Points.award('maicLesson', val('maicLesson'), '🎬 完整听完互动白板微课：' + String(title || '').slice(0, 18));
+    },
+    maicAsked(qTxt) {
+      const day = Store.day();
+      const cnt = day.flags.maicAskCount || 0;
+      if (cnt >= 3) return 0;
+      day.flags.maicAskCount = cnt + 1;
+      Store.save();
+      return Points.award('maicAsk', val('maicAsk'), '🙋 互动微课主动举手追问（' + (cnt + 1) + '/3）');
+    },
+    focusDone(mins) {
+      const day = Store.day();
+      const cnt = day.flags.focusCount || 0;
+      if (cnt >= 3) return 0;
+      day.flags.focusCount = cnt + 1;
+      Store.save();
+      const rule = mins >= 25 ? 'focus25' : 'focus15';
+      return Points.award(rule, val(rule), '🍅 完成 ' + mins + ' 分钟专注伴读（' + (cnt + 1) + '/3）');
     },
     mapMissionDone(missionKey, title, reward, passed) {
       const day = Store.day();

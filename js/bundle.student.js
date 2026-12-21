@@ -2849,20 +2849,28 @@ BANK.science = {
     perfectHomework: { name: '单科作业全对', value: 0.05, desc: '作业完成率 ≥ 95% 时，每有一科全对额外 +0.05（4科全对 +0.20）' },
     earlyBird:       { name: '早鸟按时完成', value: 0.05, desc: '晚上 8 点前完成当天全部作业（完成率 ≥ 95%）' },
     weeklyFull:      { name: '全勤周奖励', value: 1.00, desc: '同一周（周一到周日）有 5 天作业完成率 ≥ 95%' },
-    examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：≤90 分为 0 分；91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
+    examStep:        { name: '考卷超90分每分奖励', value: 0.20, desc: '仅首次作答计分：91~99 分每高出 90 分 1 分奖 0.20（95分=1.00，99分=1.80）' },
+    examEffort:      { name: '考卷认真作答努力奖（80~90分）', value: 0.20, desc: '首次考卷得分 80~90 分发放努力奖 +0.20 分，鼓励认真作答' },
     examPerfect:     { name: '考卷 100 分额外奖励', value: 1.00, desc: '首次考卷获得 100 分：基础 2.00 + 额外满分奖励 1.00 = 3.00 元' },
     examImprove:     { name: '考卷进步奖', value: 0.50, desc: '同科考卷首次得分 > 90 分且比上次提高 10 分及以上' },
     examRetryPass:   { name: '考卷订正达标', value: 0.20, desc: '首次未达 95 分的考卷，订正重考首次达到 95 分以上（每卷一次）' },
     repeat:          { name: '英语复读准确率', tiers: [[90, 0.05], [75, 0.03], [60, 0.01]], desc: '每句跟读准确率 90%+/75%+/60%+（每句每天按最高分计）' },
-    repeatCap:       { name: '英语复读每日上限', value: 0.20, desc: '英语复读每天最多获得的积分' },
-    mistakeFix:      { name: '错题订正', value: 0.02, desc: '在错题本中重做并答对一道错题' },
-    mistakeFixCap:   { name: '错题订正每日上限', value: 0.10, desc: '错题订正每天最多获得的积分' },
+    repeatCap:       { name: '英语复读每日上限', value: 0.60, desc: '英语复读每天最多获得的积分（覆盖全部 10 句主线 + 额外多读）' },
+    mistakeFix:      { name: '错题订正', value: 0.02, desc: '在错题本中重做并答对一道错题（不设封顶，排得越多拿得越多）' },
+    mistakeFixCap:   { name: '错题订正每日上限', value: 99, desc: '不设封顶，错多少排多少全额给分' },
+    mistakeClear:    { name: '错题排雷全部清零奖', value: 0.10, desc: '将错题排雷本中全部错题清零后额外奖励' },
     oral:            { name: '口算挑战', tiers: [[15, 0.15], [10, 0.10], [5, 0.05]], desc: '60 秒口算答对 5/10/15 题（照顾平板输入耗时，每天按最高档发一次）' },
     oralRecord:      { name: '口算新纪录', value: 0.20, desc: '打破自己的口算最高纪录' },
     recite:          { name: '背诵打卡', value: 0.20, desc: '古诗/课文背诵，家长确认后发放' },
-    schoolHwAll:     { name: '学校钉钉作业全完成', value: 0.30, desc: '当天学校布置的全部作业完成后发放，并解锁课外作业清单' },
-    extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务奖励' },
-    extraHwCap:      { name: '课外拓展每日上限', value: 0.30, desc: '课外拓展作业每天最多获得的积分' },
+    schoolHwItem:    { name: '学校作业逐条完成', value: 0.05, desc: '每完成 1 项学校布置的作业立即奖 +0.05 分（做得多拿得多）' },
+    schoolHwAll:     { name: '学校钉钉作业全清奖', value: 0.20, desc: '当天学校布置的全部作业完成后额外发放，并解锁课外作业清单' },
+    extraHwItem:     { name: '课外拓展作业', value: 0.10, desc: '学校作业全部完成后，每完成 1 项课外拓展任务实发 +0.10 分（不设封顶）' },
+    extraHwCap:      { name: '课外拓展每日上限', value: 99, desc: '不设封顶，做得多拿得多' },
+    extractWin:      { name: '全图主线撤离终极大奖', value: 0.30, desc: '按顺序通关 4 张地图全部主线并撤离，每日首次实发 +0.30 分' },
+    maicLesson:      { name: '互动白板微课完课', value: 0.08, desc: '完整看完一节 6 幕互动微课或拍课本讲微课（每课每天 1 次）' },
+    maicAsk:         { name: '课堂主动举手追问', value: 0.03, desc: '在互动白板中主动向教官举手提问（每天前 3 次）' },
+    focus15:         { name: '番茄专注伴读（15分钟）', value: 0.05, desc: '桌宠 15 分钟专注学习计时完成（每天最多 3 次）' },
+    focus25:         { name: '番茄专注伴读（25分钟）', value: 0.10, desc: '桌宠 25 分钟深度专注计时完成（每天最多 3 次）' },
     mapOp:           { name: '战区拓展副本', value: 0.10, desc: '4 大战区机密/绝密拓展副本（按地图难度奖 0.05 分~0.20 分，航天基地绝密为每日 1 题奥数 +0.20 分）' },
     parent:          { name: '家长奖惩', desc: '家长手动奖励或扣除' },
     redeem:          { name: '赏金兑换', desc: '在赏金商城兑换零花钱或奖励' }
@@ -3192,6 +3200,8 @@ BANK.science = {
         const calc = Points.calcExamPoints(score);
         if (calc.base > 0) {
           got = round2(got + Points.award('examStep', calc.base, `考卷一次得分 ${score} 分：${title}`));
+        } else if (score >= 80 && score <= 90) {
+          got = round2(got + Points.award('examEffort', val('examEffort'), `考卷认真作答努力奖（${score} 分）：${title}`));
         }
         if (calc.bonus > 0) {
           s.stats.perfectExams++;
@@ -3229,9 +3239,24 @@ BANK.science = {
     },
     mistakeFixed() {
       const s = S(); s.stats.fixed++; Store.save();
-      const left = round2(val('mistakeFixCap') - Points.todayPoints('mistakeFix'));
-      if (left <= 0) { Points.checkBadges(); return 0; }
-      return Points.award('mistakeFix', Math.min(val('mistakeFix'), left), '错题订正成功');
+      const cap = val('mistakeFixCap');
+      if (cap < 50) {
+        const left = round2(cap - Points.todayPoints('mistakeFix'));
+        if (left <= 0) { Points.checkBadges(); return 0; }
+        return Points.award('mistakeFix', Math.min(val('mistakeFix'), left), '错题订正成功');
+      }
+      return Points.award('mistakeFix', val('mistakeFix'), '错题订正成功');
+    },
+    checkMistakesCleared() {
+      const day = Store.day();
+      if (day.flags.mistakeClearAwarded) return 0;
+      if (Array.isArray(S().mistakes) && S().mistakes.length === 0) {
+        day.flags.mistakeClearAwarded = true;
+        day.flags.mistakesCleared = true;
+        Store.save();
+        return Points.award('mistakeClear', val('mistakeClear'), '💣 错题排雷本全部清零奖励');
+      }
+      return 0;
     },
     oralDone(count) {
       const s = S(), day = Store.day(); let got = 0;
@@ -3250,25 +3275,73 @@ BANK.science = {
     checkSchoolPlan(date) {
       const p = Store.plan(date);
       if (!p.school.length) return 0;
+      p.schoolItemAwarded = p.schoolItemAwarded || {};
+      let got = 0;
+      const itemPts = val('schoolHwItem');
+      p.school.forEach(x => {
+        if (x && x.done && !p.schoolItemAwarded[x.id]) {
+          p.schoolItemAwarded[x.id] = true;
+          got = round2(got + Points.award('schoolHwItem', itemPts, '🏫 完成学校作业：' + String(x.text || '').slice(0, 16)));
+        }
+      });
       const allDone = p.school.every(x => x.done);
       if (allDone && !p.schoolAwarded) {
         p.schoolAwarded = true;
         Store.save();
-        return Points.award('schoolHwAll', val('schoolHwAll'), '🏫 完成今日全部学校作业，解锁课外拓展清单');
+        got = round2(got + Points.award('schoolHwAll', val('schoolHwAll'), '🏫 今日学校作业全部清零奖，解锁课外拓展'));
+      } else if (got > 0) {
+        Store.save();
       }
-      return 0;
+      return got;
     },
     extraTaskDone(date, itemId, label) {
       const p = Store.plan(date);
       if (p.school.length && !p.school.every(x => x.done)) return 0; // 必须先完成学校作业
       p.extraAwarded = p.extraAwarded || {};
       if (p.extraAwarded[itemId]) return 0;
-      const left = round2(val('extraHwCap') - Points.todayPoints('extraHwItem'));
-      if (left <= 0) return 0;
-      const pts = round2(Math.min(val('extraHwItem'), left));
+      const cap = val('extraHwCap');
+      let pts = val('extraHwItem');
+      if (cap < 50) {
+        const left = round2(cap - Points.todayPoints('extraHwItem'));
+        if (left <= 0) return 0;
+        pts = round2(Math.min(pts, left));
+      }
       p.extraAwarded[itemId] = true;
       Store.save();
       return Points.award('extraHwItem', pts, '🚀 课外拓展完成：' + (label || '').slice(0, 18));
+    },
+    extractDone() {
+      const day = Store.day();
+      if (day.flags.extractAwarded) return 0;
+      day.flags.extractAwarded = true;
+      Store.save();
+      return Points.award('extractWin', val('extractWin'), '🚁 全战区 4 大地图主线通关撤离终极大奖');
+    },
+    maicLessonDone(lessonKey, title) {
+      const day = Store.day();
+      day.flags.maicLessons = day.flags.maicLessons || {};
+      const k = String(lessonKey || 'lesson').slice(0, 48);
+      if (day.flags.maicLessons[k]) return 0;
+      day.flags.maicLessons[k] = true;
+      Store.save();
+      return Points.award('maicLesson', val('maicLesson'), '🎬 完整听完互动白板微课：' + String(title || '').slice(0, 18));
+    },
+    maicAsked(qTxt) {
+      const day = Store.day();
+      const cnt = day.flags.maicAskCount || 0;
+      if (cnt >= 3) return 0;
+      day.flags.maicAskCount = cnt + 1;
+      Store.save();
+      return Points.award('maicAsk', val('maicAsk'), '🙋 互动微课主动举手追问（' + (cnt + 1) + '/3）');
+    },
+    focusDone(mins) {
+      const day = Store.day();
+      const cnt = day.flags.focusCount || 0;
+      if (cnt >= 3) return 0;
+      day.flags.focusCount = cnt + 1;
+      Store.save();
+      const rule = mins >= 25 ? 'focus25' : 'focus15';
+      return Points.award(rule, val(rule), '🍅 完成 ' + mins + ' 分钟专注伴读（' + (cnt + 1) + '/3）');
     },
     mapMissionDone(missionKey, title, reward, passed) {
       const day = Store.day();
@@ -5437,8 +5510,16 @@ ${lessonHint ? lessonHint + '\n' : ''}
       document.getElementById('chalkReplay').onclick = () => { playStepSpeech(); };
       document.getElementById('chalkNext').onclick = () => {
         clearAnimTimer();
-        if (idx < steps.length - 1) { idx++; interactiveState = {}; drawStep(); }
-        else { idx = 0; interactiveState = {}; drawStep(); }
+        if (idx < steps.length - 1) {
+          idx++;
+          interactiveState = {};
+          if (idx === steps.length - 1 && window.Points && Points.maicLessonDone) {
+            Points.maicLessonDone(script.title || 'lesson', script.title || '互动微课');
+          }
+          drawStep();
+        } else {
+          idx = 0; interactiveState = {}; drawStep();
+        }
       };
 
       // 交互白板事件：分数切分实验盘
@@ -5567,6 +5648,7 @@ ${recentChat}
           if (!qaPanel) return;
           qaHistory.push({ role: 'a', text: ans || '好问题！把这一步再对照白板慢慢看一遍就明白啦！', points: pts });
           if (wRep) qaHistory.push({ role: 'w', text: wRep });
+          if (window.Points && Points.maicAsked) Points.maicAsked(qTxt);
           qaPanel = { loading: false, history: qaHistory.slice(), lastSay: ans, lastWolf: wRep };
           drawStep(true);
           const h2 = document.getElementById('maicQaHist');
@@ -6292,10 +6374,11 @@ ${recentChat}
       p.focusMins += focusTotalMin;
       p.snacks += 2;
       p.intimacy += 15;
+      const fPts = (window.Points && Points.focusDone) ? Points.focusDone(focusTotalMin) : 0;
       if (window.Store) Store.save();
       if (window.SoundFX && SoundFX.success) SoundFX.success();
-      if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 2 颗能量球 + 15 亲密度', 'points');
-      sayBubble('🎉 专注伴读完成！奖励你 2 颗能量球，继续攒能量球抽卡吧！', 5500);
+      if (window.UI) UI.toast('🍅 专注伴读 ' + focusTotalMin + ' 分钟完成！奖励 ' + (fPts > 0 ? ('+' + fPts.toFixed(2) + ' 分 + ') : '') + '2 颗能量球 + 15 亲密度', 'points');
+      sayBubble('🎉 专注伴读完成！奖励你 ' + (fPts > 0 ? ('+' + fPts.toFixed(2) + ' 分和 ') : '') + '2 颗能量球！', 5500);
     }
     focusRemainSec = 0;
     focusTotalMin = 0;
@@ -9254,6 +9337,7 @@ ${recentChat}
         const firstExtract = !Store.day().flags.extracted;
         Store.day().flags.extracted = true;
         Store.save();
+        if (firstExtract) Points.extractDone();
         if (firstExtract && curWeapon().id === 'pkm' && window.Pet && Pet.addOrbs) {
           Pet.addOrbs(5, '🔥 PKM 巅峰火力全图撤离奖励');
         }
@@ -9572,7 +9656,7 @@ ${recentChat}
       <div class="card" id="hwSecSchool" style="border-top:4px solid #0284c7;margin-bottom:16px">
         <div class="row space">
           <h2 style="margin:0">🏫 第一关：今日学校作业清单（${schoolDone}/${plan.school.length}）</h2>
-          ${schoolAllDone ? '<span class="pill green">✅ 全部完成 +' + fmt(Points.val('schoolHwAll')) + '</span>' : '<span class="pill orange">必须优先全部完成（+' + fmt(Points.val('schoolHwAll')) + '）</span>'}
+          ${schoolAllDone ? '<span class="pill green">✅ 全部完成（每项 +' + fmt(Points.val('schoolHwItem')) + ' + 全清 +' + fmt(Points.val('schoolHwAll')) + '）</span>' : '<span class="pill orange">每做 1 项 +' + fmt(Points.val('schoolHwItem')) + '，全清再 +' + fmt(Points.val('schoolHwAll')) + '</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">支持<b>连拍多张</b>（如试卷正反面、多页作业、或附拍课本原页对照），全部拍完后再点<b>「✅ 拍完了，一键审核」</b>统一批改！</div>
         ${plan.school.map((item, idx) => `<div style="padding:12px;border-radius:10px;background:${item.done ? '#f0fdf4' : '#f8fafc'};border:1px solid ${item.done ? '#86efac' : 'var(--border)'};margin-bottom:10px">
@@ -9594,7 +9678,7 @@ ${recentChat}
     const planHtml = `${schoolCardHtml}
       <div class="card" style="border-top:4px solid #8b5cf6;margin-bottom:18px;${schoolAllDone ? '' : 'opacity:.72'}">
         <div class="row space">
-          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，上限 ${fmt(Points.val('extraHwCap'))} 分）</h2>
+          <h2 style="margin:0">🚀 第二关：每日固定拓展清单（每项 +${fmt(Points.val('extraHwItem'))} 分，不封顶做得多拿得多）</h2>
           ${schoolAllDone ? '<span class="pill green">🔓 已解锁</span>' : '<span class="pill red">🔒 请先完成上方全部学校作业</span>'}
         </div>
         <div class="muted" style="margin:6px 0 12px">${schoolAllDone ? '每项均可连拍多页后点「✅ 拍完了，一键审核」（科学点「⚡ 去练习」随机答 5 题自动完成）！' : '完成学校当天全部作业后，这里会自动解锁，完成后可再赚额外积分！'}</div>
@@ -9928,11 +10012,14 @@ ${recentChat}
     if (s.mode === 'exam') {
       got = Points.examSubmitted(s.paperId, s.subject, score, s.title);
       scoreText = score + ' 分';
-      if (score <= 90) extraTip = '考卷需高于 90 分（91 分起）才有赏金，看看错题讲解，下次冲刺 95+ / 100 分！';
+      if (score >= 80 && score <= 90) extraTip = '👏 认真作答已领努力奖 +' + fmt(Points.val('examEffort')) + ' 分！继续冲刺 91+ / 100 分赏金更高哦！';
+      else if (score < 80) extraTip = '看看错题讲解，下次冲刺 80+ 拿努力奖、91+ 拿高额阶梯赏金！';
     }
     if (s.mode === 'mistake') {
-      results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); });
-      if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
+      let fixedNow = 0;
+      results.filter(r => r.ok).forEach(r => { Store.state.mistakes = Store.state.mistakes.filter(m => m.mid !== r.q.mid); got = Points.round2(got + Points.mistakeFixed()); fixedNow++; });
+      if (fixedNow > 0 && Store.state.mistakes.length === 0) got = Points.round2(got + Points.checkMistakesCleared());
+      else if (Store.state.mistakes.length === 0) Store.day().flags.mistakesCleared = true;
       Store.save();
     }
     if (s.mode === 'mapop') {
@@ -10260,7 +10347,7 @@ ${recentChat}
   routes.mistakes = v => {
     const list = Store.state.mistakes;
     v.innerHTML = `<h1>💣 错题排雷本</h1>
-      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（每日上限 ${fmt(Points.val('mistakeFixCap'))} 分）。</div>
+      <div class="sub">做错的题会自动收录。重做答对即成功排雷并移出，每题 +${fmt(Points.val('mistakeFix'))} 分（不封顶），全部清零再奖 +${fmt(Points.val('mistakeClear'))} 分！</div>
       ${list.length ? `<div class="row" style="margin-bottom:14px">${Course.enabledSubjects().map(s => { const n = list.filter(m => m.subject === s).length; return n ? `<button class="btn" data-redo="${s}">清除${subName(s)}错题（${n}）</button>` : ''; }).join('')}<button class="btn green" data-redo="all">一键全量排雷（共 ${list.length} 题）</button></div>
       ${list.map((m, mi) => `<div class="review-item bad"><div class="row space">${subTag(m.subject)}<div class="row"><button class="btn small purple" data-maic-m="${mi}">🎬 小队讲这题</button><button class="btn small ghost" data-fix-m="${mi}" style="color:#d97706">🛠️ 判错了？家长改判</button><span class="muted">${m.date}</span></div></div>
         <div style="margin:8px 0;white-space:pre-wrap">${esc(m.q)}</div><div class="muted">当时的答案：${esc(m.wrongAns === undefined || m.wrongAns === '' ? '未作答' : m.wrongAns)}</div></div>`).join('')}`
@@ -10293,7 +10380,7 @@ ${recentChat}
       const r = R[k];
       const pts = r.tiers
         ? r.tiers.map(t => (k === 'streak' ? t[0] + '天' : k === 'oral' ? t[0] + '题' : t[0] + '%') + '→' + fmt(t[1])).join('，')
-        : (k.endsWith('Cap') ? '每日上限 ' + fmt(Points.val(k)) : '+' + fmt(Points.val(k)));
+        : (k.endsWith('Cap') ? (Points.val(k) >= 50 ? '不封顶' : '每日上限 ' + fmt(Points.val(k))) : '+' + fmt(Points.val(k)));
       return `<tr><td><b>${r.name}</b></td><td style="color:#ea580c;font-weight:bold">${pts}</td><td class="muted">${r.desc}</td></tr>`;
     }).join('');
     v.innerHTML = `<h1>💰 积分与军衔</h1>
