@@ -1063,6 +1063,8 @@
         rec.tier = newTier;
       }
       rec.t = Date.now();
+      rec.label = '单音 ' + targetItem.sym;
+      rec.kind = 'g0';
       flags.specialShadowDone[targetItem.id] = rec;
       Store.save();
       if (earned > 0) Points.award('mapOp', earned, '🌱 零基础拼音跟读：' + targetItem.sym);
@@ -1348,6 +1350,8 @@
         rec.tier = newTier;
       }
       rec.t = Date.now();
+      rec.label = item.tag || item.id;
+      rec.kind = isCn ? cnShadowLevel : (item.isChallenge ? 'en_challenge' : 'en');
       flags.specialShadowDone[item.id] = rec;
       Store.save();
       if (earned > 0) {
@@ -1627,7 +1631,7 @@
           }
         });
         const flags = ensureDaySpecial();
-        flags.specialDone[p.id] = { ok: ok, total: p.subs.length, t: Date.now() };
+        flags.specialDone[p.id] = { ok: ok, total: p.subs.length, title: p.title, sub: activeSub, t: Date.now() };
         if (window.SoundFX) { ok === p.subs.length ? SoundFX.success() : SoundFX.hit && SoundFX.hit(); }
         const isPerfect = (ok === p.subs.length);
         const isPass = (ok >= Math.ceil(p.subs.length * 0.66));

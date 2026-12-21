@@ -109,6 +109,110 @@
 
     const schoolDone = plan.school.filter(x => x.done).length;
     const rateNow = Points.completionRate(Store.today());
+    const spNow = Points.specialProgress ? Points.specialProgress(Store.today()) : { done: 0, total: 8, rate: 0 };
+
+    function renderSpecialDetailCard(dateStr) {
+      const d = dateStr || Store.today();
+      const dayObj = s.daily[d] || { flags: {} };
+      const f = dayObj.flags || {};
+      const spDone = f.specialDone || {};
+      const shDone = f.specialShadowDone || {};
+      const spProg = Points.specialProgress ? Points.specialProgress(d) : { done: 0, total: 8, rate: 0 };
+
+      const fmtClock = ts => {
+        if (!ts) return '';
+        const dt = new Date(ts);
+        return String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
+      };
+      const inferSub = (id, sub) => {
+        if (sub) return sub;
+        if (id.indexOf('sp_cn_') === 0) return 'chinese';
+        if (id.indexOf('sp_ma_') === 0) return 'math';
+        if (id.indexOf('sp_en_') === 0) return 'english';
+        if (id.indexOf('sp_sc_') === 0) return 'science';
+        return 'other';
+      };
+      const inferProbTitle = (id, rec) => {
+        if (rec && rec.title) return rec.title;
+        const map = { sp_cn: '语文阅读理解', sp_ma: '数学压轴应用题', sp_en: '英语阅读理解', sp_sc: '科学实验探究' };
+        const pfx = id.slice(0, 5);
+        return (map[pfx] || '专项大题') + ' #' + id.slice(6);
+      };
+      const inferShadowLabel = (id, rec) => {
+        if (rec && rec.label) return rec.label;
+        if (id.indexOf('py0_') === 0) return '单音 ' + id.slice(4);
+        if (id.indexOf('sp_g1_') === 0) return '一年级拼读 #' + id.slice(6);
+        if (id.indexOf('sp_py_') === 0) return '三年级多音字 #' + id.slice(6);
+        if (id.indexOf('sp_enc_') === 0) return '🔥挑战长句 #' + id.slice(7);
+        if (id.indexOf('sp_ens_') === 0) return '英语进阶句 #' + id.slice(7);
+        return id;
+      };
+
+      const probRows = Object.keys(spDone).map(id => {
+        const rec = spDone[id] || {};
+        const sub = inferSub(id, rec.sub);
+        const ok = Number(rec.ok) || 0;
+        const tot = Number(rec.total) || 1;
+        const full = ok >= tot;
+        const pass = ok >= Math.ceil(tot * 0.66);
+        const badge = full
+          ? '<span style="padding:2px 7px;border-radius:99px;background:#dcfce7;color:#15803d;font-size:11.5px;font-weight:700">🌟 满分</span>'
+          : (pass
+            ? '<span style="padding:2px 7px;border-radius:99px;background:#fef3c7;color:#b45309;font-size:11.5px;font-weight:700">✅ 达标</span>'
+            : '<span style="padding:2px 7px;border-radius:99px;background:#fee2e2;color:#b91c1c;font-size:11.5px;font-weight:700">⚠️ 需巩固</span>');
+        return `<div class="p-list-item" style="padding:8px 0">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+            <span class="p-dot ${esc(sub)}"></span>
+            <span style="font-size:13px;color:#0f172a;font-weight:600;word-break:break-word">${esc(subLabel(sub))} · ${esc(inferProbTitle(id, rec))}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+            <span class="num" style="font-size:12.5px;font-weight:700;color:#334155">对 ${ok}/${tot}</span>
+            ${badge}
+            ${rec.t ? `<span class="num" style="font-size:11px;color:#94a3b8">${fmtClock(rec.t)}</span>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+
+      const cnShadows = [], enShadows = [];
+      Object.keys(shDone).forEach(id => {
+        const rec = shDone[id] || {};
+        const item = { id, label: inferShadowLabel(id, rec), acc: Number(rec.acc) || 0, t: rec.t || 0 };
+        if (id.indexOf('sp_en') === 0 || rec.kind === 'en' || rec.kind === 'en_challenge') enShadows.push(item);
+        else cnShadows.push(item);
+      });
+
+      const renderShadowSummary = (title, ico, arr) => {
+        if (!arr.length) return `<div style="font-size:12.5px;color:#94a3b8;padding:4px 0">${ico} ${title}：今日暂未练习</div>`;
+        const passCnt = arr.filter(x => x.acc >= 80).length;
+        const avgAcc = Math.round(arr.reduce((a, b) => a + b.acc, 0) / arr.length);
+        return `<div style="padding:8px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;margin-top:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#1e293b">
+            <span>${ico} ${title}（已练 ${arr.length} 条 · 达标 ${passCnt} 条）</span>
+            <span class="num" style="color:${avgAcc >= 85 ? '#059669' : '#d97706'}">均分 ${avgAcc}%</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">
+            ${arr.map(x => `<span style="font-size:11.5px;padding:2px 7px;border-radius:6px;background:${x.acc >= 90 ? '#dcfce7' : (x.acc >= 80 ? '#fef3c7' : '#fee2e2')};color:${x.acc >= 90 ? '#15803d' : (x.acc >= 80 ? '#b45309' : '#b91c1c')};font-weight:600">${esc(x.label)} ${x.acc}%</span>`).join('')}
+          </div>
+        </div>`;
+      };
+
+      return `<div class="p-card" style="display:flex;flex-direction:column;gap:8px;border-left:4px solid #f59e0b">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="font-size:15px;font-weight:700">🏆 今日专项作业详细情况</div>
+          <span class="num" style="font-size:13px;font-weight:800;padding:2px 9px;border-radius:99px;background:${spProg.rate >= 100 ? '#dcfce7' : '#fef3c7'};color:${spProg.rate >= 100 ? '#15803d' : '#b45309'}">完成率 ${spProg.rate}%（${spProg.done}/${spProg.total}）</span>
+        </div>
+        <div style="height:6px;background:#f1f5f9;border-radius:4px;overflow:hidden"><div style="height:100%;width:${spProg.rate}%;background:linear-gradient(90deg,#f59e0b,#22c55e)"></div></div>
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:#475569;margin-top:4px">📝 期末压轴大题（语/数/英/科学）：</div>
+          ${probRows || '<div style="font-size:12.5px;color:#94a3b8;padding:6px 0">今日暂未作答专项大题（孩子可在「🏆 专项」中自由刷题赚高分）</div>'}
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:#475569">🎙️ 专项开口深度跟读（语文拼音 + 英语阶梯）：</div>
+          ${renderShadowSummary('语文拼音/多音字跟读', '🌱', cnShadows)}
+          ${renderShadowSummary('英语阶梯深度跟读', '🎙️', enShadows)}
+        </div>
+      </div>`;
+    }
 
     $('#adminApp').innerHTML = `<div class="p-shell">
       <header class="p-header">
@@ -169,14 +273,20 @@
               <div class="p-stat-val num">${schoolDone}<span style="font-size:12px;font-weight:400;color:#94a3b8"> / ${plan.school.length}</span></div>
             </div>
             <div class="p-stat-box">
-              <div class="p-stat-lbl">作业完成率</div>
+              <div class="p-stat-lbl">基础作业完成率</div>
               <div class="p-stat-val num" style="color:${rateNow === 100 ? '#059669' : '#0f172a'}">${rateNow}%</div>
+            </div>
+            <div class="p-stat-box">
+              <div class="p-stat-lbl">🏆 专项作业完成率</div>
+              <div class="p-stat-val num" style="color:${spNow.rate === 100 ? '#059669' : '#d97706'}">${spNow.rate}%<span style="font-size:11.5px;font-weight:500;color:#94a3b8"> (${spNow.done}/${spNow.total})</span></div>
             </div>
             <div class="p-stat-box">
               <div class="p-stat-lbl">可用零花钱</div>
               <div class="p-stat-val num" style="color:#2563eb">${fmt(s.points.balance)} 分</div>
             </div>
           </div>
+
+          ${renderSpecialDetailCard(Store.today())}
 
           <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
             <div style="display:flex;align-items:center;justify-content:space-between">
@@ -390,9 +500,9 @@
           <div class="p-card" style="display:flex;flex-direction:column;gap:10px">
             <div style="font-size:15.5px;font-weight:700">最近 14 天战报</div>
             <div class="p-table-wrap">
-              <table><tr><th>日期</th><th>签到</th><th>作业完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当日赚取</th></tr>
-              ${days.map(d => { const day = s.daily[d] || { homework: {} }; const rp = s.repeatStats[d]; const pts = Points.round2(s.points.log.filter(l => l.date === d && l.pts > 0).reduce((a, b) => a + b.pts, 0));
-                return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>${fmt(pts)} 分</b></td></tr>`; }).join('')}</table>
+              <table><tr><th>日期</th><th>签到</th><th>基础完成率</th><th>专项完成率</th>${Course.enabledSubjects().map(x => `<th>${subName(x)}</th>`).join('')}<th>英语跟读</th><th>当日赚取</th></tr>
+              ${days.map(d => { const day = s.daily[d] || { homework: {} }; const rp = s.repeatStats[d]; const spD = Points.specialProgress ? Points.specialProgress(d) : { rate: 0 }; const pts = Points.round2(s.points.log.filter(l => l.date === d && l.pts > 0).reduce((a, b) => a + b.pts, 0));
+                return `<tr><td>${d.slice(5)}</td><td>${s.checkins.includes(d) ? '✓' : '-'}</td><td>${Points.completionRate(d)}%</td><td style="color:${spD.rate > 0 ? '#d97706' : '#94a3b8'};font-weight:${spD.rate > 0 ? '700' : '400'}">${spD.rate}%</td>${Course.enabledSubjects().map(x => { const h = day.homework[x]; return `<td>${h && h.submitted ? h.correct + '/' + h.total : '-'}</td>`; }).join('')}<td>${rp ? rp.count + '句' : '-'}</td><td><b>${fmt(pts)} 分</b></td></tr>`; }).join('')}</table>
             </div>
           </div>
 
