@@ -3793,13 +3793,13 @@ BANK.science = {
     },
     isRecording() { return !!(mediaRecorder && mediaRecorder.state === 'recording'); },
 
-    listen(onResult, onError, onEnd) {
+    listen(onResult, onError, onEnd, lang) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { onError && onError('当前浏览器不支持在线语音识别，请使用“录音对比”和下方评分。'); return null; }
       if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
       const rec = new SR();
       activeRec = rec;
-      rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
+      rec.lang = lang || 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
       let got = false;
       rec.onresult = e => {
         got = true;
@@ -3849,6 +3849,32 @@ BANK.science = {
       const extra = Math.max(0, s.length - lcs);
       const acc = t.length ? Math.max(0, Math.round((lcs - extra * 0.25) / t.length * 100)) : 0;
       return { acc: Math.min(100, acc), marks: t.map((w, k) => ({ w, ok: okSet.has(k) })) };
+    },
+
+    scoreZh(target, spoken) {
+      const clean = function (s) {
+        return String(s || '').replace(/[\s，。！？、；：“”‘’（）()《》【】,.!?;:'"\-—…·]/g, '');
+      };
+      const t = clean(target).split('');
+      const s = clean(spoken).split('');
+      if (!t.length) return { acc: 0, marks: [] };
+      const dp = Array.from({ length: t.length + 1 }, function () { return new Array(s.length + 1).fill(0); });
+      for (let i = 1; i <= t.length; i++) {
+        for (let j = 1; j <= s.length; j++) {
+          dp[i][j] = t[i - 1] === s[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+      }
+      const okSet = new Set();
+      let i = t.length, j = s.length;
+      while (i > 0 && j > 0) {
+        if (t[i - 1] === s[j - 1]) { okSet.add(i - 1); i--; j--; }
+        else if (dp[i - 1][j] >= dp[i][j - 1]) i--;
+        else j--;
+      }
+      const lcs = dp[t.length][s.length];
+      const extra = Math.max(0, s.length - lcs);
+      const acc = Math.max(0, Math.round((lcs - extra * 0.2) / t.length * 100));
+      return { acc: Math.min(100, acc), marks: t.map(function (w, k) { return { w: w, ok: okSet.has(k) }; }) };
     }
   };
   window.Speech = Speech;
@@ -7526,10 +7552,55 @@ ${recentChat}
     ]
   };
 
+  // ===== 语文拼音深度跟读库（18 组三上必考多音字 / 平翘舌 / 前后鼻音 / 易错绕口令，每日精选 6 组轮换）=====
+  const CN_PINYIN_BANK = [
+    { id: 'sp_py_1',  tag: '多音字 · 假',   pinyin: 'fàng jià qī jiān，bù néng jiǎ zhuāng rèn zhēn dú shū', text: '放假期间，不能假装认真读书。', tip: '“放假”读 jià（四声），“假装”读 jiǎ（三声）；注意“认真 rèn zhēn”都是前鼻音！' },
+    { id: 'sp_py_2',  tag: '多音字 · 答',   pinyin: 'tā dā ying bāng máng，bìng rèn zhēn huí dá le wèn tí', text: '他答应帮忙，并认真回答了问题。', tip: '“答应”读 dā（一声），“回答”读 dá（二声），注意声调区别！' },
+    { id: 'sp_py_3',  tag: '多音字 · 挑',   pinyin: 'yé ye tiāo zhe dàn zi，wǒ men yǒng gǎn yíng jiē tiǎo zhàn', text: '爷爷挑着担子，我们勇敢迎接挑战。', tip: '“挑担子”读 tiāo（一声），“挑战”读 tiǎo（三声）；“担子”读 dàn（四声）！' },
+    { id: 'sp_py_4',  tag: '多音字 · 中',   pinyin: 'zhè zhī jiàn zhèng zhòng bǎ xīn zhōng jiān', text: '这支箭正中靶心中间。', tip: '“正中（打中）”读 zhòng（四声），“中间”读 zhōng（一声）！' },
+    { id: 'sp_py_5',  tag: '多音字 · 处',   pinyin: 'dào chù dōu shì luò yè，qǐng jí shí chǔ lǐ gān jìng', text: '到处都是落叶，请及时处理干净。', tip: '“到处”读 chù（四声，名词），“处理”读 chǔ（三声，动词）！' },
+    { id: 'sp_py_6',  tag: '多音字 · 几',   pinyin: 'zhuō shàng jǐ gè píng guǒ jī hū bèi chī guāng le', text: '桌上几个苹果几乎被吃光了。', tip: '“几个”读 jǐ（三声），“几乎”读 jī（一声）！' },
+    { id: 'sp_py_7',  tag: '多音字 · 压',   pinyin: 'wū yán yā dī le，tā yà gēn méi zhù yì dào', text: '屋檐压低了，他压根没注意到。', tip: '“压低”读 yā（一声），“压根”读 yà（四声）！' },
+    { id: 'sp_py_8',  tag: '多音字 · 骨',   pinyin: 'xiǎo gǒu kěn zhe gǔ tou，huā gū duo zhèng yào kāi fàng', text: '小狗啃着骨头，花骨朵正要开放。', tip: '“骨头”读 gǔ（三声），“花骨朵”读 gū（一声）！' },
+    { id: 'sp_py_9',  tag: '平翘舌攻坚',   pinyin: 'zǎo chén de cǎo cóng lǐ，zhī zhū zhèng zài zhī wǎng', text: '早晨的草丛里，蜘蛛正在织网。', tip: '平舌 z/c（早、草、丛、在）与翘舌 zh/ch（晨、蜘、蛛、正、织）分清楚！' },
+    { id: 'sp_py_10', tag: '平翘舌绕口令', pinyin: 'sì shí sì zhī shí shī zi，bù shì sì shí sì zhī sǐ shī zi', text: '四十四只石狮子，不是四十四只死狮子。', tip: '经典平翘舌考验：“四 sì / 死 sǐ”平舌，“十 shí / 只 zhī / 石 shí / 狮 shī”翘舌！' },
+    { id: 'sp_py_11', tag: '前后鼻音',     pinyin: 'qīng chén de jīng yíng lù zhū，zài ān jìng de lín jiān shǎn liàng', text: '清晨的晶莹露珠，在安静的林间闪亮。', tip: '后鼻音 ing（清、晶、莹、静）要舌根抬起，前鼻音 in/en（晨、安、林）舌尖抵上齿龈！' },
+    { id: 'sp_py_12', tag: '前后鼻音',     pinyin: 'rèn zhēn tīng jiǎng néng zēng zhǎng zhī shi，zhēn zhèng biàn cōng ming', text: '认真听讲能增长知识，真正变聪明。', tip: '注意“认真 rèn zhēn / 真正 zhēn zhèng”前后鼻音切换，“聪明 cōng ming”轻声！' },
+    { id: 'sp_py_13', tag: '多音字 · 兴',   pinyin: 'tīng dào zhè ge xīng fèn de xiāo xi，dà jiā gāo xìng jí le', text: '听到这个兴奋的消息，大家高兴极了。', tip: '“兴奋”读 xīng（一声），“高兴”读 xìng（四声）！' },
+    { id: 'sp_py_14', tag: '多音字 · 舍',   pinyin: 'zài sù shè lǐ，wǒ shě bu dé lí kāi hǎo péng you', text: '在宿舍里，我舍不得离开好朋友。', tip: '“宿舍”读 shè（四声，房屋），“舍不得”读 shě（三声，放弃）！' },
+    { id: 'sp_py_15', tag: '多音字 · 磨',   pinyin: 'shí mò màn màn zhuàn dòng，bǎ mài zi mó chéng le miàn fěn', text: '石磨慢慢转动，把麦子磨成了面粉。', tip: '“石磨”读 mò（四声，工具），“磨成”读 mó（二声，动词）！' },
+    { id: 'sp_py_16', tag: '多音字 · 参',   pinyin: 'hǎi dǐ de hǎi shēn zhēn qí tè，wǒ xiǎng cān guān hǎi yáng guǎn', text: '海底的海参真奇特，我想参观海洋馆。', tip: '“海参”读 shēn（一声），“参观”读 cān（一声）！' },
+    { id: 'sp_py_17', tag: '多音字 · 调',   pinyin: 'lǎo shī diào dòng dà jiā de jī jí xìng，tiáo zhěng le zuò wèi', text: '老师调动大家的积极性，调整了座位。', tip: '“调动”读 diào（四声），“调整”读 tiáo（二声）！' },
+    { id: 'sp_py_18', tag: '文言韵律跟读', pinyin: 'qún ér xì yú tíng，yī ér dēng wèng，zú diē mò shuǐ zhōng', text: '群儿戏于庭，一儿登瓮，足跌没水中。', tip: '注意“没水中”的“没”读 mò（四声，淹没），不是 méi！' }
+  ];
+
+  // ===== 英语高难深度跟读库（15 段考卷级长句/双句对话，独立于地图基础复读，更难积分更高，每日精选 5 段轮换）=====
+  const EN_DEEP_BANK = [
+    { id: 'sp_enr_1',  tag: 'Unit 1 · 交友长句',   text: 'Hello! Nice to meet you. I smile, listen with care, and share my toys with my new friends.', zh: '你好！很高兴认识你。我微笑、用心倾听，并和新朋友分享玩具。', tip: '注意连读：Nice_to_meet_you；share my toys 清晰读出复数 -s 尾音！' },
+    { id: 'sp_enr_2',  tag: 'Unit 1 · 互助对话',   text: 'Oh no! My pencil is broken. It is OK, we can share my blue pencil and help each other.', zh: '哦不！我的铅笔断了。没关系，我们可以共用我的蓝铅笔，互相帮助。', tip: '注意节奏：It is OK 语气轻柔，help each other 中 each other 连读！' },
+    { id: 'sp_enr_3',  tag: 'Unit 2 · 大家庭介绍', text: 'Look at my big family photo! I have a brother, a baby sister, two cousins, and an uncle.', zh: '看我的大家庭照片！我有一个哥哥、一个小妹妹、两个堂兄妹和一个叔叔。', tip: '注意 an uncle 连读；brother / sister 咬舌音 th 和卷舌 -er 要饱满！' },
+    { id: 'sp_enr_4',  tag: 'Unit 2 · 家庭关爱',   text: 'Families are different, but family love is the same. We play together and talk with each other.', zh: '每个家庭各不相同，但家人的爱是一样的。我们一起玩耍、互相倾诉。', tip: '重读 different 与 same 形成对比；together 重音在第二个音节 ge！' },
+    { id: 'sp_enr_5',  tag: 'Unit 3 · 动物园探秘', text: 'Look at the tall giraffe and the fast lion! The giraffe has a long neck and eats green leaves.', zh: '看那只高高的长颈鹿和奔跑飞快的狮子！长颈鹿有长脖子，吃绿色的树叶。', tip: 'giraffe 重音在第二音节；eats green leaves 注意两个长元音 /iː/！' },
+    { id: 'sp_enr_6',  tag: 'Unit 3 · 宠物问答',   text: 'Do you have a cute pet at home? Yes, I have a small brown dog and it likes to run fast.', zh: '你家里有可爱的宠物吗？是的，我有一只棕色小狗，它喜欢飞快奔跑。', tip: '一般疑问句 Do you have... 句尾升调 ↗，回答句尾降调 ↘！' },
+    { id: 'sp_enr_7',  tag: 'Unit 4 · 植物生长',   text: 'Plants need air, water, and warm sun to grow tall. We can water the flowers and plant new trees.', zh: '植物需要空气、水和温暖的阳光才能长高。我们可以给花浇水、种新树。', tip: 'Plants 尾音 /ts/ 清脆；air, water, and warm sun 列举时前两项微升调！' },
+    { id: 'sp_enr_8',  tag: 'Unit 4 · 校园果园',   text: 'Do you like fresh apples and sweet grapes? Not really, I like fresh bananas and juicy oranges best.', zh: '你喜欢新鲜的苹果和甜葡萄吗？不太喜欢，我最喜欢新鲜香蕉和多汁橙子。', tip: 'Not really 地道婉拒语调；oranges 读三音节 /ˈɒrɪndʒɪz/！' },
+    { id: 'sp_enr_9',  tag: 'Unit 5 · 色彩魔法',   text: 'Red and blue make purple, while blue and yellow make green. What colourful world do you want to draw?', zh: '红配蓝变成紫，蓝配黄变成绿。你想画一个怎样五彩缤纷的世界呢？', tip: 'colourful 重音在首音节；特殊疑问句 What... 句尾用降调 ↘！' },
+    { id: 'sp_enr_10', tag: 'Unit 5 · 颜色含义',   text: 'Red can say no, green can say go, yellow can say be careful, and blue can say use again.', zh: '红色表示禁止，绿色表示通行，黄色表示小心，蓝色表示循环利用。', tip: '排比短句注意轻快节奏：no / go 押韵，use again 连读！' },
+    { id: 'sp_enr_11', tag: 'Unit 6 · 生日派对',   text: 'Happy birthday, Sam! How old are you today? I am nine years old, and let us cut the big cake!', zh: '山姆生日快乐！你今天几岁啦？我九岁了，让我们一起切大蛋糕吧！', tip: 'birthday 咬舌音 th 别读成 s；How old are you 连读自然流畅！' },
+    { id: 'sp_enr_12', tag: 'Unit 6 · 超市购物',   text: 'I have ten yuan in my pocket. Let us go to the shop and buy six red apples and two oranges.', zh: '我口袋里有十元钱。我们去商店买六个红苹果和两个橙子吧。', tip: 'ten yuan / six red apples / two oranges 数字清晰重读！' },
+    { id: 'sp_enr_13', tag: '综合 · 周末计划',     text: 'It is sunny and warm this weekend. My family will go to the zoo to see pandas, tigers, and elephants.', zh: '这个周末阳光温暖。我们全家要去动物园看大熊猫、老虎和大象。', tip: 'elephants 三音节清晰发音；长句在 weekend 后自然换气！' },
+    { id: 'sp_enr_14', tag: '综合 · 校园日常',     text: 'Good morning, teacher! I am in Class Two, Grade Three. I read English every day and I love learning.', zh: '老师早上好！我在三年级二班。我每天读英语，我热爱学习。', tip: 'Class Two, Grade Three 专有名词重读；every day 中间停顿自然！' },
+    { id: 'sp_enr_15', tag: '综合 · 绕口令挑战',   text: 'She sees six small sheep sleeping softly under the shiny green tree in the sunny spring morning.', zh: '在阳光明媚的春日清晨，她看见六只小绵羊在闪亮的绿树下轻柔熟睡。', tip: '高阶 s / sh 绕口令！区分 She / sheep / shiny（卷舌 sh）与 sees / six / small / sleeping（平舌 s）！' }
+  ];
+
   let activeSub = 'chinese';
+  let activeMode = { chinese: 'read', english: 'read' }; // 'read'=阅读理解大题, 'shadow'=深度跟读
   let activeProb = null;
   let probAns = {};
   let probSubmitted = false;
+  let shadowIdx = { chinese: 0, english: 0 };
+  let shadowAudioUrl = null;
+  let lastView = null;
 
   function dateSeed(dateStr) {
     const s = String(dateStr || (window.Store ? Store.today() : '2026-12-19'));
@@ -7543,7 +7614,21 @@ ${recentChat}
     day.flags.specialDone = day.flags.specialDone || {};
     day.flags.specialRewarded = day.flags.specialRewarded || {};
     day.flags.specialTier = day.flags.specialTier || {}; // 0=未达标, 1=达标, 2=满分
+    day.flags.specialShadowDone = day.flags.specialShadowDone || {}; // { id: { acc, tier, t } }
+    day.flags.specialShadowRewarded = day.flags.specialShadowRewarded || {};
     return day.flags;
+  }
+
+  function getTodayShadowList(sub) {
+    const src = sub === 'chinese' ? CN_PINYIN_BANK : EN_DEEP_BANK;
+    const count = sub === 'chinese' ? 6 : 5;
+    if (src.length <= count) return src;
+    const seed = dateSeed(Store.today()) + (sub === 'english' ? 17 : 7);
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      out.push(src[(seed + k) % src.length]);
+    }
+    return out;
   }
 
   function getTodayList(sub) {
@@ -7568,27 +7653,243 @@ ${recentChat}
     return String(val || '') === String(sq.a || '');
   }
 
+  function renderShadowView(v, flags) {
+    const isCn = (activeSub === 'chinese');
+    const list = getTodayShadowList(activeSub);
+    const doneMap = flags.specialShadowDone || {};
+    if (shadowIdx[activeSub] >= list.length) shadowIdx[activeSub] = 0;
+    const idx = shadowIdx[activeSub] || 0;
+    const item = list[idx];
+    const doneCnt = list.filter(function (x) { return doneMap[x.id] && doneMap[x.id].acc >= 80; }).length;
+    const tierPts = isCn ? [0.02, 0.05, 0.08] : [0.02, 0.06, 0.10];
+    const crownPts = isCn ? 0.25 : 0.30;
+    const crownOrbs = isCn ? 3 : 4;
+    const maxTotal = (tierPts[2] * list.length + crownPts).toFixed(2);
+    const prevRec = doneMap[item.id];
+
+    return `
+      <div class="card" style="background:#f8fafc;border-left:5px solid ${isCn ? '#e11d48' : '#7c3aed'};margin-bottom:14px;padding:12px 14px">
+        <div class="row space" style="flex-wrap:wrap">
+          <b>${isCn ? '🗣️ 语文 · 拼音与多音字深度跟读' : '🎙️ 英语 · 高阶长句深度跟读（独立高赏版）'}</b>
+          <span class="pill ${doneCnt >= list.length ? 'green' : 'orange'}">${doneCnt >= list.length ? '👑 今日深度跟读全部通关！' : '已达标 ' + doneCnt + '/' + list.length + ' 条'}</span>
+        </div>
+        <div class="muted" style="font-size:13px;margin-top:4px">
+          ${isCn
+            ? '🔥 独立于地图主线！专攻三上易错多音字、平翘舌与前后鼻音：每条很准 <b>+' + tierPts[2].toFixed(2) + ' 分</b>，今日 ' + list.length + ' 条全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（最高狂赚 <b>+' + maxTotal + ' 分</b>）！'
+            : '🔥 独立于地图基础英语复读，句子更长更难、赏金翻倍！每段很准 <b>+' + tierPts[2].toFixed(2) + ' 分</b>（是地图复读的 2 倍），今日 ' + list.length + ' 段全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（最高狂赚 <b>+' + maxTotal + ' 分</b>）！'}
+        </div>
+      </div>
+
+      <div class="card" style="max-width:720px;margin:0 auto 14px;border-top:4px solid ${isCn ? '#e11d48' : '#7c3aed'}">
+        <div class="row space" style="margin-bottom:10px;flex-wrap:wrap">
+          <span class="pill">第 ${idx + 1} / ${list.length} 条 · ${esc(item.tag)}</span>
+          ${prevRec ? `<span class="pill green">✅ 最高准确率 ${prevRec.acc}%</span>` : '<span class="pill orange">待挑战</span>'}
+        </div>
+
+        ${isCn ? `
+          <div style="text-align:center;padding:14px 12px;background:#fff7ed;border:1.5px solid #fed7aa;border-radius:12px;margin-bottom:10px">
+            <div style="font-size:18px;font-weight:800;color:#c2410c;letter-spacing:0.6px;line-height:1.6;margin-bottom:6px">${esc(item.pinyin)}</div>
+            <div id="spShadowBox" style="font-size:24px;font-weight:900;color:#1e293b;line-height:1.55">${esc(item.text)}</div>
+          </div>
+        ` : `
+          <div style="text-align:center;padding:14px 12px;background:#f5f3ff;border:1.5px solid #ddd6fe;border-radius:12px;margin-bottom:10px">
+            <div id="spShadowBox" style="font-size:21px;font-weight:800;color:#1e293b;line-height:1.55">${esc(item.text)}</div>
+            <div class="muted" style="font-size:13.5px;margin-top:8px">${esc(item.zh)}</div>
+          </div>
+        `}
+
+        <div style="background:#f8fafc;border-left:4px solid #f59e0b;border-radius:8px;padding:8px 12px;font-size:13px;color:#475569;margin-bottom:12px">
+          💡 <b>发音要点：</b>${esc(item.tip)}
+        </div>
+
+        <div class="row" style="justify-content:center;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" class="btn green" id="spPlayN" style="margin:0 8px 8px 0">🔊 标准原音</button>
+          <button type="button" class="btn ghost" id="spPlayS" style="margin:0 8px 8px 0">🐢 慢速跟读</button>
+          ${!isCn ? `<button type="button" class="btn ghost" id="spAccentBtn" style="margin:0 0 8px 0">${Speech.getAccent() === 'uk' ? '🇬🇧 英音' : '🇺🇸 美音'}</button>` : ''}
+        </div>
+
+        <div class="rep-dict-row" style="margin-bottom:10px">
+          <input type="text" id="spDictIn" lang="${isCn ? 'zh-CN' : 'en'}" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="${isCn ? '点此用键盘 🎙 读出中文测拼音发音' : '点此用键盘 🎙 读出英文长句评测'}">
+          <button type="button" class="btn small green" id="spDictBtn" style="height:38px;white-space:nowrap">✅ 测发音</button>
+          ${Speech.canRecord ? `<button type="button" class="btn small orange" id="spRecBtn" style="height:38px;white-space:nowrap">🎙 录音</button><button type="button" class="btn small ghost ${shadowAudioUrl ? '' : 'hidden'}" id="spPlayMine" style="height:38px">▶️</button>` : ''}
+        </div>
+
+        <div id="spShadowRes" style="text-align:center;font-size:13px;color:#64748b;min-height:22px;margin-bottom:10px">先听标准原音再跟读，用键盘 🎙 评测或点下方评分即可领高额赏金</div>
+
+        <div class="rep-score-grid" style="margin-bottom:12px">
+          <button type="button" class="rep-score-btn" data-spsc="95">🌟 很准<small>+${tierPts[2].toFixed(2)} 分</small></button>
+          <button type="button" class="rep-score-btn" data-spsc="80">👍 基本对<small>+${tierPts[1].toFixed(2)} 分</small></button>
+          <button type="button" class="rep-score-btn" data-spsc="65">💪 再练练<small>+${tierPts[0].toFixed(2)} 分</small></button>
+        </div>
+
+        <div class="rep-nav-grid">
+          <button type="button" class="btn ghost" id="spPrevSh">⬅ 上一条</button>
+          <button type="button" class="btn orange" id="spNextSh">下一条 ➡</button>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:720px;margin:0 auto;padding:10px 12px">
+        <div style="font-size:12.5px;font-weight:700;color:#475569;margin-bottom:8px">📋 今日全部 ${list.length} 条快速切换：</div>
+        <div class="row" style="flex-wrap:wrap">
+          ${list.map(function (x, i) {
+            const ok = doneMap[x.id] && doneMap[x.id].acc >= 80;
+            return `<button type="button" class="btn small ${i === idx ? '' : 'ghost'}" data-spjump="${i}" style="margin:0 6px 6px 0;${ok && i !== idx ? 'border:1px solid var(--green);color:var(--green)' : ''}">${ok ? '✅ ' : (i + 1) + '. '}${esc(x.tag)}</button>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
+
+  function bindShadowEvents(v, flags) {
+    const isCn = (activeSub === 'chinese');
+    const list = getTodayShadowList(activeSub);
+    const idx = shadowIdx[activeSub] || 0;
+    const item = list[idx];
+    const tierPts = isCn ? [0.02, 0.05, 0.08] : [0.02, 0.06, 0.10];
+    const crownPts = isCn ? 0.25 : 0.30;
+    const crownOrbs = isCn ? 3 : 4;
+
+    const playN = document.getElementById('spPlayN');
+    const playS = document.getElementById('spPlayS');
+    const accBtn = document.getElementById('spAccentBtn');
+    const prevBtn = document.getElementById('spPrevSh');
+    const nextBtn = document.getElementById('spNextSh');
+
+    if (playN) playN.onclick = function () { Speech.speak(item.text, isCn ? 'zh-CN' : 'en-US', 1.0); };
+    if (playS) playS.onclick = function () { Speech.speak(item.text, isCn ? 'zh-CN' : 'en-US', 0.65); };
+    if (accBtn) accBtn.onclick = function () {
+      Speech.setAccent(Speech.getAccent() === 'uk' ? 'us' : 'uk');
+      renderHome(v);
+      Speech.speak(item.text, 'en-US', 1.0);
+    };
+    if (prevBtn) prevBtn.onclick = function () { shadowIdx[activeSub] = (idx - 1 + list.length) % list.length; shadowAudioUrl = null; renderHome(v); };
+    if (nextBtn) nextBtn.onclick = function () { shadowIdx[activeSub] = (idx + 1) % list.length; shadowAudioUrl = null; renderHome(v); };
+    v.querySelectorAll('[data-spjump]').forEach(function (b) {
+      b.onclick = function () { shadowIdx[activeSub] = Number(b.dataset.spjump); shadowAudioUrl = null; renderHome(v); };
+    });
+
+    function applyShadowScore(acc, marks, heardText) {
+      if (acc >= 90 && window.SoundFX) SoundFX.success();
+      const box = document.getElementById('spShadowBox');
+      if (marks && box) {
+        box.innerHTML = marks.map(function (m) {
+          return '<span class="' + (m.ok ? 'word-ok' : 'word-bad') + '">' + esc(m.w) + '</span>';
+        }).join(isCn ? '' : ' ');
+      }
+      const newTier = acc >= 90 ? 3 : (acc >= 75 ? 2 : (acc >= 60 ? 1 : 0));
+      const rec = flags.specialShadowDone[item.id] || { acc: 0, tier: 0 };
+      const prevTier = rec.tier || 0;
+      let earned = 0;
+      if (acc > (rec.acc || 0)) rec.acc = acc;
+      if (newTier > prevTier) {
+        const prevAmt = prevTier > 0 ? tierPts[prevTier - 1] : 0;
+        const newAmt = tierPts[newTier - 1];
+        earned = Points.round2(newAmt - prevAmt);
+        rec.tier = newTier;
+      }
+      rec.t = Date.now();
+      flags.specialShadowDone[item.id] = rec;
+      Store.save();
+      if (earned > 0) {
+        Points.award('mapOp', earned, (isCn ? '🗣️ 语文拼音深度跟读：' : '🎙️ 英语深度跟读：') + item.tag);
+      }
+      // 今日全部条数达标（>=80%）发放额外王冠大奖 + 能量球
+      const allPass = list.every(function (x) { return flags.specialShadowDone[x.id] && flags.specialShadowDone[x.id].acc >= 80; });
+      const crownKey = 'shadow_crown_' + activeSub;
+      let gotCrown = false;
+      if (allPass && !flags.specialShadowRewarded[crownKey]) {
+        flags.specialShadowRewarded[crownKey] = true;
+        Store.save();
+        gotCrown = true;
+        Points.award('mapOp', crownPts, (isCn ? '👑 今日语文拼音深度跟读通关大奖' : '👑 今日英语深度跟读通关大奖'));
+        if (window.Pet && Pet.addOrbs) Pet.addOrbs(crownOrbs, (isCn ? '🗣️ 语文深度跟读能量球奖励' : '🎙️ 英语深度跟读能量球奖励'));
+      }
+      const resEl = document.getElementById('spShadowRes');
+      if (resEl) {
+        resEl.innerHTML = `<div style="font-size:22px;font-weight:800;color:${acc >= 90 ? 'var(--green)' : acc >= 75 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
+          <div>${acc >= 90 ? '发音超标准！🌟' : acc >= 75 ? '很不错，再读一遍冲 90% 拿满赏！' : '再听一遍标准原音，注意发音要点～'}${earned > 0 ? '　<b>+' + earned.toFixed(2) + ' 分</b>' : ''}${gotCrown ? '　<b style="color:#d97706">👑 额外王冠奖 +' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮！</b>' : ''}</div>
+          ${heardText ? '<div class="muted" style="font-size:12px;margin-top:3px">机器听到的内容：“' + esc(heardText) + '”</div>' : ''}`;
+      }
+    }
+
+    v.querySelectorAll('[data-spsc]').forEach(function (b) {
+      b.onclick = function () { applyShadowScore(Number(b.dataset.spsc), null, ''); };
+    });
+
+    const dictBtn = document.getElementById('spDictBtn');
+    const dictIn = document.getElementById('spDictIn');
+    const runDict = function () {
+      const spoken = (dictIn ? dictIn.value : '').trim();
+      if (!spoken) return UI.toast(isCn ? '请先点输入框，再用键盘 🎙 麦克风读出中文' : '请先点输入框，再用键盘 🎙 麦克风读出英文');
+      const sc = isCn ? Speech.scoreZh(item.text, spoken) : Speech.score(item.text, spoken);
+      applyShadowScore(sc.acc, sc.marks, spoken);
+    };
+    if (dictBtn) dictBtn.onclick = runDict;
+    if (dictIn) dictIn.onkeydown = function (e) { if (e.key === 'Enter') runDict(); };
+
+    const playMine = document.getElementById('spPlayMine');
+    if (playMine) playMine.onclick = function () { if (shadowAudioUrl) new Audio(shadowAudioUrl).play(); };
+    const recBtn = document.getElementById('spRecBtn');
+    if (recBtn) recBtn.onclick = async function () {
+      const resEl = document.getElementById('spShadowRes');
+      if (Speech.isRecording()) {
+        Speech.stopRecord();
+        recBtn.textContent = '🎙 录音';
+        recBtn.classList.remove('red'); recBtn.classList.add('orange');
+        return;
+      }
+      Speech.stop();
+      const ok = await Speech.startRecord(function (url) {
+        recBtn.textContent = '🎙 录音';
+        recBtn.classList.remove('red'); recBtn.classList.add('orange');
+        if (url) {
+          shadowAudioUrl = url;
+          if (playMine) playMine.classList.remove('hidden');
+          if (resEl) resEl.innerHTML = '✅ 录音完成！正在回放你的发音……听完后点击下方按钮评分吧！';
+          new Audio(url).play();
+        }
+      }, function (err) { if (resEl) resEl.textContent = '⚠ ' + err; });
+      if (ok) {
+        recBtn.textContent = '⏹ 停止';
+        recBtn.classList.remove('orange'); recBtn.classList.add('red');
+        if (resEl) resEl.textContent = '🎙 正在本地录音……读完点击【⏹ 停止】自动回放对比';
+      }
+    };
+  }
+
   function renderHome(v) {
+    v = v || lastView || document.getElementById('view');
+    if (!v) return;
+    lastView = v;
     const flags = ensureDaySpecial();
     const subs = [
-      { id: 'chinese', name: '语文 · 阅读理解', ico: '📖', desc: '每天精选 2 篇期末阅读真题：每篇满分 +0.30 分（达标 +0.15），2 篇全满分再奖 +0.20（最高 +0.80 分 + 8🔮）！' },
+      { id: 'chinese', name: '语文 · 阅读理解 + 拼音跟读', ico: '📖', desc: '阅读理解（每日 2 篇，最高 +0.80 分 + 8🔮）+ 拼音/多音字深度跟读（每日 6 条，最高 +0.73 分 + 3🔮）！' },
       { id: 'math',    name: '数学 · 综合应用题', ico: '📐', desc: '每天精选 2 道期末压轴应用题：每题满分 +0.30 分（达标 +0.15），2 题全满分再奖 +0.20（最高 +0.80 分 + 8🔮）！' },
-      { id: 'english', name: '英语 · 阅读理解', ico: '🔤', desc: '每天精选 2 篇新教材英语阅读：每篇满分 +0.30 分（达标 +0.15），2 篇全满分再奖 +0.20（最高 +0.80 分 + 8🔮）！' },
+      { id: 'english', name: '英语 · 阅读理解 + 深度跟读', ico: '🔤', desc: '英语阅读（每日 2 篇，最高 +0.80 分 + 8🔮）+ 高难英语深度跟读（独立于地图、积分翻倍，每日 5 段最高 +0.80 分 + 4🔮）！' },
       { id: 'science', name: '科学 · 实验探究', ico: '🔬', desc: '6 大必考核心实验随时可练（不限每日 2 题）：每实验满分 +0.25 分 + 3🔮（达标 +0.12 分 + 1🔮）！' }
     ];
     const curMeta = subs.find(function (x) { return x.id === activeSub; }) || subs[0];
     const list = getTodayList(activeSub);
     const doneCnt = list.filter(function (p) { return !!flags.specialDone[p.id]; }).length;
+    const hasShadow = (activeSub === 'chinese' || activeSub === 'english');
+    const curMode = hasShadow ? (activeMode[activeSub] || 'read') : 'read';
+    const shList = hasShadow ? getTodayShadowList(activeSub) : [];
+    const shDone = hasShadow ? shList.filter(function (x) { return flags.specialShadowDone[x.id] && flags.specialShadowDone[x.id].acc >= 80; }).length : 0;
 
-    v.innerHTML = `<h1>🧠 期末专项训练 · 高额赏金特训区</h1>
-      <div class="sub">🔥 <b>完全自由支配（独立于主线顺序，可做可不做，不锁关）</b>：对标期末真卷最后一页压轴大题，<b>做好了积分超高</b>（单科 2 大题全满分狂赚 <b>+0.80 积分 + 8 颗🔮能量球</b>）！</div>
-      <div class="row" style="flex-wrap:wrap;margin-bottom:14px">
+    v.innerHTML = `<h1>🏆 期末专项训练 · 高额赏金特训区</h1>
+      <div class="sub">🔥 <b>完全自由支配（独立于主线顺序，可做可不做，不锁关）</b>：对标期末真卷最后一页压轴大题，并内置<b>语文拼音深度跟读</b>与<b>英语高阶深度跟读</b>，做好了积分超高！</div>
+      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
         ${subs.map(function (s) {
           const sl = getTodayList(s.id);
           const sd = sl.filter(function (p) { return !!flags.specialDone[p.id]; }).length;
-          return `<button type="button" class="btn ${activeSub === s.id ? '' : 'ghost'}" data-spsub="${s.id}" style="margin:0 8px 8px 0">${s.ico} ${s.name.split(' · ')[0]} (${sd}/${sl.length})</button>`;
+          return `<button type="button" class="btn ${activeSub === s.id ? '' : 'ghost'}" data-spsub="${s.id}" onclick="window.SpecialTrain.setSub('${s.id}')" style="margin:0 8px 8px 0">${s.ico} ${s.name.split(' · ')[0]} (${sd}/${sl.length})</button>`;
         }).join('')}
       </div>
+      ${hasShadow ? `
+      <div class="row" style="flex-wrap:wrap;margin-bottom:14px">
+        <button type="button" class="btn small ${curMode === 'read' ? 'green' : 'ghost'}" data-spmode="read" onclick="window.SpecialTrain.setMode('read')" style="margin:0 8px 6px 0">${activeSub === 'chinese' ? '📖 语文阅读理解' : '🔤 英语阅读理解'} (${doneCnt}/${list.length})</button>
+        <button type="button" class="btn small ${curMode === 'shadow' ? 'orange' : 'ghost'}" data-spmode="shadow" onclick="window.SpecialTrain.setMode('shadow')" style="margin:0 0 6px 0">${activeSub === 'chinese' ? '🗣️ 语文拼音深度跟读' : '🎙️ 英语高难深度跟读（双倍分）'} (${shDone}/${shList.length})</button>
+      </div>` : ''}
+      ${curMode === 'shadow' && hasShadow ? renderShadowView(v, flags) : `
       <div class="card" style="background:#f8fafc;border-left:5px solid #0284c7;margin-bottom:14px;padding:12px 14px">
         <div class="row space">
           <b>${curMeta.ico} ${curMeta.name}</b>
@@ -7614,21 +7915,22 @@ ${recentChat}
             </div>
           </div>`;
         }).join('')}
-      </div>`;
+      </div>`}`;
 
-    v.querySelectorAll('[data-spsub]').forEach(function (b) {
-      b.onclick = function () { activeSub = b.dataset.spsub; activeProb = null; renderHome(v); };
-    });
-    v.querySelectorAll('[data-spopen]').forEach(function (b) {
-      b.onclick = function () {
-        const prob = list.find(function (x) { return x.id === b.dataset.spopen; });
-        if (!prob) return;
-        activeProb = prob;
-        probAns = {};
-        probSubmitted = false;
-        renderProblem(v);
-      };
-    });
+    if (curMode === 'shadow' && hasShadow) {
+      bindShadowEvents(v, flags);
+    } else {
+      v.querySelectorAll('[data-spopen]').forEach(function (b) {
+        b.onclick = function () {
+          const prob = list.find(function (x) { return x.id === b.dataset.spopen; });
+          if (!prob) return;
+          activeProb = prob;
+          probAns = {};
+          probSubmitted = false;
+          renderProblem(v);
+        };
+      });
+    }
   }
 
   function renderProblem(v) {
@@ -7773,7 +8075,7 @@ ${recentChat}
           Store.save();
           Points.award('mapOp', addPts, (newTier === 2 ? '🏆 专项大题满分：' : '🎯 专项大题达标：') + p.title);
           if (window.Pet && Pet.addOrbs && addOrbs > 1) {
-            Pet.addOrbs(addOrbs - 1, '🧠 专项高分额外能量球');
+            Pet.addOrbs(addOrbs - 1, '🏆 专项高分额外能量球');
           }
         } else {
           Store.save();
@@ -7798,9 +8100,25 @@ ${recentChat}
 
   window.SpecialTrain = {
     render(v, sub) {
+      lastView = v || document.getElementById('view');
       if (sub && BANK[sub]) { activeSub = sub; activeProb = null; }
-      if (activeProb) renderProblem(v);
-      else renderHome(v);
+      if (activeProb) renderProblem(lastView);
+      else renderHome(lastView);
+    },
+    setSub(sub) {
+      if (!BANK[sub]) return;
+      activeSub = sub;
+      activeProb = null;
+      shadowAudioUrl = null;
+      renderHome(lastView || document.getElementById('view'));
+    },
+    setMode(mode) {
+      if (activeSub === 'chinese' || activeSub === 'english') {
+        activeMode[activeSub] = mode;
+      }
+      activeProb = null;
+      shadowAudioUrl = null;
+      renderHome(lastView || document.getElementById('view'));
     }
   };
 })();

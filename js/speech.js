@@ -499,13 +499,13 @@
     },
     isRecording() { return !!(mediaRecorder && mediaRecorder.state === 'recording'); },
 
-    listen(onResult, onError, onEnd) {
+    listen(onResult, onError, onEnd, lang) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) { onError && onError('当前浏览器不支持在线语音识别，请使用“录音对比”和下方评分。'); return null; }
       if (activeRec) { try { activeRec.abort(); } catch (e) {} activeRec = null; }
       const rec = new SR();
       activeRec = rec;
-      rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
+      rec.lang = lang || 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
       let got = false;
       rec.onresult = e => {
         got = true;
@@ -555,6 +555,32 @@
       const extra = Math.max(0, s.length - lcs);
       const acc = t.length ? Math.max(0, Math.round((lcs - extra * 0.25) / t.length * 100)) : 0;
       return { acc: Math.min(100, acc), marks: t.map((w, k) => ({ w, ok: okSet.has(k) })) };
+    },
+
+    scoreZh(target, spoken) {
+      const clean = function (s) {
+        return String(s || '').replace(/[\s，。！？、；：“”‘’（）()《》【】,.!?;:'"\-—…·]/g, '');
+      };
+      const t = clean(target).split('');
+      const s = clean(spoken).split('');
+      if (!t.length) return { acc: 0, marks: [] };
+      const dp = Array.from({ length: t.length + 1 }, function () { return new Array(s.length + 1).fill(0); });
+      for (let i = 1; i <= t.length; i++) {
+        for (let j = 1; j <= s.length; j++) {
+          dp[i][j] = t[i - 1] === s[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+      }
+      const okSet = new Set();
+      let i = t.length, j = s.length;
+      while (i > 0 && j > 0) {
+        if (t[i - 1] === s[j - 1]) { okSet.add(i - 1); i--; j--; }
+        else if (dp[i - 1][j] >= dp[i][j - 1]) i--;
+        else j--;
+      }
+      const lcs = dp[t.length][s.length];
+      const extra = Math.max(0, s.length - lcs);
+      const acc = Math.max(0, Math.round((lcs - extra * 0.2) / t.length * 100));
+      return { acc: Math.min(100, acc), marks: t.map(function (w, k) { return { w: w, ok: okSet.has(k) }; }) };
     }
   };
   window.Speech = Speech;
