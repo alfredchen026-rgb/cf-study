@@ -2758,9 +2758,30 @@ BANK.science = {
       return Math.min(99, Math.round(answered / total * 100));
     },
 
-    /** 对外统一「作业完成率」口径：学校作业 + 拓展作业 */
+    /** 对外统一「作业完成率」口径：完成 4 张地图全部主线并撤离才算 100% */
     completionRate(date) {
       return Points.homeworkPlanRate(date);
+    },
+
+    /** 今日专项作业完成率（高积分选修区：语2+数2+英2+语文拼音跟读+英语深度跟读 = 8 项，科学实验亦可计入） */
+    specialProgress(date) {
+      const d = date || Store.today();
+      const day = Store.state.daily[d] || { flags: {} };
+      const f = day.flags || {};
+      const spDone = f.specialDone || {};
+      const shDone = f.specialShadowDone || {};
+      const probCnt = Object.keys(spDone).length;
+      let cnShCnt = 0, enShCnt = 0;
+      Object.keys(shDone).forEach(k => {
+        if (shDone[k] && shDone[k].acc >= 80) {
+          if (k.indexOf('sp_en') === 0) enShCnt++;
+          else cnShCnt++;
+        }
+      });
+      const total = 8;
+      const done = Math.min(total, probCnt + (cnShCnt >= 3 ? 1 : 0) + (enShCnt >= 3 ? 1 : 0));
+      const rate = done <= 0 ? 0 : (done >= total ? 100 : Math.min(99, Math.round(done / total * 100)));
+      return { done, total, rate };
     },
 
     /* ---------- 各项学习事件 ---------- */

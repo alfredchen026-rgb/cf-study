@@ -3105,9 +3105,30 @@ BANK.science = {
       return Math.min(99, Math.round(answered / total * 100));
     },
 
-    /** 对外统一「作业完成率」口径：学校作业 + 拓展作业 */
+    /** 对外统一「作业完成率」口径：完成 4 张地图全部主线并撤离才算 100% */
     completionRate(date) {
       return Points.homeworkPlanRate(date);
+    },
+
+    /** 今日专项作业完成率（高积分选修区：语2+数2+英2+语文拼音跟读+英语深度跟读 = 8 项，科学实验亦可计入） */
+    specialProgress(date) {
+      const d = date || Store.today();
+      const day = Store.state.daily[d] || { flags: {} };
+      const f = day.flags || {};
+      const spDone = f.specialDone || {};
+      const shDone = f.specialShadowDone || {};
+      const probCnt = Object.keys(spDone).length;
+      let cnShCnt = 0, enShCnt = 0;
+      Object.keys(shDone).forEach(k => {
+        if (shDone[k] && shDone[k].acc >= 80) {
+          if (k.indexOf('sp_en') === 0) enShCnt++;
+          else cnShCnt++;
+        }
+      });
+      const total = 8;
+      const done = Math.min(total, probCnt + (cnShCnt >= 3 ? 1 : 0) + (enShCnt >= 3 ? 1 : 0));
+      const rate = done <= 0 ? 0 : (done >= total ? 100 : Math.min(99, Math.round(done / total * 100)));
+      return { done, total, rate };
     },
 
     /* ---------- 各项学习事件 ---------- */
@@ -9225,6 +9246,35 @@ ${recentChat}
       };
       if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 已与腾讯云同步完成！' : '⚪ 当前网络不佳，离线照常学习'); if (ok) UI.close(); });
     };
+    renderDailyDock();
+  }
+
+  function renderDailyDock() {
+    const el = $('#dailyDock');
+    if (!el) return;
+    const c = Points.campaignProgress();
+    const sp = Points.specialProgress ? Points.specialProgress() : { done: 0, total: 8, rate: 0 };
+    const baseDone = c.rate >= 100;
+    const specDone = sp.rate >= 100;
+    el.innerHTML = `
+      <button type="button" class="dd-item dd-base ${baseDone ? 'dd-done' : ''}" id="ddBaseBtn" title="点击查看当日基础主线任务">
+        <div class="dd-top">
+          <span>${baseDone ? '✅ 今日作业已完成' : '📋 今日作业'} <span style="opacity:.78;font-weight:600">(${c.doneCount}/${c.totalCount})</span></span>
+          <span class="dd-pct">${c.rate}%</span>
+        </div>
+        <div class="dd-bar"><i style="width:${c.rate}%"></i></div>
+      </button>
+      <button type="button" class="dd-item dd-spec ${specDone ? 'dd-done' : ''}" id="ddSpecBtn" title="点击去专项特训赚超高积分！">
+        <div class="dd-top">
+          <span>${specDone ? '👑 专项全满' : '🏆 专项作业'}<span class="dd-hot">🔥高积分</span></span>
+          <span class="dd-pct">${sp.rate}%</span>
+        </div>
+        <div class="dd-bar"><i style="width:${sp.rate}%"></i></div>
+      </button>`;
+    const b1 = $('#ddBaseBtn');
+    const b2 = $('#ddSpecBtn');
+    if (b1) b1.onclick = () => go(c.rate < 100 && c.activeStep && (c.activeStep.id === 'school' || c.activeStep.id === 'extra' || c.activeStep.id === 'sync') ? 'homework' : 'home');
+    if (b2) b2.onclick = () => go('special');
   }
   let prevSeasonPts = Points.seasonPoints();
   let prevRankName = Points.level().name;
@@ -9423,8 +9473,9 @@ ${recentChat}
           </div>
           <div class="tmap-tabs">
             ${DELTA_MAPS.map(m => {
-              const stM = c.mapStatus[m.id] || {};
-              const badge = stM.done ? ' ✅' : (stM.unlocked ? '' : ' 🔒');
+              const stM = c.mapStatus[m.id] || { cleared: 0, total: 1 };
+              const mPct = stM.total ? Math.round(stM.cleared / stM.total * 100) : 0;
+              const badge = stM.done ? ' 100% ✅' : (stM.unlocked ? (' ' + mPct + '%') : ' 🔒');
               return `<button type="button" class="tmap-tab ${m.id === mp.id ? 'active' : ''}" data-mapid="${m.id}">${m.stars} ${esc(m.name)}${badge}</button>`;
             }).join('')}
           </div>
@@ -9437,7 +9488,7 @@ ${recentChat}
           <span style="font-size:11.5px;color:#94a3b8">选修副本：${(confDone ? 1 : 0) + (secDone ? 1 : 0)}/2 通关</span>
         </div>
         <div class="tmap-stage" style="background-image:url('${mp.img}')">
-          <div class="tmap-hud">📡 本图进度：${ms.cleared}/${ms.total} 步 · ${ms.done ? '🟢 本图已通关，请前往下一战区' : (ms.unlocked ? '🟡 当前作战中 · 点击亮起据点出发' : '🔒 请先通关前序战区解锁')}</div>
+          <div class="tmap-hud">📡 本图进度：${ms.cleared}/${ms.total} 步（${ms.total ? Math.round(ms.cleared / ms.total * 100) : 0}%） · ${ms.done ? '🟢 本图已通关，前往下一战区' : (ms.unlocked ? '🟡 当前作战中 · 点击亮起据点出发' : '🔒 请先通关前序战区')}</div>
           <svg class="tmap-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
             <polyline points="${polyPts}" fill="none" stroke="rgba(52,211,153,0.78)" stroke-width="0.9" stroke-dasharray="2.4,1.8"/>
           </svg>
@@ -9445,6 +9496,13 @@ ${recentChat}
             <span class="tmap-dot">${p.ico}</span>
             <span class="tmap-label">${esc(p.label)}</span>
           </button>`).join('')}
+          <div class="tmap-live-prog">
+            <div class="tmap-live-top">
+              <span>🎯 今日基础主线推进：${c.doneCount}/${c.totalCount} 步</span>
+              <span style="color:${c.rate >= 100 ? '#4ade80' : '#fbbf24'};font-size:14px">${c.rate}%</span>
+            </div>
+            <div class="tmap-live-bar"><i style="width:${c.rate}%"></i></div>
+          </div>
         </div>
         <div class="tmap-op-strip ${mode === 'secret' ? 'secret-mode' : ''}">
           <div class="tmap-op-info">
@@ -9454,7 +9512,7 @@ ${recentChat}
           <button type="button" class="btn small ${mDone ? 'green' : (mode === 'secret' ? 'red' : 'orange')}" id="startMapOpBtn">${mDone ? '✅ 今日已清剿 · 再练' : '🚀 立即出击'}</button>
         </div>
         <div class="tmap-foot">
-          <span>🔒 按顺序通关 4 张地图（${c.doneCount}/${c.totalCount}步）全部完成并撤离即达 100% 作业完成率</span>
+          <span>🏆 专项完成率 <b style="color:#fbbf24">${(Points.specialProgress ? Points.specialProgress().rate : 0)}%</b>（积分超高🔥 <a href="javascript:void(0)" onclick="go('special')" style="color:#fde047;text-decoration:underline;font-weight:800">立即去赚高分 ➡</a>）</span>
           <span style="color:#fbbf24;font-weight:bold">今日已带出：${fmt(Points.todayPoints())} 分</span>
         </div>
       </div>`;
