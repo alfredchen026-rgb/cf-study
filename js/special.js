@@ -120,27 +120,27 @@
       },
       {
         id: 'sp_cn_5',
-        title: '阅读理解五：《掌声》（节选）',
-        tag: '人物心理 · 情感体会',
-        passage: '英子犹豫了一会儿，慢吞吞地站了起来，眼圈红红的。在全班同学的注视下，她终于一摇一晃地走上了讲台。就在英子刚刚站定的那一刻，教室里骤然间响起了掌声，那掌声热烈而持久。在掌声里，我们看到，英子的泪水流了下来。掌声渐渐平息，英子也镇定了情绪，开始讲述自己的一个小故事。她的普通话说得很好，声音也十分动听。故事讲完了，教室里又响起了热烈的掌声。英子向大家深深地鞠了一躬，然后，在掌声里一摇一晃地走下了讲台。',
+        title: '阅读理解五：《小露珠》（期末高频课外真题）',
+        tag: '课外阅读 · 拟人修辞',
+        passage: '夜幕降临了，草叶上、花朵上、禾苗上出现了一颗颗小露珠。小露珠爬呀，滚呀，越来越大，越来越亮，到黎明的时候，已经有黄豆粒那么大了。\n“早哇，像钻石那么闪亮的小露珠。”蹦到大荷叶上的小青蛙对小露珠说。“早哇，像水晶那么透明的小露珠。”爬到草秆上的小蟋蟀对小露珠说。“早哇，像珍珠那么圆润的小露珠。”落在花朵上的小蝴蝶对小露珠说。\n一会儿，太阳公公披着云霞，从东边升起来了。小露珠把所有的植物都装点得格外精神，自己却在阳光下慢慢变成了水蒸气，笑着向大家告别。',
         subs: [
           {
-            q: '1. 选段开头描写英子“犹豫了一会儿”“慢吞吞”“眼圈红红的”，表现了她此时怎样的心情？',
-            o: ['非常得意和骄傲', '自卑、紧张、害怕被大家嘲笑', '因为没背熟故事而生气', '因为生病发烧很难受'],
-            a: '自卑、紧张、害怕被大家嘲笑',
-            e: '英子因为腿脚不便不愿当众走路，这些神态动作细节真实写出她内心的紧张与自卑。'
+            q: '1. 文中小青蛙、小蟋蟀、小蝴蝶分别把小露珠比作什么？',
+            o: ['雨滴、冰块、雪花', '钻石、水晶、珍珠', '星星、月亮、太阳', '镜子、玻璃、宝石'],
+            a: '钻石、水晶、珍珠',
+            e: '定位第二自然段：小青蛙说像钻石（闪亮），小蟋蟀说像水晶（透明），小蝴蝶说像珍珠（圆润）。'
           },
           {
-            q: '2. 教室里先后响起两次掌声，第一次掌声和第二次掌声分别包含什么意思？',
-            o: ['两次都是催促她快点讲完', '第一次是鼓励她勇敢上台，第二次是赞扬她讲得非常精彩', '第一次是欢迎老师，第二次是下课了', '两次都是同情她腿脚不便'],
-            a: '第一次是鼓励她勇敢上台，第二次是赞扬她讲得非常精彩',
-            e: '刚站定时的掌声给了她莫大的鼓励，讲完后的掌声是对她精彩表现的真诚赞美。'
+            q: '2. 太阳升起来后，小露珠为什么“慢慢变成了水蒸气”？',
+            o: ['被小青蛙喝掉了', '滚进泥土里不见了', '受到太阳照射发生蒸发，变成了水蒸气', '飞到月亮上去了'],
+            a: '受到太阳照射发生蒸发，变成了水蒸气',
+            e: '小露珠受热蒸发变成水蒸气升到空中（刚好也和三年级科学《水》单元知识呼应！）。'
           },
           {
-            q: '3. 英子走下讲台前“向大家深深地鞠了一躬”，说明她此刻内心充满了（ ）。',
-            o: ['无奈和难过', '感激与重拾的自信', '羞愧和后悔', '急着想回座位'],
-            a: '感激与重拾的自信',
-            e: '同学们的关爱和掌声融化了她的自卑，深鞠一躬表达了她由衷的感谢。'
+            q: '3. 小动物们都喜欢小露珠，太阳出来时小露珠还把植物装点得格外精神，赞美了小露珠（ ）的品质。',
+            o: ['美丽纯洁、乐于美化世界、无私奉献', '非常骄傲自大', '特别害怕太阳', '只喜欢和小青蛙玩'],
+            a: '美丽纯洁、乐于美化世界、无私奉献',
+            e: '小露珠不仅外表闪亮透明圆润，还让植物生机勃勃，自己悄悄蒸发，体现美好与奉献。'
           }
         ]
       },
@@ -660,7 +660,27 @@
     ]
   };
 
-  // ===== 语文拼音深度跟读库（18 组三上必考多音字 / 平翘舌 / 前后鼻音 / 易错绕口令，每日精选 6 组轮换）=====
+  // ===== 一年级拼音基础攻坚库（16 组：四声调 / 易混声母 / 复韵母 / 前后鼻韵母 / 整体认读 / 三拼，每日精选 6 组轮换）=====
+  const CN_G1_PINYIN_BANK = [
+    { id: 'sp_g1_1',  tag: '四声调 · bā bá bǎ bà', pinyin: 'bā  bá  bǎ  bà · bà ba bá luó bo，bā bǎ dà sǎo bǎ', text: '爸爸拔萝卜，八把大扫把。', tip: '四声口诀：一声平（bā）、二声扬（bá）、三声拐弯（bǎ）、四声降（bà）！' },
+    { id: 'sp_g1_2',  tag: '四声调 · mā má mǎ mà', pinyin: 'mā  má  mǎ  mà · mā ma qí xiǎo mǎ，bù pà fēng hé yǔ', text: '妈妈骑小马，不怕风和雨。', tip: '重点练三声“马 mǎ”，先降后升读饱满！' },
+    { id: 'sp_g1_3',  tag: '易混声母 · b / p',    pinyin: 'bō pō · bái tù pāi pí qiú，pǎo bù bǐ yī bǐ', text: '白兔拍皮球，跑步比一比。', tip: 'b 不送气（白、比），p 用力送气（拍、皮、跑），把手放嘴前感受气流！' },
+    { id: 'sp_g1_4',  tag: '易混声母 · d / t',    pinyin: 'dē tē · dà xiàng tī pí qiú，tù zi dǎ dà gǔ', text: '大象踢皮球，兔子打大鼓。', tip: 'd 不送气（大、打），t 用力送气（踢、兔），舌尖轻弹上齿龈！' },
+    { id: 'sp_g1_5',  tag: '易混声母 · n / l',    pinyin: 'nē lē · nǎi nai lā lái lǎo huáng niú，niú nǎi zhēn hǎo hē', text: '奶奶拉来老黄牛，牛奶真好喝。', tip: 'n 是鼻音（奶、牛），鼻子会微微震动；l 是边音（拉、来、老），气流从舌头两边出来！' },
+    { id: 'sp_g1_6',  tag: '易混声母 · f / h',    pinyin: 'fō hē · fēng er chuī huā duǒ，hú dié fēi guò hé', text: '风儿吹花朵，蝴蝶飞过河。', tip: 'f 上齿轻咬下唇（风、飞），h 舌根抬起呼气（花、蝴、河），千万别混！' },
+    { id: 'sp_g1_7',  tag: '平舌音 · z c s',      pinyin: 'zī cī sī · zǎo shàng cǎo dì shàng，sān zhī xiǎo cì wei', text: '早上草地上，三只小刺猬。', tip: '平舌音 z c s 舌尖平伸抵住上门牙背后，不要翘舌！' },
+    { id: 'sp_g1_8',  tag: '翘舌音 · zh ch sh r',  pinyin: 'zhī chī shī rì · rì chū zhào shān pō，zhú zi zhēn gāo dà', text: '日出照山坡，竹子真高大。', tip: '翘舌音 zh ch sh r 舌尖轻轻向上翘起顶住硬腭前部！' },
+    { id: 'sp_g1_9',  tag: '复韵母 · ai ei ui',   pinyin: 'āi ēi uī · bái cài pèi wéi jīn，mèi mei huí jiā lái', text: '白菜配围巾，妹妹回家来。', tip: '复韵母要从前一个字母滑向后一个字母，口型自然变化，一口气连读！' },
+    { id: 'sp_g1_10', tag: '复韵母 · ao ou iu',   pinyin: 'āo ōu iū · xiǎo hóu ài chī táo，liǔ shù xià dǎ qiú', text: '小猴爱吃桃，柳树下打球。', tip: '注意区分 ui 和 iu：iu 声调标在 u 上（liǔ / qiú），ui 声调标在 i 上（huí）！' },
+    { id: 'sp_g1_11', tag: '复韵母 · ie üe er',   pinyin: 'iē üē ér · yé ye kàn yuè liang，ěr duo tīng ér gē', text: '爷爷看月亮，耳朵听儿歌。', tip: 'er 是特殊卷舌韵母，不和声母相拼；üe 遇 y 去掉两点写成 yuè！' },
+    { id: 'sp_g1_12', tag: '前鼻韵母 · an en in', pinyin: 'ān ēn īn · lán tiān bái yún xià，sēn lín zhēn ān jìng', text: '蓝天白云下，森林真安静。', tip: '前鼻音 -n 结束时舌尖要轻轻顶住上齿龈，声音靠前清亮！' },
+    { id: 'sp_g1_13', tag: '后鼻韵母 · ang eng ing ong', pinyin: 'āng ēng īng ōng · tīng fēng kàn xīng xing，dōng fāng hóng tài yáng', text: '听风看星星，东方红太阳。', tip: '后鼻音 -ng 结束时舌根往后抬，鼻腔共鸣浑厚！' },
+    { id: 'sp_g1_14', tag: 'j q x 碰 ü 去两点',    pinyin: 'jū qū xū · xiǎo jú huā kāi le，qù kàn xiǎo jīn yú', text: '小菊花开了，去看小金鱼。', tip: '口诀：小 ü 见到 j q x y，擦掉眼泪笑嘻嘻（写成 ju qu xu yu，仍读 ü）！' },
+    { id: 'sp_g1_15', tag: '三拼音节 · guā kuā huā', pinyin: 'guā kuā huā · dà xī guā zhēn tián，hóng huā duǒ duǒ kāi', text: '大西瓜真甜，红花朵朵开。', tip: '三拼连读口诀：声轻介快韵母响，三音连读很顺当（g-u-ā → guā）！' },
+    { id: 'sp_g1_16', tag: '整体认读音节',         pinyin: 'yī wǔ yǔ yè yuán · yī zhī wū yā fēi，yǔ hòu shù yè yuán', text: '一只乌鸦飞，雨后树叶圆。', tip: '整体认读音节不用拼，直接一口气整体读出（yi wu yu ye yue yuan）！' }
+  ];
+
+  // ===== 三年级语文拼音进阶库（18 组三上必考多音字 / 平翘舌 / 前后鼻音 / 易错绕口令，每日精选 6 组轮换）=====
   const CN_PINYIN_BANK = [
     { id: 'sp_py_1',  tag: '多音字 · 假',   pinyin: 'fàng jià qī jiān，bù néng jiǎ zhuāng rèn zhēn dú shū', text: '放假期间，不能假装认真读书。', tip: '“放假”读 jià（四声），“假装”读 jiǎ（三声）；注意“认真 rèn zhēn”都是前鼻音！' },
     { id: 'sp_py_2',  tag: '多音字 · 答',   pinyin: 'tā dā ying bāng máng，bìng rèn zhēn huí dá le wèn tí', text: '他答应帮忙，并认真回答了问题。', tip: '“答应”读 dā（一声），“回答”读 dá（二声），注意声调区别！' },
@@ -682,31 +702,43 @@
     { id: 'sp_py_18', tag: '文言韵律跟读', pinyin: 'qún ér xì yú tíng，yī ér dēng wèng，zú diē mò shuǐ zhōng', text: '群儿戏于庭，一儿登瓮，足跌没水中。', tip: '注意“没水中”的“没”读 mò（四声，淹没），不是 méi！' }
   ];
 
-  // ===== 英语高难深度跟读库（15 段考卷级长句/双句对话，独立于地图基础复读，更难积分更高，每日精选 5 段轮换）=====
-  const EN_DEEP_BANK = [
-    { id: 'sp_enr_1',  tag: 'Unit 1 · 交友长句',   text: 'Hello! Nice to meet you. I smile, listen with care, and share my toys with my new friends.', zh: '你好！很高兴认识你。我微笑、用心倾听，并和新朋友分享玩具。', tip: '注意连读：Nice_to_meet_you；share my toys 清晰读出复数 -s 尾音！' },
-    { id: 'sp_enr_2',  tag: 'Unit 1 · 互助对话',   text: 'Oh no! My pencil is broken. It is OK, we can share my blue pencil and help each other.', zh: '哦不！我的铅笔断了。没关系，我们可以共用我的蓝铅笔，互相帮助。', tip: '注意节奏：It is OK 语气轻柔，help each other 中 each other 连读！' },
-    { id: 'sp_enr_3',  tag: 'Unit 2 · 大家庭介绍', text: 'Look at my big family photo! I have a brother, a baby sister, two cousins, and an uncle.', zh: '看我的大家庭照片！我有一个哥哥、一个小妹妹、两个堂兄妹和一个叔叔。', tip: '注意 an uncle 连读；brother / sister 咬舌音 th 和卷舌 -er 要饱满！' },
-    { id: 'sp_enr_4',  tag: 'Unit 2 · 家庭关爱',   text: 'Families are different, but family love is the same. We play together and talk with each other.', zh: '每个家庭各不相同，但家人的爱是一样的。我们一起玩耍、互相倾诉。', tip: '重读 different 与 same 形成对比；together 重音在第二个音节 ge！' },
-    { id: 'sp_enr_5',  tag: 'Unit 3 · 动物园探秘', text: 'Look at the tall giraffe and the fast lion! The giraffe has a long neck and eats green leaves.', zh: '看那只高高的长颈鹿和奔跑飞快的狮子！长颈鹿有长脖子，吃绿色的树叶。', tip: 'giraffe 重音在第二音节；eats green leaves 注意两个长元音 /iː/！' },
-    { id: 'sp_enr_6',  tag: 'Unit 3 · 宠物问答',   text: 'Do you have a cute pet at home? Yes, I have a small brown dog and it likes to run fast.', zh: '你家里有可爱的宠物吗？是的，我有一只棕色小狗，它喜欢飞快奔跑。', tip: '一般疑问句 Do you have... 句尾升调 ↗，回答句尾降调 ↘！' },
-    { id: 'sp_enr_7',  tag: 'Unit 4 · 植物生长',   text: 'Plants need air, water, and warm sun to grow tall. We can water the flowers and plant new trees.', zh: '植物需要空气、水和温暖的阳光才能长高。我们可以给花浇水、种新树。', tip: 'Plants 尾音 /ts/ 清脆；air, water, and warm sun 列举时前两项微升调！' },
-    { id: 'sp_enr_8',  tag: 'Unit 4 · 校园果园',   text: 'Do you like fresh apples and sweet grapes? Not really, I like fresh bananas and juicy oranges best.', zh: '你喜欢新鲜的苹果和甜葡萄吗？不太喜欢，我最喜欢新鲜香蕉和多汁橙子。', tip: 'Not really 地道婉拒语调；oranges 读三音节 /ˈɒrɪndʒɪz/！' },
-    { id: 'sp_enr_9',  tag: 'Unit 5 · 色彩魔法',   text: 'Red and blue make purple, while blue and yellow make green. What colourful world do you want to draw?', zh: '红配蓝变成紫，蓝配黄变成绿。你想画一个怎样五彩缤纷的世界呢？', tip: 'colourful 重音在首音节；特殊疑问句 What... 句尾用降调 ↘！' },
-    { id: 'sp_enr_10', tag: 'Unit 5 · 颜色含义',   text: 'Red can say no, green can say go, yellow can say be careful, and blue can say use again.', zh: '红色表示禁止，绿色表示通行，黄色表示小心，蓝色表示循环利用。', tip: '排比短句注意轻快节奏：no / go 押韵，use again 连读！' },
-    { id: 'sp_enr_11', tag: 'Unit 6 · 生日派对',   text: 'Happy birthday, Sam! How old are you today? I am nine years old, and let us cut the big cake!', zh: '山姆生日快乐！你今天几岁啦？我九岁了，让我们一起切大蛋糕吧！', tip: 'birthday 咬舌音 th 别读成 s；How old are you 连读自然流畅！' },
-    { id: 'sp_enr_12', tag: 'Unit 6 · 超市购物',   text: 'I have ten yuan in my pocket. Let us go to the shop and buy six red apples and two oranges.', zh: '我口袋里有十元钱。我们去商店买六个红苹果和两个橙子吧。', tip: 'ten yuan / six red apples / two oranges 数字清晰重读！' },
-    { id: 'sp_enr_13', tag: '综合 · 周末计划',     text: 'It is sunny and warm this weekend. My family will go to the zoo to see pandas, tigers, and elephants.', zh: '这个周末阳光温暖。我们全家要去动物园看大熊猫、老虎和大象。', tip: 'elephants 三音节清晰发音；长句在 weekend 后自然换气！' },
-    { id: 'sp_enr_14', tag: '综合 · 校园日常',     text: 'Good morning, teacher! I am in Class Two, Grade Three. I read English every day and I love learning.', zh: '老师早上好！我在三年级二班。我每天读英语，我热爱学习。', tip: 'Class Two, Grade Three 专有名词重读；every day 中间停顿自然！' },
-    { id: 'sp_enr_15', tag: '综合 · 绕口令挑战',   text: 'She sees six small sheep sleeping softly under the shiny green tree in the sunny spring morning.', zh: '在阳光明媚的春日清晨，她看见六只小绵羊在闪亮的绿树下轻柔熟睡。', tip: '高阶 s / sh 绕口令！区分 She / sheep / shiny（卷舌 sh）与 sees / six / small / sleeping（平舌 s）！' }
+  // ===== 英语深度跟读库：每日固定组合为「4 句实用进阶中短句 + 1 句压轴挑战长句」（独立于地图基础复读，阶梯难度 + 高额赏金）=====
+  const EN_DEEP_STD = [
+    { id: 'sp_ens_1',  tag: 'Unit 1 · 交友进阶', text: 'Nice to meet you! Let us share our toys.', zh: '很高兴认识你！让我们一起分享玩具吧。', tip: 'Nice to meet you 连读自然；share toys 注意复数 -s 尾音！' },
+    { id: 'sp_ens_2',  tag: 'Unit 1 · 互助表达', text: 'I smile and listen with care to my friends.', zh: '我微笑并用心倾听我的朋友们。', tip: 'smile 尾音 /l/ 舌尖抵上齿龈，with care 咬舌音 th 要清晰！' },
+    { id: 'sp_ens_3',  tag: 'Unit 2 · 家庭介绍', text: 'This is my big family. I love my sister.', zh: '这是我的大家庭。我爱我的妹妹。', tip: 'This is 连读轻快；family 读三音节，重音在首音节！' },
+    { id: 'sp_ens_4',  tag: 'Unit 2 · 家庭问答', text: 'Is that your cousin? Yes, we play together.', zh: '那是你的堂兄妹吗？是的，我们一起玩。', tip: '一般疑问句句尾升调 ↗，回答句尾降调 ↘！' },
+    { id: 'sp_ens_5',  tag: 'Unit 3 · 动物特征', text: 'Look at the tall giraffe! It has a long neck.', zh: '看那只高高的长颈鹿！它有长长的脖子。', tip: 'giraffe 重音在第二音节；long neck 饱满重读！' },
+    { id: 'sp_ens_6',  tag: 'Unit 3 · 宠物喜爱', text: 'Do you have a pet? Yes, I have a cute dog.', zh: '你有宠物吗？是的，我有一只可爱的小狗。', tip: 'Do you have 节奏轻快，cute 发长元音 /juː/！' },
+    { id: 'sp_ens_7',  tag: 'Unit 4 · 植物需求', text: 'Plants need air, water, and warm sun to grow.', zh: '植物需要空气、水和温暖的阳光才能生长。', tip: 'Plants 尾音 /ts/ 清脆；列举 air, water 时微升调！' },
+    { id: 'sp_ens_8',  tag: 'Unit 4 · 水果问答', text: 'Do you like fresh apples? Yes, I like grapes too.', zh: '你喜欢新鲜苹果吗？是的，我也喜欢葡萄。', tip: 'fresh apples 连读流畅；apples / grapes 复数尾音读清楚！' },
+    { id: 'sp_ens_9',  tag: 'Unit 5 · 颜色魔法', text: 'Red and blue make purple. What colour do you like?', zh: '红配蓝变成紫色。你喜欢什么颜色？', tip: '特殊疑问句 What colour... 句尾用降调 ↘！' },
+    { id: 'sp_ens_10', tag: 'Unit 5 · 色彩世界', text: 'Green can say go, and yellow can say be careful!', zh: '绿色表示通行，黄色表示小心！', tip: 'be careful 重音在 care，语气提醒感十足！' },
+    { id: 'sp_ens_11', tag: 'Unit 6 · 生日祝福', text: 'Happy birthday, Sam! How old are you today?', zh: '山姆生日快乐！你今天几岁啦？', tip: 'birthday 咬舌音 th 别读成 s；How old are you 连读自然！' },
+    { id: 'sp_ens_12', tag: 'Unit 6 · 超市购物', text: 'I have ten yuan. Let us buy six red apples.', zh: '我有十元钱。我们去买六个红苹果吧。', tip: 'ten yuan / six red apples 数字清晰重读！' },
+    { id: 'sp_ens_13', tag: '校园日常',          text: 'I am in Class Two, Grade Three. I love English!', zh: '我在三年级二班。我爱英语！', tip: 'Class Two, Grade Three 专有名词重读清晰！' },
+    { id: 'sp_ens_14', tag: '动物园见闻',        text: 'The panda is black and white. It is so cute!', zh: '大熊猫是黑白相间的。它太可爱了！', tip: 'black and white 中 and 轻读成 /ən/，节奏更地道！' },
+    { id: 'sp_ens_15', tag: '自然爱护',          text: 'We can water the flowers and plant new trees.', zh: '我们可以给花浇水、种新树。', tip: 'flowers 和 trees 复数尾音读出来，语气温柔！' },
+    { id: 'sp_ens_16', tag: '周末天气',          text: 'It is sunny and warm today. Let us go outside!', zh: '今天阳光温暖。我们去外面玩吧！', tip: 'sunny and warm 语调明快，go outside 连读流畅！' }
+  ];
+
+  // 每天只放 1 句作为「🔥 今日挑战长句」（赏金更高 +0.15 分！）
+  const EN_DEEP_CHALLENGE = [
+    { id: 'sp_enc_1', isChallenge: true, tag: '🔥 挑战长句 · 动物园', text: 'It is sunny and warm this weekend, so my family will go to the zoo to see pandas and elephants.', zh: '这个周末阳光温暖，所以我们全家要去动物园看大熊猫和大象。', tip: '今日唯一挑战长句！在 weekend 后自然换气，elephants 三音节读清楚！' },
+    { id: 'sp_enc_2', isChallenge: true, tag: '🔥 挑战长句 · 大家庭', text: 'Look at my big family photo! I have a brother, a baby sister, two cousins, and a kind uncle.', zh: '看我的大家庭照片！我有一个哥哥、一个小妹妹、两个堂兄妹和一位慈祥的叔叔。', tip: '今日唯一挑战长句！逗号处略停顿，an / a 与后面词自然连读！' },
+    { id: 'sp_enc_3', isChallenge: true, tag: '🔥 挑战长句 · 果园',   text: 'Do you like fresh apples and sweet grapes? Not really, I like fresh bananas and juicy oranges best.', zh: '你喜欢新鲜苹果和甜葡萄吗？不太喜欢，我最喜欢新鲜香蕉和多汁橙子。', tip: '今日唯一挑战长句！oranges 读三音节，Not really 语气自然！' },
+    { id: 'sp_enc_4', isChallenge: true, tag: '🔥 挑战长句 · 色彩',   text: 'Red can say no, green can say go, yellow can say be careful, and blue can say use again.', zh: '红色表示禁止，绿色表示通行，黄色表示小心，蓝色表示循环利用。', tip: '今日唯一挑战长句！四组排比节奏感强，no / go 押韵清脆！' },
+    { id: 'sp_enc_5', isChallenge: true, tag: '🔥 挑战长句 · 绕口令', text: 'She sees six small sheep sleeping softly under the shiny green tree in the sunny spring morning.', zh: '在阳光明媚的春日清晨，她看见六只小绵羊在闪亮的绿树下轻柔熟睡。', tip: '今日终极绕口令挑战！区分 She/sheep/shiny（卷舌 sh）和 sees/six/small/sleeping（平舌 s）！' },
+    { id: 'sp_enc_6', isChallenge: true, tag: '🔥 挑战长句 · 交友',   text: 'Hello! Nice to meet you. I smile, listen with care, and share my favourite toys with my new friends.', zh: '你好！很高兴认识你。我微笑、用心倾听，并和新朋友分享我最爱的玩具。', tip: '今日唯一挑战长句！短句间稍作停顿，大方自信地读完！' }
   ];
 
   let activeSub = 'chinese';
   let activeMode = { chinese: 'read', english: 'read' }; // 'read'=阅读理解大题, 'shadow'=深度跟读
+  let cnShadowLevel = 'g1'; // 'g1'=一年级拼音基础（默认推荐）, 'g3'=三年级多音字/绕口令
   let activeProb = null;
   let probAns = {};
   let probSubmitted = false;
-  let shadowIdx = { chinese: 0, english: 0 };
+  let shadowIdx = { cn_g1: 0, cn_g3: 0, english: 0 };
   let shadowAudioUrl = null;
   let lastView = null;
 
@@ -727,15 +759,25 @@
     return day.flags;
   }
 
+  function getShadowKey(sub) {
+    return sub === 'chinese' ? ('cn_' + cnShadowLevel) : 'english';
+  }
+
   function getTodayShadowList(sub) {
-    const src = sub === 'chinese' ? CN_PINYIN_BANK : EN_DEEP_BANK;
-    const count = sub === 'chinese' ? 6 : 5;
-    if (src.length <= count) return src;
-    const seed = dateSeed(Store.today()) + (sub === 'english' ? 17 : 7);
-    const out = [];
-    for (let k = 0; k < count; k++) {
-      out.push(src[(seed + k) % src.length]);
+    const seed = dateSeed(Store.today());
+    if (sub === 'chinese') {
+      const src = cnShadowLevel === 'g1' ? CN_G1_PINYIN_BANK : CN_PINYIN_BANK;
+      const count = 6;
+      const s = seed + (cnShadowLevel === 'g1' ? 3 : 11);
+      const out = [];
+      for (let k = 0; k < count; k++) out.push(src[(s + k) % src.length]);
+      return out;
     }
+    // 英语：每天 4 句实用进阶中短句 + 1 句压轴挑战长句
+    const out = [];
+    const s1 = seed + 17;
+    for (let k = 0; k < 4; k++) out.push(EN_DEEP_STD[(s1 + k) % EN_DEEP_STD.length]);
+    out.push(EN_DEEP_CHALLENGE[seed % EN_DEEP_CHALLENGE.length]);
     return out;
   }
 
@@ -761,36 +803,49 @@
     return String(val || '') === String(sq.a || '');
   }
 
+  function getShadowTierPts(isCn, item) {
+    if (isCn) return [0.02, 0.05, 0.08];
+    if (item && item.isChallenge) return [0.03, 0.08, 0.15];
+    return [0.02, 0.05, 0.08];
+  }
+
   function renderShadowView(v, flags) {
     const isCn = (activeSub === 'chinese');
+    const sKey = getShadowKey(activeSub);
     const list = getTodayShadowList(activeSub);
     const doneMap = flags.specialShadowDone || {};
-    if (shadowIdx[activeSub] >= list.length) shadowIdx[activeSub] = 0;
-    const idx = shadowIdx[activeSub] || 0;
+    if ((shadowIdx[sKey] || 0) >= list.length) shadowIdx[sKey] = 0;
+    const idx = shadowIdx[sKey] || 0;
     const item = list[idx];
     const doneCnt = list.filter(function (x) { return doneMap[x.id] && doneMap[x.id].acc >= 80; }).length;
-    const tierPts = isCn ? [0.02, 0.05, 0.08] : [0.02, 0.06, 0.10];
+    const tierPts = getShadowTierPts(isCn, item);
     const crownPts = isCn ? 0.25 : 0.30;
     const crownOrbs = isCn ? 3 : 4;
-    const maxTotal = (tierPts[2] * list.length + crownPts).toFixed(2);
+    const maxTotal = isCn ? (0.08 * list.length + crownPts).toFixed(2) : (0.08 * 4 + 0.15 + crownPts).toFixed(2);
     const prevRec = doneMap[item.id];
+    const isChallenge = !isCn && !!item.isChallenge;
 
     return `
-      <div class="card" style="background:#f8fafc;border-left:5px solid ${isCn ? '#e11d48' : '#7c3aed'};margin-bottom:14px;padding:12px 14px">
+      ${isCn ? `
+      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn small ${cnShadowLevel === 'g1' ? 'green' : 'ghost'}" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 8px 6px 0">🔤 一年级拼音基础（打牢声母/韵母/四声）</button>
+        <button type="button" class="btn small ${cnShadowLevel === 'g3' ? 'orange' : 'ghost'}" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字 / 平翘舌进阶</button>
+      </div>` : ''}
+      <div class="card" style="background:#f8fafc;border-left:5px solid ${isCn ? (cnShadowLevel === 'g1' ? '#16a34a' : '#e11d48') : '#7c3aed'};margin-bottom:14px;padding:12px 14px">
         <div class="row space" style="flex-wrap:wrap">
-          <b>${isCn ? '🗣️ 语文 · 拼音与多音字深度跟读' : '🎙️ 英语 · 高阶长句深度跟读（独立高赏版）'}</b>
+          <b>${isCn ? (cnShadowLevel === 'g1' ? '🔤 一年级拼音基础跟读 · 声母韵母四声攻坚' : '🗣️ 三年级语文 · 多音字与平翘舌深度跟读') : '🎙️ 英语 · 阶梯深度跟读（4 句实用中短句 + 1 句挑战长句）'}</b>
           <span class="pill ${doneCnt >= list.length ? 'green' : 'orange'}">${doneCnt >= list.length ? '👑 今日深度跟读全部通关！' : '已达标 ' + doneCnt + '/' + list.length + ' 条'}</span>
         </div>
         <div class="muted" style="font-size:13px;margin-top:4px">
           ${isCn
-            ? '🔥 独立于地图主线！专攻三上易错多音字、平翘舌与前后鼻音：每条很准 <b>+' + tierPts[2].toFixed(2) + ' 分</b>，今日 ' + list.length + ' 条全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（最高狂赚 <b>+' + maxTotal + ' 分</b>）！'
-            : '🔥 独立于地图基础英语复读，句子更长更难、赏金翻倍！每段很准 <b>+' + tierPts[2].toFixed(2) + ' 分</b>（是地图复读的 2 倍），今日 ' + list.length + ' 段全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（最高狂赚 <b>+' + maxTotal + ' 分</b>）！'}
+            ? '🔥 独立于地图主线！每条很准 <b>+0.08 分</b>，今日 ' + list.length + ' 条全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（单档最高狂赚 <b>+' + maxTotal + ' 分</b>，一/三年级两档均可独立领奖）！'
+            : '🔥 独立于地图基础复读！前 4 句实用中短句（很准 <b>+0.08 分</b>），第 5 句为 <b>🔥 压轴挑战长句（很准 +0.15 分）</b>；全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（最高狂赚 <b>+' + maxTotal + ' 分</b>）！'}
         </div>
       </div>
 
-      <div class="card" style="max-width:720px;margin:0 auto 14px;border-top:4px solid ${isCn ? '#e11d48' : '#7c3aed'}">
+      <div class="card" style="max-width:720px;margin:0 auto 14px;border-top:4px solid ${isChallenge ? '#dc2626' : (isCn ? '#e11d48' : '#7c3aed')}">
         <div class="row space" style="margin-bottom:10px;flex-wrap:wrap">
-          <span class="pill">第 ${idx + 1} / ${list.length} 条 · ${esc(item.tag)}</span>
+          <span class="pill ${isChallenge ? 'orange' : ''}">${isChallenge ? '🔥 第 5 / 5 条 · 今日压轴挑战长句（+0.15 分）' : ('第 ' + (idx + 1) + ' / ' + list.length + ' 条 · ' + esc(item.tag))}</span>
           ${prevRec ? `<span class="pill green">✅ 最高准确率 ${prevRec.acc}%</span>` : '<span class="pill orange">待挑战</span>'}
         </div>
 
@@ -849,10 +904,11 @@
 
   function bindShadowEvents(v, flags) {
     const isCn = (activeSub === 'chinese');
+    const sKey = getShadowKey(activeSub);
     const list = getTodayShadowList(activeSub);
-    const idx = shadowIdx[activeSub] || 0;
+    const idx = shadowIdx[sKey] || 0;
     const item = list[idx];
-    const tierPts = isCn ? [0.02, 0.05, 0.08] : [0.02, 0.06, 0.10];
+    const tierPts = getShadowTierPts(isCn, item);
     const crownPts = isCn ? 0.25 : 0.30;
     const crownOrbs = isCn ? 3 : 4;
 
@@ -869,10 +925,10 @@
       renderHome(v);
       Speech.speak(item.text, 'en-US', 1.0);
     };
-    if (prevBtn) prevBtn.onclick = function () { shadowIdx[activeSub] = (idx - 1 + list.length) % list.length; shadowAudioUrl = null; renderHome(v); };
-    if (nextBtn) nextBtn.onclick = function () { shadowIdx[activeSub] = (idx + 1) % list.length; shadowAudioUrl = null; renderHome(v); };
+    if (prevBtn) prevBtn.onclick = function () { shadowIdx[sKey] = (idx - 1 + list.length) % list.length; shadowAudioUrl = null; renderHome(v); };
+    if (nextBtn) nextBtn.onclick = function () { shadowIdx[sKey] = (idx + 1) % list.length; shadowAudioUrl = null; renderHome(v); };
     v.querySelectorAll('[data-spjump]').forEach(function (b) {
-      b.onclick = function () { shadowIdx[activeSub] = Number(b.dataset.spjump); shadowAudioUrl = null; renderHome(v); };
+      b.onclick = function () { shadowIdx[sKey] = Number(b.dataset.spjump); shadowAudioUrl = null; renderHome(v); };
     });
 
     function applyShadowScore(acc, marks, heardText) {
@@ -902,7 +958,7 @@
       }
       // 今日全部条数达标（>=80%）发放额外王冠大奖 + 能量球
       const allPass = list.every(function (x) { return flags.specialShadowDone[x.id] && flags.specialShadowDone[x.id].acc >= 80; });
-      const crownKey = 'shadow_crown_' + activeSub;
+      const crownKey = 'shadow_crown_' + sKey;
       let gotCrown = false;
       if (allPass && !flags.specialShadowRewarded[crownKey]) {
         flags.specialShadowRewarded[crownKey] = true;
@@ -1224,6 +1280,15 @@
       if (activeSub === 'chinese' || activeSub === 'english') {
         activeMode[activeSub] = mode;
       }
+      activeProb = null;
+      shadowAudioUrl = null;
+      renderHome(lastView || document.getElementById('view'));
+    },
+    setCnLevel(lv) {
+      if (lv !== 'g1' && lv !== 'g3') return;
+      cnShadowLevel = lv;
+      activeSub = 'chinese';
+      activeMode.chinese = 'shadow';
       activeProb = null;
       shadowAudioUrl = null;
       renderHome(lastView || document.getElementById('view'));
