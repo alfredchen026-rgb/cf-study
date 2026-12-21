@@ -908,7 +908,7 @@
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = opts[i]; opts[i] = opts[j]; opts[j] = tmp;
     }
-    return { target: target, opts: opts, picked: null, ok: false, streak: (g0Quiz ? g0Quiz.streak : 0) };
+    return { target: target, opts: opts, picked: null, ok: false, spokenOk: false, spokenMsg: '', streak: (g0Quiz ? g0Quiz.streak : 0) };
   }
 
   function renderG0PinyinView(v, flags) {
@@ -921,36 +921,34 @@
     const prevRec = doneMap[item.id];
     const targetGoal = Math.min(items.length, 6);
 
-    const levelBar = `
-      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" class="btn small green" data-cnlv="g0" onclick="window.SpecialTrain.setCnLevel('g0')" style="margin:0 8px 6px 0">🌱 零基础单音/韵母 (a b d ao ai)</button>
-        <button type="button" class="btn small ghost" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 8px 6px 0">🔤 一年级拼音拼读</button>
-        <button type="button" class="btn small ghost" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字/绕口令</button>
-      </div>`;
-
     const groupBar = `
-      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
-        ${CN_G0_GROUPS.map(function (g) {
-          const gd = g.items.filter(function (x) { return doneMap[x.id] && doneMap[x.id].acc >= 80; }).length;
-          return `<button type="button" class="btn small ${g.id === g0GroupId ? 'orange' : 'ghost'}" data-g0grp="${g.id}" onclick="window.SpecialTrain.setG0Group('${g.id}')" style="margin:0 6px 6px 0">${esc(g.name)} · ${gd}/${g.items.length}</button>`;
-        }).join('')}
-        <button type="button" class="btn small ${g0Quiz ? 'red' : 'purple'}" id="spG0QuizToggle" onclick="window.SpecialTrain.toggleG0Quiz()" style="margin:0 0 6px 0">${g0Quiz ? '⬅ 返回跟读卡片' : '🎯 听音辨音小测验'}</button>
+      <div class="row space" style="flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:8px 12px;margin-bottom:12px">
+        <div class="row" style="flex-wrap:wrap">
+          <span style="font-size:13px;font-weight:700;color:#475569;margin-right:8px">分类：</span>
+          <select id="spG0GrpSel" style="padding:6px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:14px;font-weight:700;background:#fff;color:#1e293b;margin-right:8px">
+            ${CN_G0_GROUPS.map(function (g) {
+              const gd = g.items.filter(function (x) { return doneMap[x.id] && doneMap[x.id].acc >= 80; }).length;
+              return `<option value="${g.id}" ${g.id === g0GroupId ? 'selected' : ''}>${esc(g.name)} · 已读准 ${gd}/${g.items.length}</option>`;
+            }).join('')}
+          </select>
+          <span class="pill ${doneCnt >= targetGoal ? 'green' : 'orange'}" style="font-size:12px">${doneCnt >= targetGoal ? '👑 本组已达标' : '读准 ' + doneCnt + '/' + targetGoal + ' 领组奖'}</span>
+        </div>
+        <button type="button" class="btn small ${g0Quiz ? 'ghost' : 'purple'}" id="spG0QuizToggle" onclick="window.SpecialTrain.toggleG0Quiz()">${g0Quiz ? '⬅ 返回点读卡' : '🎯 听音辨音'}</button>
       </div>`;
 
     if (g0Quiz) {
       const q = g0Quiz;
-      return levelBar + groupBar + `
-        <div class="card" style="max-width:680px;margin:0 auto 14px;border-top:4px solid #7c3aed;text-align:center">
-          <div class="row space" style="margin-bottom:10px">
+      return groupBar + `
+        <div class="card" style="max-width:640px;margin:0 auto 12px;border-top:4px solid #7c3aed;text-align:center;padding:14px">
+          <div class="row space" style="margin-bottom:8px">
             <span class="pill">🎯 听音辨音 · ${esc(grp.name)}</span>
             <span class="pill green">🔥 连对 ${q.streak} 题</span>
           </div>
-          <div style="font-size:15px;color:#475569;margin-bottom:12px">先点下方按钮听拼音读音，再从 4 张拼音卡中选出你听到的那一个！</div>
-          <div class="row" style="justify-content:center;margin-bottom:16px">
-            <button type="button" class="btn green" id="spG0QuizPlay" style="margin-right:8px">🔊 听单音</button>
-            <button type="button" class="btn ghost" id="spG0QuizPlayWord">🗣️ 听例词提示</button>
+          <div class="row" style="justify-content:center;margin-bottom:10px">
+            <button type="button" class="btn small green" id="spG0QuizPlay" style="margin-right:8px">🔊 听单音</button>
+            <button type="button" class="btn small ghost" id="spG0QuizPlayWord">🗣️ 听例词</button>
           </div>
-          <div class="grid grid-2" style="max-width:460px;margin:0 auto 14px">
+          <div style="text-align:center;max-width:460px;margin:0 auto 10px">
             ${q.opts.map(function (opt) {
               let bg = '#ffffff';
               let bd = '#cbd5e1';
@@ -958,77 +956,87 @@
                 if (opt.id === q.target.id) { bg = '#dcfce7'; bd = '#16a34a'; }
                 else if (opt.id === q.picked) { bg = '#fee2e2'; bd = '#dc2626'; }
               }
-              return `<button type="button" data-g0pick="${opt.id}" style="background:${bg};border:2.5px solid ${bd};border-radius:14px;padding:18px 10px;cursor:pointer;font-size:38px;font-weight:900;color:#1e293b;font-family:Arial,sans-serif">${esc(opt.sym)}</button>`;
+              return `<button type="button" data-g0pick="${opt.id}" style="display:inline-block;width:46%;margin:5px 1.5%;background:${bg};border:2.5px solid ${bd};border-radius:12px;padding:14px 6px;cursor:pointer;font-size:34px;font-weight:900;color:#1e293b;font-family:Arial,sans-serif;vertical-align:top">${esc(opt.sym)}</button>`;
             }).join('')}
           </div>
-          ${q.picked ? `
-            <div style="padding:10px 12px;border-radius:10px;background:${q.ok ? '#f0fdf4' : '#fef2f2'};border:1px solid ${q.ok ? '#86efac' : '#fca5a5'};margin-bottom:12px">
-              <b>${q.ok ? '🎉 答对啦！' : '❌ 差一点！正确答案是「' + esc(q.target.sym) + '」'}</b>
-              <div class="muted" style="font-size:13px;margin-top:4px">${esc(q.target.chant)} · 例词：${esc(q.target.word)}</div>
+          ${q.picked ? (q.ok ? `
+            <div style="padding:10px 12px;border-radius:10px;background:${q.spokenOk ? '#f0fdf4' : '#fffbeb'};border:1.5px solid ${q.spokenOk ? '#86efac' : '#fcd34d'};margin-bottom:10px;text-align:left">
+              <div style="font-weight:800;font-size:14.5px;color:${q.spokenOk ? '#15803d' : '#b45309'}">${q.spokenOk ? '🌟 选对又读准！已发放 +0.05 分！' : '✅ 选对啦！但光选对不给分哦——请大声读出来才能领 +0.05 分！'}</div>
+              <div class="muted" style="font-size:13px;margin-top:3px">${esc(q.target.chant)} · 例词：<b>${esc(q.target.word)}</b></div>
+              ${!q.spokenOk ? `
+                <div class="rep-dict-row" style="margin-top:8px">
+                  <input type="text" id="spG0QuizDict" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 读出「${esc(q.target.word)}」领分">
+                  <button type="button" class="btn small green" id="spG0QuizSpeakBtn" style="height:36px;white-space:nowrap">🎙 测读音领分</button>
+                </div>
+                <div style="margin-top:6px;text-align:right">
+                  <button type="button" class="btn small ghost" id="spG0QuizParentOk" style="font-size:12px">👨‍👩‍👦 家长听完确认已读准（发 +0.05 分）</button>
+                </div>
+              ` : ''}
+              ${q.spokenMsg ? `<div style="font-size:12.5px;color:#475569;margin-top:4px">${esc(q.spokenMsg)}</div>` : ''}
             </div>
             <button type="button" class="btn orange" id="spG0QuizNext">下一题 ➡</button>
-          ` : ''}
+          ` : `
+            <div style="padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;margin-bottom:10px">
+              <b>❌ 差一点！正确答案是「${esc(q.target.sym)}」</b>
+              <div class="muted" style="font-size:13px;margin-top:3px">${esc(q.target.chant)} · 例词：${esc(q.target.word)}</div>
+            </div>
+            <button type="button" class="btn orange" id="spG0QuizNext">下一题 ➡</button>
+          `) : '<div class="muted" style="font-size:12.5px">💡 规则：先听音选对卡片，再大声读出来，才能领 <b>+0.05 分</b> 赏金哦！</div>'}
         </div>`;
     }
 
-    return levelBar + groupBar + `
-      <div class="card" style="background:#f8fafc;border-left:5px solid #16a34a;margin-bottom:12px;padding:10px 14px">
-        <div class="row space" style="flex-wrap:wrap">
-          <b>🌱 零基础拼音单音跟读 · ${esc(grp.name)}</b>
-          <span class="pill ${doneCnt >= targetGoal ? 'green' : 'orange'}">${doneCnt >= targetGoal ? '👑 本组已达标（' + doneCnt + '/' + items.length + '）' : '已掌握 ' + doneCnt + '/' + items.length + '（练满 ' + targetGoal + ' 个领组奖）'}</span>
-        </div>
-        <div class="muted" style="font-size:12.5px;margin-top:4px">从 0 逐个攻克 a/b/d/ao/ai 等全部 63 个基础音！每个读准 <b>+0.05 分</b>，本组练满 ${targetGoal} 个再奖 <b>+0.20 分 + 2🔮</b>；点底部任意字母可直接点读！</div>
-      </div>
-
-      <div class="card" style="max-width:720px;margin:0 auto 14px;border-top:4px solid #16a34a">
-        <div class="row space" style="margin-bottom:10px">
+    return groupBar + `
+      <div class="card" style="max-width:680px;margin:0 auto 12px;border-top:4px solid #16a34a;padding:14px">
+        <div class="row space" style="margin-bottom:8px">
           <span class="pill">第 ${g0Idx + 1} / ${items.length} 个 · ${esc(grp.name)}</span>
-          ${prevRec ? `<span class="pill green">✅ 最高准确率 ${prevRec.acc}%</span>` : '<span class="pill orange">未练习</span>'}
+          ${prevRec ? `<span class="pill green">✅ 已读准（${prevRec.acc}%）</span>` : '<span class="pill orange">开口读准 +0.05 分</span>'}
         </div>
 
-        <div style="text-align:center;padding:16px 12px;background:repeating-linear-gradient(to bottom,#fffbeb 0px,#fffbeb 26px,#fbbf24 27px,#fffbeb 28px);border:2px solid #f59e0b;border-radius:14px;margin-bottom:10px">
-          <div style="font-size:66px;font-weight:900;color:#b45309;line-height:1.1;font-family:Arial,sans-serif;letter-spacing:2px">${esc(item.sym)}</div>
-          <div style="font-size:21px;font-weight:800;color:#c2410c;margin-top:8px;letter-spacing:2px">${esc(item.tones)}</div>
-          <div id="spShadowBox" style="font-size:18px;font-weight:800;color:#1e293b;margin-top:6px">${esc(item.chant)}</div>
-          <div class="muted" style="font-size:13.5px;margin-top:4px">例词：<b>${esc(item.word)}</b></div>
+        <div style="text-align:center;padding:12px 10px;background:repeating-linear-gradient(to bottom,#fffbeb 0px,#fffbeb 24px,#fbbf24 25px,#fffbeb 26px);border:2px solid #f59e0b;border-radius:12px;margin-bottom:8px">
+          <div style="font-size:58px;font-weight:900;color:#b45309;line-height:1.08;font-family:Arial,sans-serif;letter-spacing:2px">${esc(item.sym)}</div>
+          <div style="font-size:19px;font-weight:800;color:#c2410c;margin-top:4px;letter-spacing:2px">${esc(item.tones)}</div>
+          <div id="spShadowBox" style="font-size:16px;font-weight:800;color:#1e293b;margin-top:4px">${esc(item.chant)} · 例词：${esc(item.word)}</div>
         </div>
 
-        <div style="background:#f8fafc;border-left:4px solid #16a34a;border-radius:8px;padding:8px 12px;font-size:13px;color:#334155;margin-bottom:12px">
-          💡 <b>口型与区分要点：</b>${esc(item.tip)}
+        <div style="background:#f8fafc;border-left:4px solid #16a34a;border-radius:8px;padding:6px 10px;font-size:12.5px;color:#334155;margin-bottom:10px">
+          💡 ${esc(item.tip)}
         </div>
 
-        <div class="row" style="justify-content:center;flex-wrap:wrap;margin-bottom:10px">
-          <button type="button" class="btn green" id="spG0PlaySym" style="margin:0 8px 8px 0">🔊 读单音（${esc(item.sym)}）</button>
-          <button type="button" class="btn orange" id="spG0PlayWord" style="margin:0 8px 8px 0">🗣️ 读口诀与例词</button>
-          <button type="button" class="btn ghost" id="spG0PlaySlow" style="margin:0 0 8px 0">🐢 慢速听</button>
+        <div class="row" style="justify-content:center;flex-wrap:wrap;margin-bottom:8px">
+          <button type="button" class="btn small green" id="spG0PlaySym" style="margin:0 6px 6px 0">🔊 读单音（${esc(item.sym)}）</button>
+          <button type="button" class="btn small orange" id="spG0PlayWord" style="margin:0 6px 6px 0">🗣️ 读例词</button>
+          <button type="button" class="btn small ghost" id="spG0PlaySlow" style="margin:0 0 6px 0">🐢 慢速</button>
         </div>
 
-        <div class="rep-dict-row" style="margin-bottom:10px">
-          <input type="text" id="spDictIn" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 读出例词「${esc(item.word)}」评测">
-          <button type="button" class="btn small green" id="spDictBtn" style="height:38px;white-space:nowrap">✅ 测发音</button>
+        <div class="rep-dict-row" style="margin-bottom:8px">
+          <input type="text" id="spDictIn" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 大声读出「${esc(item.word)}」自动领分">
+          <button type="button" class="btn small green" id="spDictBtn" style="height:38px;white-space:nowrap">🎙 测读音领分</button>
           ${Speech.canRecord ? `<button type="button" class="btn small orange" id="spRecBtn" style="height:38px;white-space:nowrap">🎙 录音</button><button type="button" class="btn small ghost ${shadowAudioUrl ? '' : 'hidden'}" id="spPlayMine" style="height:38px">▶️</button>` : ''}
         </div>
 
-        <div id="spShadowRes" style="text-align:center;font-size:13px;color:#64748b;min-height:22px;margin-bottom:10px">先听单音再张口跟读，听写或点下方评分即可领赏金</div>
+        <div id="spShadowRes" style="text-align:center;font-size:13px;color:#64748b;min-height:20px;margin-bottom:8px">听完单音大声读出来，测读音达标或家长听完验收即可领 +0.05 分</div>
 
-        <div class="rep-score-grid" style="margin-bottom:12px">
-          <button type="button" class="rep-score-btn" data-g0sc="95">🌟 读准了<small>+0.05 分</small></button>
-          <button type="button" class="rep-score-btn" data-g0sc="80">👍 基本对<small>+0.03 分</small></button>
-          <button type="button" class="rep-score-btn" data-g0sc="65">💪 再练练<small>+0.01 分</small></button>
+        <div class="row space" style="flex-wrap:wrap;border-top:1px dashed #e2e8f0;padding-top:8px;margin-bottom:8px">
+          <span class="muted" style="font-size:12px">👨‍👩‍👦 家长听读验收：</span>
+          <div>
+            <button type="button" class="btn small ghost" data-g0sc="95" style="margin:0 4px 4px 0;font-size:12px">🌟 读准 +0.05</button>
+            <button type="button" class="btn small ghost" data-g0sc="80" style="margin:0 4px 4px 0;font-size:12px">👍 基本对 +0.03</button>
+            <button type="button" class="btn small ghost" data-g0sc="65" style="margin:0 0 4px 0;font-size:12px">💪 再练 +0.01</button>
+          </div>
         </div>
 
         <div class="rep-nav-grid">
-          <button type="button" class="btn ghost" id="spG0Prev">⬅ 上一个</button>
-          <button type="button" class="btn orange" id="spG0Next">下一个 ➡</button>
+          <button type="button" class="btn small ghost" id="spG0Prev">⬅ 上一个</button>
+          <button type="button" class="btn small orange" id="spG0Next">下一个 ➡</button>
         </div>
       </div>
 
-      <div class="card" style="max-width:720px;margin:0 auto;padding:10px 12px">
-        <div style="font-size:12.5px;font-weight:700;color:#475569;margin-bottom:8px">🎹 本组拼音点读盘（点哪个就立刻读哪个！）：</div>
+      <div class="card" style="max-width:680px;margin:0 auto;padding:8px 12px">
+        <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px">🎹 点读盘（点哪个就读哪个）：</div>
         <div class="row" style="flex-wrap:wrap">
           ${items.map(function (x, i) {
             const ok = doneMap[x.id] && doneMap[x.id].acc >= 80;
-            return `<button type="button" class="btn small ${i === g0Idx ? '' : 'ghost'}" data-g0jump="${i}" style="margin:0 6px 6px 0;min-width:46px;font-family:Arial,sans-serif;font-weight:900;${ok && i !== g0Idx ? 'border:1.5px solid var(--green);color:var(--green)' : ''}">${ok ? '✓ ' : ''}${esc(x.sym)}</button>`;
+            return `<button type="button" class="btn small ${i === g0Idx ? '' : 'ghost'}" data-g0jump="${i}" style="margin:0 5px 5px 0;min-width:42px;padding:5px 8px;font-family:Arial,sans-serif;font-weight:900;${ok && i !== g0Idx ? 'border:1.5px solid var(--green);color:var(--green)' : ''}">${ok ? '✓ ' : ''}${esc(x.sym)}</button>`;
           }).join('')}
         </div>
       </div>`;
@@ -1076,6 +1084,9 @@
       }
     }
 
+    const grpSel = document.getElementById('spG0GrpSel');
+    if (grpSel) grpSel.onchange = function () { window.SpecialTrain.setG0Group(grpSel.value); };
+
     if (g0Quiz) {
       const playQ = document.getElementById('spG0QuizPlay');
       const playQW = document.getElementById('spG0QuizPlayWord');
@@ -1095,7 +1106,8 @@
           g0Quiz.ok = (pid === g0Quiz.target.id);
           if (g0Quiz.ok) {
             g0Quiz.streak = (g0Quiz.streak || 0) + 1;
-            awardG0(g0Quiz.target, 90, '');
+            if (window.SoundFX) SoundFX.success();
+            // 关键规则：光选对不给积分！必须再大声读出来才发积分
           } else {
             g0Quiz.streak = 0;
             if (window.SoundFX && SoundFX.hit) SoundFX.hit();
@@ -1103,6 +1115,33 @@
           renderHome(v);
         };
       });
+      const qDictBtn = document.getElementById('spG0QuizSpeakBtn');
+      const qDictIn = document.getElementById('spG0QuizDict');
+      const runQDict = function () {
+        const spoken = (qDictIn ? qDictIn.value : '').trim();
+        if (!spoken) return UI.toast('请先点输入框，再用键盘 🎙 大声读出「' + g0Quiz.target.word + '」');
+        const sc1 = Speech.scoreZh(g0Quiz.target.word, spoken);
+        const sc2 = Speech.scoreZh(g0Quiz.target.speak, spoken);
+        const bestAcc = Math.max(sc1.acc, sc2.acc);
+        if (bestAcc >= 75) {
+          g0Quiz.spokenOk = true;
+          g0Quiz.spokenMsg = '机器听到：“' + spoken + '”（准确率 ' + bestAcc + '%）';
+          awardG0(g0Quiz.target, Math.max(90, bestAcc), spoken);
+          renderHome(v);
+        } else {
+          g0Quiz.spokenMsg = '机器听到：“' + spoken + '”（准确率 ' + bestAcc + '%，还差一点，再大声读一次！）';
+          renderHome(v);
+        }
+      };
+      if (qDictBtn) qDictBtn.onclick = runQDict;
+      if (qDictIn) qDictIn.onkeydown = function (e) { if (e.key === 'Enter') runQDict(); };
+      const qParentOk = document.getElementById('spG0QuizParentOk');
+      if (qParentOk) qParentOk.onclick = function () {
+        g0Quiz.spokenOk = true;
+        g0Quiz.spokenMsg = '家长听读验收通过！';
+        awardG0(g0Quiz.target, 95, '');
+        renderHome(v);
+      };
       return;
     }
 
@@ -1188,21 +1227,15 @@
     const isChallenge = !isCn && !!item.isChallenge;
 
     return `
-      ${isCn ? `
-      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" class="btn small ghost" data-cnlv="g0" onclick="window.SpecialTrain.setCnLevel('g0')" style="margin:0 8px 6px 0">🌱 零基础单音/韵母 (a b d ao ai)</button>
-        <button type="button" class="btn small ${cnShadowLevel === 'g1' ? 'green' : 'ghost'}" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 8px 6px 0">🔤 一年级拼音拼读</button>
-        <button type="button" class="btn small ${cnShadowLevel === 'g3' ? 'orange' : 'ghost'}" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字/绕口令</button>
-      </div>` : ''}
-      <div class="card" style="background:#f8fafc;border-left:5px solid ${isCn ? (cnShadowLevel === 'g1' ? '#16a34a' : '#e11d48') : '#7c3aed'};margin-bottom:14px;padding:12px 14px">
+      <div class="card" style="background:#f8fafc;border-left:5px solid ${isCn ? (cnShadowLevel === 'g1' ? '#16a34a' : '#e11d48') : '#7c3aed'};margin-bottom:12px;padding:10px 14px">
         <div class="row space" style="flex-wrap:wrap">
-          <b>${isCn ? (cnShadowLevel === 'g1' ? '🔤 一年级拼音基础跟读 · 声母韵母四声攻坚' : '🗣️ 三年级语文 · 多音字与平翘舌深度跟读') : '🎙️ 英语 · 阶梯深度跟读（4 句实用中短句 + 1 句挑战长句）'}</b>
-          <span class="pill ${doneCnt >= list.length ? 'green' : 'orange'}">${doneCnt >= list.length ? '👑 今日深度跟读全部通关！' : '已达标 ' + doneCnt + '/' + list.length + ' 条'}</span>
+          <b>${isCn ? (cnShadowLevel === 'g1' ? '🔤 一年级拼音拼读 · 声母韵母四声攻坚' : '🗣️ 三年级多音字 / 平翘舌深度跟读') : '🎙️ 英语 · 阶梯深度跟读（4 实用句 + 1 挑战长句）'}</b>
+          <span class="pill ${doneCnt >= list.length ? 'green' : 'orange'}">${doneCnt >= list.length ? '👑 今日全部通关！' : '已读准 ' + doneCnt + '/' + list.length + ' 条'}</span>
         </div>
-        <div class="muted" style="font-size:13px;margin-top:4px">
+        <div class="muted" style="font-size:12.5px;margin-top:4px">
           ${isCn
-            ? '🔥 独立于地图主线！每条很准 <b>+0.08 分</b>，今日 ' + list.length + ' 条全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（单档最高狂赚 <b>+' + maxTotal + ' 分</b>，一/三年级两档均可独立领奖）！'
-            : '🔥 独立于地图基础复读！前 4 句实用中短句（很准 <b>+0.08 分</b>），第 5 句为 <b>🔥 压轴挑战长句（很准 +0.15 分）</b>；全部 ≥80% 再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>（最高狂赚 <b>+' + maxTotal + ' 分</b>）！'}
+            ? '大声读出每条很准 <b>+0.08 分</b>，今日 ' + list.length + ' 条全达标再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>！'
+            : '前 4 句实用句很准 <b>+0.08 分</b>，第 5 句 <b>🔥 挑战长句 +0.15 分</b>；全达标再奖 <b>+' + crownPts.toFixed(2) + ' 分 + ' + crownOrbs + '🔮</b>！'}
         </div>
       </div>
 
@@ -1403,20 +1436,26 @@
     const shList = hasShadow ? getTodayShadowList(activeSub) : [];
     const shDone = hasShadow ? shList.filter(function (x) { return flags.specialShadowDone[x.id] && flags.specialShadowDone[x.id].acc >= 80; }).length : 0;
 
-    v.innerHTML = `<h1>🏆 期末专项训练 · 高额赏金特训区</h1>
-      <div class="sub">🔥 <b>完全自由支配（独立于主线顺序，可做可不做，不锁关）</b>：对标期末真卷最后一页压轴大题，并内置<b>语文拼音深度跟读</b>与<b>英语高阶深度跟读</b>，做好了积分超高！</div>
-      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+    v.innerHTML = `<h1 style="margin-bottom:4px">🏆 期末专项训练 · 高额赏金区</h1>
+      <div class="sub" style="margin-bottom:10px">🔥 独立于主线自由刷题，压轴大题 + 拼音/英语开口跟读，积分超高！</div>
+      <div class="row" style="flex-wrap:wrap;margin-bottom:8px">
         ${subs.map(function (s) {
           const sl = getTodayList(s.id);
           const sd = sl.filter(function (p) { return !!flags.specialDone[p.id]; }).length;
-          return `<button type="button" class="btn ${activeSub === s.id ? '' : 'ghost'}" data-spsub="${s.id}" onclick="window.SpecialTrain.setSub('${s.id}')" style="margin:0 8px 8px 0">${s.ico} ${s.name.split(' · ')[0]} (${sd}/${sl.length})</button>`;
+          return `<button type="button" class="btn small ${activeSub === s.id ? '' : 'ghost'}" data-spsub="${s.id}" onclick="window.SpecialTrain.setSub('${s.id}')" style="margin:0 6px 6px 0">${s.ico} ${s.name.split(' · ')[0]} (${sd}/${sl.length})</button>`;
         }).join('')}
       </div>
-      ${hasShadow ? `
-      <div class="row" style="flex-wrap:wrap;margin-bottom:14px">
-        <button type="button" class="btn small ${curMode === 'read' ? 'green' : 'ghost'}" data-spmode="read" onclick="window.SpecialTrain.setMode('read')" style="margin:0 8px 6px 0">${activeSub === 'chinese' ? '📖 语文阅读理解' : '🔤 英语阅读理解'} (${doneCnt}/${list.length})</button>
-        <button type="button" class="btn small ${curMode === 'shadow' ? 'orange' : 'ghost'}" data-spmode="shadow" onclick="window.SpecialTrain.setMode('shadow')" style="margin:0 0 6px 0">${activeSub === 'chinese' ? '🗣️ 语文拼音深度跟读' : '🎙️ 英语高难深度跟读（双倍分）'} (${shDone}/${shList.length})</button>
-      </div>` : ''}
+      ${activeSub === 'chinese' ? `
+      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn small ${curMode === 'read' ? 'green' : 'ghost'}" data-spmode="read" onclick="window.SpecialTrain.setMode('read')" style="margin:0 6px 6px 0">📖 阅读理解 (${doneCnt}/${list.length})</button>
+        <button type="button" class="btn small ${curMode === 'shadow' && cnShadowLevel === 'g0' ? 'orange' : 'ghost'}" data-cnlv="g0" onclick="window.SpecialTrain.setCnLevel('g0')" style="margin:0 6px 6px 0">🌱 零基础单音</button>
+        <button type="button" class="btn small ${curMode === 'shadow' && cnShadowLevel === 'g1' ? 'orange' : 'ghost'}" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 6px 6px 0">🔤 一年级拼读</button>
+        <button type="button" class="btn small ${curMode === 'shadow' && cnShadowLevel === 'g3' ? 'orange' : 'ghost'}" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字</button>
+      </div>` : (activeSub === 'english' ? `
+      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn small ${curMode === 'read' ? 'green' : 'ghost'}" data-spmode="read" onclick="window.SpecialTrain.setMode('read')" style="margin:0 6px 6px 0">🔤 英语阅读 (${doneCnt}/${list.length})</button>
+        <button type="button" class="btn small ${curMode === 'shadow' ? 'orange' : 'ghost'}" data-spmode="shadow" onclick="window.SpecialTrain.setMode('shadow')" style="margin:0 0 6px 0">🎙️ 英语深度跟读 (${shDone}/${shList.length})</button>
+      </div>` : '')}
       ${curMode === 'shadow' && hasShadow ? renderShadowView(v, flags) : `
       <div class="card" style="background:#f8fafc;border-left:5px solid #0284c7;margin-bottom:14px;padding:12px 14px">
         <div class="row space">
