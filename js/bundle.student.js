@@ -7552,6 +7552,84 @@ ${recentChat}
     ]
   };
 
+  // ===== 零基础汉语拼音 63 音全表（从 0 练起：单韵母 6 / 声母 23 / 复韵母 9 / 鼻韵母 9 / 整体认读 16）=====
+  // 注意：speak 字段严格使用标准普通话同音汉字，防止中文语音引擎把 b/d/ao/ai 误读成英文字母！
+  const CN_G0_GROUPS = [
+    { id: 'single', name: '单韵母 (6)', items: [
+      { id: 'py0_a',  sym: 'a',  tones: 'ā  á  ǎ  à',   speak: '啊', word: '阿姨、大马',   chant: '张大嘴巴 a a a（阿姨的阿）', tip: '嘴巴张到最大，舌头放平，声音响亮！' },
+      { id: 'py0_o',  sym: 'o',  tones: 'ō  ó  ǒ  ò',   speak: '喔', word: '公鸡喔喔叫', chant: '拢圆嘴巴 o o o（公鸡喔喔叫）', tip: '嘴唇收成一个小圆圈，不要扁！' },
+      { id: 'py0_e',  sym: 'e',  tones: 'ē  é  ě  è',   speak: '鹅', word: '大白鹅',     chant: '扁扁嘴巴 e e e（大白鹅的鹅）', tip: '嘴角向两边裂开像微笑，舌头后缩！' },
+      { id: 'py0_i',  sym: 'i',  tones: 'ī  í  ǐ  ì',   speak: '衣', word: '衣服、椅子', chant: '牙齿对齐 i i i（衣服的衣）', tip: '上下牙齿轻轻对齐，嘴角拉扁；标调时要把上面的点去掉！' },
+      { id: 'py0_u',  sym: 'u',  tones: 'ū  ú  ǔ  ù',   speak: '乌', word: '乌鸦、小兔', chant: '嘴巴突出 u u u（乌鸦的乌）', tip: '嘴唇向前撮成很小的圆孔！' },
+      { id: 'py0_v',  sym: 'ü',  tones: 'ǖ  ǘ  ǚ  ǜ',   speak: '迂', word: '小鱼、下雨', chant: '嘴吹口哨 ü ü ü（小鱼的鱼）', tip: '撮圆嘴唇像吹笛子一样发“鱼”的一声！' }
+    ]},
+    { id: 'initial', name: '声母 (23)', items: [
+      { id: 'py0_b',  sym: 'b',  tones: 'bā  bá  bǎ  bà', speak: '波', word: '爸爸、广播', chant: '右下半圆 b b b（听广播）', tip: '注意分清 b 和 d：b 的大肚子朝右！双唇闭紧再轻放开，不送气。' },
+      { id: 'py0_p',  sym: 'p',  tones: 'pā  pá  pǎ  pà', speak: '坡', word: '爬坡、皮球', chant: '右上半圆 p p p（爬山坡）', tip: '注意分清 p 和 q：p 的脑袋朝右！双唇用力向外吹气。' },
+      { id: 'py0_m',  sym: 'm',  tones: 'mā  má  mǎ  mà', speak: '摸', word: '妈妈、小马', chant: '两个门洞 m m m（摸一摸）', tip: '双唇闭紧，声音从鼻子里出来。' },
+      { id: 'py0_f',  sym: 'f',  tones: 'fā  fá  fǎ  fà', speak: '佛', word: '大佛、飞机', chant: '一根拐棍 f f f（大佛的佛）', tip: '上牙轻轻咬住下嘴唇再吹气，别和 h 混淆！' },
+      { id: 'py0_d',  sym: 'd',  tones: 'dā  dá  dǎ  dà', speak: '得', word: '大鼓、弟弟', chant: '左下半圆 d d d（马蹄声）', tip: '注意分清 d 和 b：d 的大肚子朝左！舌尖抵上牙床轻放，不送气。' },
+      { id: 'py0_t',  sym: 't',  tones: 'tā  tá  tǎ  tà', speak: '特', word: '兔子、踢球', chant: '伞柄朝下 t t t（小雨伞）', tip: '舌尖用力弹出气流，和 d 比一比谁的气流强！' },
+      { id: 'py0_n',  sym: 'n',  tones: 'nā  ná  nǎ  nà', speak: '呢', word: '奶奶、牛奶', chant: '一个门洞 n n n（鼻音呢）', tip: 'n 是鼻音，读的时候捏住鼻子会读不出来，和 l 区分开！' },
+      { id: 'py0_l',  sym: 'l',  tones: 'lā  lá  lǎ  là', speak: '勒', word: '快乐、萝卜', chant: '一根小棍 l l l（快乐的乐）', tip: 'l 是边音，气流从舌头两边出来，鼻子不震动！' },
+      { id: 'py0_g',  sym: 'g',  tones: 'gā  gá  gǎ  gà', speak: '哥', word: '哥哥、白鸽', chant: '9 字加弯 g g g（小白鸽）', tip: '舌根抬起抵住软腭，轻声放开不送气。' },
+      { id: 'py0_k',  sym: 'k',  tones: 'kā  ká  kǎ  kà', speak: '科', word: '蝌蚪、科学', chant: '小鸡出壳 k k k（小蝌蚪）', tip: '舌根抬起用力向外吐气，比 g 气流强！' },
+      { id: 'py0_h',  sym: 'h',  tones: 'hā  há  hǎ  hà', speak: '喝', word: '喝水、荷花', chant: '一把椅子 h h h（喝口水）', tip: '舌根抬起呼气，不要咬嘴唇（咬嘴唇就变成 f 了）。' },
+      { id: 'py0_j',  sym: 'j',  tones: 'jī  jí  jǐ  jì', speak: '基', word: '小鸡、积木', chant: '竖弯加点 j j j（小公鸡）', tip: '舌面贴近硬腭，轻声发“鸡”；见到 ü 要去掉两点！' },
+      { id: 'py0_q',  sym: 'q',  tones: 'qī  qí  qǐ  qì', speak: '欺', word: '气球、七个', chant: '左上半圆 q q q（大气球）', tip: '注意分清 q 和 p：q 的圆圈在左上方！向外送气。' },
+      { id: 'py0_x',  sym: 'x',  tones: 'xī  xí  xǐ  xì', speak: '希', word: '西瓜、喜欢', chant: '一个大叉 x x x（切西瓜）', tip: '嘴角微展，舌面轻擦硬腭发“西”。' },
+      { id: 'py0_zh', sym: 'zh', tones: 'zhā zhá zhǎ zhà', speak: '知', word: '织布、竹子', chant: 'z 加椅子 zh zh zh（织毛衣）', tip: '翘舌音！舌尖向上翘起顶住硬腭前部。' },
+      { id: 'py0_ch', sym: 'ch', tones: 'chā chá chǎ chà', speak: '吃', word: '吃饭、长城', chant: 'c 加椅子 ch ch ch（吃苹果）', tip: '翘舌音 + 用力送气！' },
+      { id: 'py0_sh', sym: 'sh', tones: 'shā shá shǎ shà', speak: '诗', word: '狮子、老师', chant: 's 加椅子 sh sh sh（大狮子）', tip: '翘舌音！舌尖翘起，气流从缝隙摩擦而出。' },
+      { id: 'py0_r',  sym: 'r',  tones: 'rā  rá  rǎ  rà', speak: '日', word: '日出、热水', chant: '一轮红日 r r r（小幼苗）', tip: '翘舌浊音，舌尖翘起发“日”的轻短音。' },
+      { id: 'py0_z',  sym: 'z',  tones: 'zā  zá  zǎ  zà', speak: '资', word: '写字、早上', chant: '像个 2 字 z z z（写生字）', tip: '平舌音！舌尖平伸抵住上门牙背后，不要翘舌。' },
+      { id: 'py0_c',  sym: 'c',  tones: 'cā  cá  cǎ  cà', speak: '雌', word: '刺猬、草地', chant: '半个圆圈 c c c（小刺猬）', tip: '平舌音 + 用力送气！' },
+      { id: 'py0_s',  sym: 's',  tones: 'sā  sá  sǎ  sà', speak: '思', word: '吐丝、三只', chant: '半个 8 字 s s s（蚕吐丝）', tip: '平舌音！舌尖平伸靠近门牙，气流轻擦而出。' },
+      { id: 'py0_y',  sym: 'y',  tones: 'yā  yá  yǎ  yà', speak: '衣', word: '衣服、爷爷', chant: '树杈像 y y y（大树杈）', tip: '大 y 和小 i 读音相近，但 y 是声母读得轻短。' },
+      { id: 'py0_w',  sym: 'w',  tones: 'wā  wá  wǎ  wà', speak: '乌', word: '乌鸦、青蛙', chant: '屋顶像 w w w（小房屋）', tip: '大 w 和小 u 读音相近，但 w 是声母读得轻短。' }
+    ]},
+    { id: 'compound', name: '复韵母 (9)', items: [
+      { id: 'py0_ai', sym: 'ai', tones: 'āi  ái  ǎi  ài', speak: '哀', word: '白菜、可爱', chant: 'a 和 i 手拉手 ai ai ai（挨在一起）', tip: '先张大嘴发 a，迅速滑向扁嘴 i，一口气连起来读！' },
+      { id: 'py0_ei', sym: 'ei', tones: 'ēi  éi  ěi  èi', speak: '诶', word: '水杯、妹妹', chant: 'e 和 i 手拉手 ei ei ei（水杯的杯）', tip: '先发 e 再快速滑向 i；注意 e 在前是 ei，i 在前是 ie！' },
+      { id: 'py0_ui', sym: 'ui', tones: 'uī  uí  uǐ  uì', speak: '威', word: '围巾、喝水', chant: 'u 和 i 手拉手 ui ui ui（戴围巾）', tip: '圆嘴 u 滑向 ei，声调标在后面的 i 上！别和 iu 弄混！' },
+      { id: 'py0_ao', sym: 'ao', tones: 'āo  áo  ǎo  ào', speak: '凹', word: '棉袄、小猫', chant: 'a 和 o 手拉手 ao ao ao（穿棉袄）', tip: '先张大嘴发 a，嘴唇迅速收圆滑向 o，听起来像“熬/袄”！' },
+      { id: 'py0_ou', sym: 'ou', tones: 'ōu  óu  ǒu  òu', speak: '欧', word: '海鸥、莲藕', chant: 'o 和 u 手拉手 ou ou ou（小海鸥）', tip: '圆嘴 o 滑向更圆更小的 u，嘴唇越收越圆！' },
+      { id: 'py0_iu', sym: 'iu', tones: 'iū  iú  iǔ  iù', speak: '优', word: '游泳、皮球', chant: 'i 和 u 手拉手 iu iu iu（去游泳）', tip: '扁嘴 i 快速滑向 ou，声调标在后面的 u 上！口诀：i u 并列标在后。' },
+      { id: 'py0_ie', sym: 'ie', tones: 'iē  ié  iě  iè', speak: '耶', word: '爷爷、树叶', chant: 'i 和 e 手拉手 ie ie ie（一片树叶）', tip: '扁嘴 i 滑向 ê（耶），注意区分 ei 和 ie 的字母顺序！' },
+      { id: 'py0_ve', sym: 'üe', tones: 'üē  üé  üě  üè', speak: '约', word: '月亮、喜鹊', chant: 'ü 和 e 手拉手 üe üe üe（弯弯月亮）', tip: '撮圆嘴 ü 滑向 ê（约），遇到 j q x y 时去掉两点！' },
+      { id: 'py0_er', sym: 'er', tones: 'ēr  ér  ěr  èr', speak: '而', word: '耳朵、一二三', chant: '特殊韵母 er er er（小耳朵）', tip: '发 e 的同时把舌尖向上卷起来，它是独立韵母不和声母拼！' }
+    ]},
+    { id: 'nasal', name: '鼻韵母 (9)', items: [
+      { id: 'py0_an',  sym: 'an',  tones: 'ān  án  ǎn  àn',     speak: '安', word: '天安门、高山', chant: '前鼻音 an an an（天安门）', tip: '先发 a，舌尖立刻顶住上齿龈收尾，不要读成 ang！' },
+      { id: 'py0_en',  sym: 'en',  tones: 'ēn  én  ěn  èn',     speak: '恩', word: '大门、认真',   chant: '前鼻音 en en en（摁门铃）', tip: '先发 e，舌尖抵住上齿龈收尾。' },
+      { id: 'py0_in',  sym: 'in',  tones: 'īn  ín  ǐn  ìn',     speak: '音', word: '音乐、树林',   chant: '前鼻音 in in in（听音乐）', tip: '先发 i，舌尖轻顶上齿龈，声音靠前！' },
+      { id: 'py0_un',  sym: 'un',  tones: 'ūn  ún  ǔn  ùn',     speak: '温', word: '温度、春天',   chant: '前鼻音 un un un（温暖太阳）', tip: 'u 滑向 en，舌尖抵上齿龈收尾。' },
+      { id: 'py0_vn',  sym: 'ün',  tones: 'ǖn  ǘn  ǚn  ǜn',     speak: '晕', word: '白云、军舰',   chant: '前鼻音 ün ün ün（朵朵白云）', tip: '撮圆嘴发 ü，接前鼻音 n！' },
+      { id: 'py0_ang', sym: 'ang', tones: 'āng áng ǎng àng',    speak: '昂', word: '太阳、山羊',   chant: '后鼻音 ang ang ang（昂首挺胸）', tip: '嘴巴张大发 a，舌根往后抬起，鼻腔共鸣响亮！' },
+      { id: 'py0_eng', sym: 'eng', tones: 'ēng éng ěng èng',    speak: '哼', word: '大风、台灯',   chant: '后鼻音 eng eng eng（刮大风）', tip: '舌根往后抬起收尾，比 en 更浑厚！' },
+      { id: 'py0_ing', sym: 'ing', tones: 'īng íng ǐng ìng',    speak: '英', word: '星星、老鹰',   chant: '后鼻音 ing ing ing（满天星星）', tip: '先发 i，舌根往后抬发 ng，别读成前鼻音 in！' },
+      { id: 'py0_ong', sym: 'ong', tones: 'ōng óng ǒng òng',    speak: '翁', word: '红色、闹钟',   chant: '后鼻音 ong ong ong（小闹钟）', tip: '圆嘴发 o，接后鼻音 ng，声音圆润响亮！' }
+    ]},
+    { id: 'whole', name: '整体认读 (16)', items: [
+      { id: 'py0_zhi',  sym: 'zhi',  tones: 'zhī zhí zhǐ zhì', speak: '知', word: '知识、树枝', chant: '整体认读 zhi（不用拼直接读）', tip: '翘舌整体认读，直接读“知”，不要拆成 zh-i 去拼！' },
+      { id: 'py0_chi',  sym: 'chi',  tones: 'chī chí chǐ chì', speak: '吃', word: '吃饭、池塘', chant: '整体认读 chi（不用拼直接读）', tip: '翘舌送气，直接读“吃”！' },
+      { id: 'py0_shi',  sym: 'shi',  tones: 'shī shí shǐ shì', speak: '诗', word: '狮子、老师', chant: '整体认读 shi（不用拼直接读）', tip: '翘舌整体认读，直接读“诗”！' },
+      { id: 'py0_ri',   sym: 'ri',   tones: 'rì',              speak: '日', word: '日出、节日', chant: '整体认读 ri（一轮红日）',     tip: '翘舌整体认读，直接读“日”！' },
+      { id: 'py0_zi',   sym: 'zi',   tones: 'zī  zí  zǐ  zì',  speak: '资', word: '写字、紫色', chant: '整体认读 zi（平舌直接读）',   tip: '平舌音，直接读“资”！' },
+      { id: 'py0_ci',   sym: 'ci',   tones: 'cī  cí  cǐ  cì',  speak: '雌', word: '刺猬、词语', chant: '整体认读 ci（平舌送气读）',   tip: '平舌送气，直接读“雌”！' },
+      { id: 'py0_si',   sym: 'si',   tones: 'sī  sí  sǐ  sì',  speak: '思', word: '丝瓜、四个', chant: '整体认读 si（平舌直接读）',   tip: '平舌音，直接读“思”！' },
+      { id: 'py0_yi',   sym: 'yi',   tones: 'yī  yí  yǐ  yì',  speak: '衣', word: '一二、衣服', chant: '整体认读 yi（一件衣服）',     tip: '直接读“衣”！' },
+      { id: 'py0_wu',   sym: 'wu',   tones: 'wū  wú  wǔ  wù',  speak: '乌', word: '乌鸦、五个', chant: '整体认读 wu（一只乌鸦）',     tip: '直接读“乌”！' },
+      { id: 'py0_yu',   sym: 'yu',   tones: 'yū  yú  yǔ  yù',  speak: '迂', word: '小鱼、下雨', chant: '整体认读 yu（小鱼吐泡）',     tip: '小 ü 见大 y 去掉两点，直接读“迂/鱼”！' },
+      { id: 'py0_ye',   sym: 'ye',   tones: 'yē  yé  yě  yè',  speak: '耶', word: '爷爷、树叶', chant: '整体认读 ye（绿绿树叶）',     tip: '直接读“耶/爷”！' },
+      { id: 'py0_yue',  sym: 'yue',  tones: 'yuē yuě yuè',     speak: '约', word: '月亮、音乐', chant: '整体认读 yue（弯弯月亮）',    tip: '直接读“约/月”！' },
+      { id: 'py0_yuan', sym: 'yuan', tones: 'yuān yuán yuǎn yuàn', speak: '冤', word: '圆圈、花园', chant: '整体认读 yuan（圆圆太阳）', tip: '直接读“冤/圆”！' },
+      { id: 'py0_yin',  sym: 'yin',  tones: 'yīn yín yǐn yìn', speak: '音', word: '音乐、声音', chant: '整体认读 yin（美妙音乐）',    tip: '前鼻音，直接读“音”！' },
+      { id: 'py0_yun',  sym: 'yun',  tones: 'yūn yún yǔn yùn', speak: '晕', word: '白云、运动', chant: '整体认读 yun（蓝天白云）',    tip: '前鼻音，直接读“晕/云”！' },
+      { id: 'py0_ying', sym: 'ying', tones: 'yīng yíng yǐng yìng', speak: '英', word: '英雄、老鹰', chant: '整体认读 ying（展翅老鹰）', tip: '后鼻音，直接读“英”！' }
+    ]}
+  ];
+
   // ===== 一年级拼音基础攻坚库（16 组：四声调 / 易混声母 / 复韵母 / 前后鼻韵母 / 整体认读 / 三拼，每日精选 6 组轮换）=====
   const CN_G1_PINYIN_BANK = [
     { id: 'sp_g1_1',  tag: '四声调 · bā bá bǎ bà', pinyin: 'bā  bá  bǎ  bà · bà ba bá luó bo，bā bǎ dà sǎo bǎ', text: '爸爸拔萝卜，八把大扫把。', tip: '四声口诀：一声平（bā）、二声扬（bá）、三声拐弯（bǎ）、四声降（bà）！' },
@@ -7626,7 +7704,10 @@ ${recentChat}
 
   let activeSub = 'chinese';
   let activeMode = { chinese: 'read', english: 'read' }; // 'read'=阅读理解大题, 'shadow'=深度跟读
-  let cnShadowLevel = 'g1'; // 'g1'=一年级拼音基础（默认推荐）, 'g3'=三年级多音字/绕口令
+  let cnShadowLevel = 'g0'; // 'g0'=零基础单音/韵母(a b d ao ai), 'g1'=一年级拼音拼读, 'g3'=三年级多音字/绕口令
+  let g0GroupId = 'single'; // 'single' | 'initial' | 'compound' | 'nasal' | 'whole'
+  let g0Idx = 0;
+  let g0Quiz = null; // 听音辨音小测验状态 { target, opts, picked, ok, streak }
   let activeProb = null;
   let probAns = {};
   let probSubmitted = false;
@@ -7658,6 +7739,7 @@ ${recentChat}
   function getTodayShadowList(sub) {
     const seed = dateSeed(Store.today());
     if (sub === 'chinese') {
+      if (cnShadowLevel === 'g0') return getG0Group().items;
       const src = cnShadowLevel === 'g1' ? CN_G1_PINYIN_BANK : CN_PINYIN_BANK;
       const count = 6;
       const s = seed + (cnShadowLevel === 'g1' ? 3 : 11);
@@ -7701,8 +7783,288 @@ ${recentChat}
     return [0.02, 0.05, 0.08];
   }
 
+  function getG0Group() {
+    return CN_G0_GROUPS.find(function (g) { return g.id === g0GroupId; }) || CN_G0_GROUPS[0];
+  }
+
+  function makeG0Quiz(grp) {
+    const items = grp.items;
+    const target = items[Math.floor(Math.random() * items.length)];
+    const pool = items.filter(function (x) { return x.id !== target.id; });
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    const opts = [target].concat(pool.slice(0, 3));
+    for (let i = opts.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = opts[i]; opts[i] = opts[j]; opts[j] = tmp;
+    }
+    return { target: target, opts: opts, picked: null, ok: false, streak: (g0Quiz ? g0Quiz.streak : 0) };
+  }
+
+  function renderG0PinyinView(v, flags) {
+    const grp = getG0Group();
+    const items = grp.items;
+    const doneMap = flags.specialShadowDone || {};
+    if (g0Idx >= items.length) g0Idx = 0;
+    const item = items[g0Idx];
+    const doneCnt = items.filter(function (x) { return doneMap[x.id] && doneMap[x.id].acc >= 80; }).length;
+    const prevRec = doneMap[item.id];
+    const targetGoal = Math.min(items.length, 6);
+
+    const levelBar = `
+      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn small green" data-cnlv="g0" onclick="window.SpecialTrain.setCnLevel('g0')" style="margin:0 8px 6px 0">🌱 零基础单音/韵母 (a b d ao ai)</button>
+        <button type="button" class="btn small ghost" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 8px 6px 0">🔤 一年级拼音拼读</button>
+        <button type="button" class="btn small ghost" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字/绕口令</button>
+      </div>`;
+
+    const groupBar = `
+      <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
+        ${CN_G0_GROUPS.map(function (g) {
+          const gd = g.items.filter(function (x) { return doneMap[x.id] && doneMap[x.id].acc >= 80; }).length;
+          return `<button type="button" class="btn small ${g.id === g0GroupId ? 'orange' : 'ghost'}" data-g0grp="${g.id}" onclick="window.SpecialTrain.setG0Group('${g.id}')" style="margin:0 6px 6px 0">${esc(g.name)} · ${gd}/${g.items.length}</button>`;
+        }).join('')}
+        <button type="button" class="btn small ${g0Quiz ? 'red' : 'purple'}" id="spG0QuizToggle" onclick="window.SpecialTrain.toggleG0Quiz()" style="margin:0 0 6px 0">${g0Quiz ? '⬅ 返回跟读卡片' : '🎯 听音辨音小测验'}</button>
+      </div>`;
+
+    if (g0Quiz) {
+      const q = g0Quiz;
+      return levelBar + groupBar + `
+        <div class="card" style="max-width:680px;margin:0 auto 14px;border-top:4px solid #7c3aed;text-align:center">
+          <div class="row space" style="margin-bottom:10px">
+            <span class="pill">🎯 听音辨音 · ${esc(grp.name)}</span>
+            <span class="pill green">🔥 连对 ${q.streak} 题</span>
+          </div>
+          <div style="font-size:15px;color:#475569;margin-bottom:12px">先点下方按钮听拼音读音，再从 4 张拼音卡中选出你听到的那一个！</div>
+          <div class="row" style="justify-content:center;margin-bottom:16px">
+            <button type="button" class="btn green" id="spG0QuizPlay" style="margin-right:8px">🔊 听单音</button>
+            <button type="button" class="btn ghost" id="spG0QuizPlayWord">🗣️ 听例词提示</button>
+          </div>
+          <div class="grid grid-2" style="max-width:460px;margin:0 auto 14px">
+            ${q.opts.map(function (opt) {
+              let bg = '#ffffff';
+              let bd = '#cbd5e1';
+              if (q.picked) {
+                if (opt.id === q.target.id) { bg = '#dcfce7'; bd = '#16a34a'; }
+                else if (opt.id === q.picked) { bg = '#fee2e2'; bd = '#dc2626'; }
+              }
+              return `<button type="button" data-g0pick="${opt.id}" style="background:${bg};border:2.5px solid ${bd};border-radius:14px;padding:18px 10px;cursor:pointer;font-size:38px;font-weight:900;color:#1e293b;font-family:Arial,sans-serif">${esc(opt.sym)}</button>`;
+            }).join('')}
+          </div>
+          ${q.picked ? `
+            <div style="padding:10px 12px;border-radius:10px;background:${q.ok ? '#f0fdf4' : '#fef2f2'};border:1px solid ${q.ok ? '#86efac' : '#fca5a5'};margin-bottom:12px">
+              <b>${q.ok ? '🎉 答对啦！' : '❌ 差一点！正确答案是「' + esc(q.target.sym) + '」'}</b>
+              <div class="muted" style="font-size:13px;margin-top:4px">${esc(q.target.chant)} · 例词：${esc(q.target.word)}</div>
+            </div>
+            <button type="button" class="btn orange" id="spG0QuizNext">下一题 ➡</button>
+          ` : ''}
+        </div>`;
+    }
+
+    return levelBar + groupBar + `
+      <div class="card" style="background:#f8fafc;border-left:5px solid #16a34a;margin-bottom:12px;padding:10px 14px">
+        <div class="row space" style="flex-wrap:wrap">
+          <b>🌱 零基础拼音单音跟读 · ${esc(grp.name)}</b>
+          <span class="pill ${doneCnt >= targetGoal ? 'green' : 'orange'}">${doneCnt >= targetGoal ? '👑 本组已达标（' + doneCnt + '/' + items.length + '）' : '已掌握 ' + doneCnt + '/' + items.length + '（练满 ' + targetGoal + ' 个领组奖）'}</span>
+        </div>
+        <div class="muted" style="font-size:12.5px;margin-top:4px">从 0 逐个攻克 a/b/d/ao/ai 等全部 63 个基础音！每个读准 <b>+0.05 分</b>，本组练满 ${targetGoal} 个再奖 <b>+0.20 分 + 2🔮</b>；点底部任意字母可直接点读！</div>
+      </div>
+
+      <div class="card" style="max-width:720px;margin:0 auto 14px;border-top:4px solid #16a34a">
+        <div class="row space" style="margin-bottom:10px">
+          <span class="pill">第 ${g0Idx + 1} / ${items.length} 个 · ${esc(grp.name)}</span>
+          ${prevRec ? `<span class="pill green">✅ 最高准确率 ${prevRec.acc}%</span>` : '<span class="pill orange">未练习</span>'}
+        </div>
+
+        <div style="text-align:center;padding:16px 12px;background:repeating-linear-gradient(to bottom,#fffbeb 0px,#fffbeb 26px,#fbbf24 27px,#fffbeb 28px);border:2px solid #f59e0b;border-radius:14px;margin-bottom:10px">
+          <div style="font-size:66px;font-weight:900;color:#b45309;line-height:1.1;font-family:Arial,sans-serif;letter-spacing:2px">${esc(item.sym)}</div>
+          <div style="font-size:21px;font-weight:800;color:#c2410c;margin-top:8px;letter-spacing:2px">${esc(item.tones)}</div>
+          <div id="spShadowBox" style="font-size:18px;font-weight:800;color:#1e293b;margin-top:6px">${esc(item.chant)}</div>
+          <div class="muted" style="font-size:13.5px;margin-top:4px">例词：<b>${esc(item.word)}</b></div>
+        </div>
+
+        <div style="background:#f8fafc;border-left:4px solid #16a34a;border-radius:8px;padding:8px 12px;font-size:13px;color:#334155;margin-bottom:12px">
+          💡 <b>口型与区分要点：</b>${esc(item.tip)}
+        </div>
+
+        <div class="row" style="justify-content:center;flex-wrap:wrap;margin-bottom:10px">
+          <button type="button" class="btn green" id="spG0PlaySym" style="margin:0 8px 8px 0">🔊 读单音（${esc(item.sym)}）</button>
+          <button type="button" class="btn orange" id="spG0PlayWord" style="margin:0 8px 8px 0">🗣️ 读口诀与例词</button>
+          <button type="button" class="btn ghost" id="spG0PlaySlow" style="margin:0 0 8px 0">🐢 慢速听</button>
+        </div>
+
+        <div class="rep-dict-row" style="margin-bottom:10px">
+          <input type="text" id="spDictIn" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 读出例词「${esc(item.word)}」评测">
+          <button type="button" class="btn small green" id="spDictBtn" style="height:38px;white-space:nowrap">✅ 测发音</button>
+          ${Speech.canRecord ? `<button type="button" class="btn small orange" id="spRecBtn" style="height:38px;white-space:nowrap">🎙 录音</button><button type="button" class="btn small ghost ${shadowAudioUrl ? '' : 'hidden'}" id="spPlayMine" style="height:38px">▶️</button>` : ''}
+        </div>
+
+        <div id="spShadowRes" style="text-align:center;font-size:13px;color:#64748b;min-height:22px;margin-bottom:10px">先听单音再张口跟读，听写或点下方评分即可领赏金</div>
+
+        <div class="rep-score-grid" style="margin-bottom:12px">
+          <button type="button" class="rep-score-btn" data-g0sc="95">🌟 读准了<small>+0.05 分</small></button>
+          <button type="button" class="rep-score-btn" data-g0sc="80">👍 基本对<small>+0.03 分</small></button>
+          <button type="button" class="rep-score-btn" data-g0sc="65">💪 再练练<small>+0.01 分</small></button>
+        </div>
+
+        <div class="rep-nav-grid">
+          <button type="button" class="btn ghost" id="spG0Prev">⬅ 上一个</button>
+          <button type="button" class="btn orange" id="spG0Next">下一个 ➡</button>
+        </div>
+      </div>
+
+      <div class="card" style="max-width:720px;margin:0 auto;padding:10px 12px">
+        <div style="font-size:12.5px;font-weight:700;color:#475569;margin-bottom:8px">🎹 本组拼音点读盘（点哪个就立刻读哪个！）：</div>
+        <div class="row" style="flex-wrap:wrap">
+          ${items.map(function (x, i) {
+            const ok = doneMap[x.id] && doneMap[x.id].acc >= 80;
+            return `<button type="button" class="btn small ${i === g0Idx ? '' : 'ghost'}" data-g0jump="${i}" style="margin:0 6px 6px 0;min-width:46px;font-family:Arial,sans-serif;font-weight:900;${ok && i !== g0Idx ? 'border:1.5px solid var(--green);color:var(--green)' : ''}">${ok ? '✓ ' : ''}${esc(x.sym)}</button>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
+
+  function bindG0PinyinEvents(v, flags) {
+    const grp = getG0Group();
+    const items = grp.items;
+    const item = items[g0Idx] || items[0];
+    const targetGoal = Math.min(items.length, 6);
+
+    function awardG0(targetItem, acc, heardText) {
+      if (acc >= 90 && window.SoundFX) SoundFX.success();
+      const tierPts = [0.01, 0.03, 0.05];
+      const newTier = acc >= 90 ? 3 : (acc >= 75 ? 2 : (acc >= 60 ? 1 : 0));
+      const rec = flags.specialShadowDone[targetItem.id] || { acc: 0, tier: 0 };
+      const prevTier = rec.tier || 0;
+      let earned = 0;
+      if (acc > (rec.acc || 0)) rec.acc = acc;
+      if (newTier > prevTier) {
+        const prevAmt = prevTier > 0 ? tierPts[prevTier - 1] : 0;
+        const newAmt = tierPts[newTier - 1];
+        earned = Points.round2(newAmt - prevAmt);
+        rec.tier = newTier;
+      }
+      rec.t = Date.now();
+      flags.specialShadowDone[targetItem.id] = rec;
+      Store.save();
+      if (earned > 0) Points.award('mapOp', earned, '🌱 零基础拼音跟读：' + targetItem.sym);
+      const doneCnt = items.filter(function (x) { return flags.specialShadowDone[x.id] && flags.specialShadowDone[x.id].acc >= 80; }).length;
+      const crownKey = 'shadow_crown_g0_' + grp.id;
+      let gotCrown = false;
+      if (doneCnt >= targetGoal && !flags.specialShadowRewarded[crownKey]) {
+        flags.specialShadowRewarded[crownKey] = true;
+        Store.save();
+        gotCrown = true;
+        Points.award('mapOp', 0.20, '👑 零基础拼音通关奖：' + grp.name);
+        if (window.Pet && Pet.addOrbs) Pet.addOrbs(2, '🌱 零基础拼音能量球奖励');
+      }
+      const resEl = document.getElementById('spShadowRes');
+      if (resEl) {
+        resEl.innerHTML = `<div style="font-size:21px;font-weight:800;color:${acc >= 90 ? 'var(--green)' : acc >= 75 ? 'var(--orange)' : 'var(--red)'}">准确率 ${acc}%</div>
+          <div>${acc >= 90 ? '这个单音读得太准啦！🌟' : acc >= 75 ? '不错哦，再听一遍冲 90%！' : '再听一遍单音，看清口型再来～'}${earned > 0 ? '　<b>+' + earned.toFixed(2) + ' 分</b>' : ''}${gotCrown ? '　<b style="color:#d97706">👑 本组通关奖 +0.20 分 + 2🔮！</b>' : ''}</div>
+          ${heardText ? '<div class="muted" style="font-size:12px;margin-top:3px">机器听到的内容：“' + esc(heardText) + '”</div>' : ''}`;
+      }
+    }
+
+    if (g0Quiz) {
+      const playQ = document.getElementById('spG0QuizPlay');
+      const playQW = document.getElementById('spG0QuizPlayWord');
+      const nextQ = document.getElementById('spG0QuizNext');
+      if (playQ) playQ.onclick = function () { Speech.speak(g0Quiz.target.speak + '，' + g0Quiz.target.speak, 'zh-CN', 0.85); };
+      if (playQW) playQW.onclick = function () { Speech.speak(g0Quiz.target.word, 'zh-CN', 0.9); };
+      if (nextQ) nextQ.onclick = function () {
+        g0Quiz = makeG0Quiz(grp);
+        renderHome(v);
+        setTimeout(function () { Speech.speak(g0Quiz.target.speak + '，' + g0Quiz.target.speak, 'zh-CN', 0.85); }, 180);
+      };
+      v.querySelectorAll('[data-g0pick]').forEach(function (btn) {
+        btn.onclick = function () {
+          if (g0Quiz.picked) return;
+          const pid = btn.getAttribute('data-g0pick');
+          g0Quiz.picked = pid;
+          g0Quiz.ok = (pid === g0Quiz.target.id);
+          if (g0Quiz.ok) {
+            g0Quiz.streak = (g0Quiz.streak || 0) + 1;
+            awardG0(g0Quiz.target, 90, '');
+          } else {
+            g0Quiz.streak = 0;
+            if (window.SoundFX && SoundFX.hit) SoundFX.hit();
+          }
+          renderHome(v);
+        };
+      });
+      return;
+    }
+
+    const pSym = document.getElementById('spG0PlaySym');
+    const pWord = document.getElementById('spG0PlayWord');
+    const pSlow = document.getElementById('spG0PlaySlow');
+    const prevB = document.getElementById('spG0Prev');
+    const nextB = document.getElementById('spG0Next');
+    if (pSym) pSym.onclick = function () { Speech.speak(item.speak + '，' + item.speak, 'zh-CN', 0.85); };
+    if (pWord) pWord.onclick = function () { Speech.speak(item.speak + '，' + item.word, 'zh-CN', 0.95); };
+    if (pSlow) pSlow.onclick = function () { Speech.speak(item.speak + '，' + item.word, 'zh-CN', 0.65); };
+    if (prevB) prevB.onclick = function () { g0Idx = (g0Idx - 1 + items.length) % items.length; shadowAudioUrl = null; renderHome(v); };
+    if (nextB) nextB.onclick = function () { g0Idx = (g0Idx + 1) % items.length; shadowAudioUrl = null; renderHome(v); };
+    v.querySelectorAll('[data-g0jump]').forEach(function (b) {
+      b.onclick = function () {
+        g0Idx = Number(b.getAttribute('data-g0jump'));
+        shadowAudioUrl = null;
+        renderHome(v);
+        const picked = items[g0Idx];
+        if (picked) Speech.speak(picked.speak, 'zh-CN', 0.85);
+      };
+    });
+    v.querySelectorAll('[data-g0sc]').forEach(function (b) {
+      b.onclick = function () { awardG0(item, Number(b.getAttribute('data-g0sc')), ''); };
+    });
+    const dictBtn = document.getElementById('spDictBtn');
+    const dictIn = document.getElementById('spDictIn');
+    const runDict = function () {
+      const spoken = (dictIn ? dictIn.value : '').trim();
+      if (!spoken) return UI.toast('请先点输入框，再用键盘 🎙 读出例词「' + item.word + '」');
+      const sc1 = Speech.scoreZh(item.word, spoken);
+      const sc2 = Speech.scoreZh(item.speak, spoken);
+      const bestAcc = Math.max(sc1.acc, sc2.acc);
+      awardG0(item, bestAcc, spoken);
+    };
+    if (dictBtn) dictBtn.onclick = runDict;
+    if (dictIn) dictIn.onkeydown = function (e) { if (e.key === 'Enter') runDict(); };
+    const playMine = document.getElementById('spPlayMine');
+    if (playMine) playMine.onclick = function () { if (shadowAudioUrl) new Audio(shadowAudioUrl).play(); };
+    const recBtn = document.getElementById('spRecBtn');
+    if (recBtn) recBtn.onclick = async function () {
+      const resEl = document.getElementById('spShadowRes');
+      if (Speech.isRecording()) {
+        Speech.stopRecord();
+        recBtn.textContent = '🎙 录音';
+        recBtn.classList.remove('red'); recBtn.classList.add('orange');
+        return;
+      }
+      Speech.stop();
+      const ok = await Speech.startRecord(function (url) {
+        recBtn.textContent = '🎙 录音';
+        recBtn.classList.remove('red'); recBtn.classList.add('orange');
+        if (url) {
+          shadowAudioUrl = url;
+          if (playMine) playMine.classList.remove('hidden');
+          if (resEl) resEl.innerHTML = '✅ 录音完成！正在回放你的发音……听完后点击下方评分吧！';
+          new Audio(url).play();
+        }
+      }, function (err) { if (resEl) resEl.textContent = '⚠ ' + err; });
+      if (ok) {
+        recBtn.textContent = '⏹ 停止';
+        recBtn.classList.remove('orange'); recBtn.classList.add('red');
+        if (resEl) resEl.textContent = '🎙 正在本地录音……读完点击【⏹ 停止】自动回放对比';
+      }
+    };
+  }
+
   function renderShadowView(v, flags) {
     const isCn = (activeSub === 'chinese');
+    if (isCn && cnShadowLevel === 'g0') return renderG0PinyinView(v, flags);
     const sKey = getShadowKey(activeSub);
     const list = getTodayShadowList(activeSub);
     const doneMap = flags.specialShadowDone || {};
@@ -7720,8 +8082,9 @@ ${recentChat}
     return `
       ${isCn ? `
       <div class="row" style="flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" class="btn small ${cnShadowLevel === 'g1' ? 'green' : 'ghost'}" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 8px 6px 0">🔤 一年级拼音基础（打牢声母/韵母/四声）</button>
-        <button type="button" class="btn small ${cnShadowLevel === 'g3' ? 'orange' : 'ghost'}" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字 / 平翘舌进阶</button>
+        <button type="button" class="btn small ghost" data-cnlv="g0" onclick="window.SpecialTrain.setCnLevel('g0')" style="margin:0 8px 6px 0">🌱 零基础单音/韵母 (a b d ao ai)</button>
+        <button type="button" class="btn small ${cnShadowLevel === 'g1' ? 'green' : 'ghost'}" data-cnlv="g1" onclick="window.SpecialTrain.setCnLevel('g1')" style="margin:0 8px 6px 0">🔤 一年级拼音拼读</button>
+        <button type="button" class="btn small ${cnShadowLevel === 'g3' ? 'orange' : 'ghost'}" data-cnlv="g3" onclick="window.SpecialTrain.setCnLevel('g3')" style="margin:0 0 6px 0">🗣️ 三年级多音字/绕口令</button>
       </div>` : ''}
       <div class="card" style="background:#f8fafc;border-left:5px solid ${isCn ? (cnShadowLevel === 'g1' ? '#16a34a' : '#e11d48') : '#7c3aed'};margin-bottom:14px;padding:12px 14px">
         <div class="row space" style="flex-wrap:wrap">
@@ -7796,6 +8159,7 @@ ${recentChat}
 
   function bindShadowEvents(v, flags) {
     const isCn = (activeSub === 'chinese');
+    if (isCn && cnShadowLevel === 'g0') return bindG0PinyinEvents(v, flags);
     const sKey = getShadowKey(activeSub);
     const list = getTodayShadowList(activeSub);
     const idx = shadowIdx[sKey] || 0;
@@ -8177,12 +8541,30 @@ ${recentChat}
       renderHome(lastView || document.getElementById('view'));
     },
     setCnLevel(lv) {
-      if (lv !== 'g1' && lv !== 'g3') return;
+      if (lv !== 'g0' && lv !== 'g1' && lv !== 'g3') return;
       cnShadowLevel = lv;
+      g0Quiz = null;
       activeSub = 'chinese';
       activeMode.chinese = 'shadow';
       activeProb = null;
       shadowAudioUrl = null;
+      renderHome(lastView || document.getElementById('view'));
+    },
+    setG0Group(gid) {
+      g0GroupId = gid;
+      g0Idx = 0;
+      g0Quiz = null;
+      shadowAudioUrl = null;
+      renderHome(lastView || document.getElementById('view'));
+    },
+    toggleG0Quiz() {
+      if (g0Quiz) {
+        g0Quiz = null;
+      } else {
+        const grp = getG0Group();
+        g0Quiz = makeG0Quiz(grp);
+        setTimeout(function () { Speech.speak(g0Quiz.target.speak + '，' + g0Quiz.target.speak, 'zh-CN', 0.85); }, 180);
+      }
       renderHome(lastView || document.getElementById('view'));
     }
   };
