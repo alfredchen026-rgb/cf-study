@@ -858,7 +858,7 @@
       try {
         const urls = [];
         for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
-        const fb = await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls);
+        const fb = (window.AIHelper && AIHelper.cleanMathText) ? AIHelper.cleanMathText(await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls)) : await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls);
         const gotPrev = Points.lessonRead(learnState.sub);
         box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质练习批改完成，已同步点亮今日预复习并奖励 +${fmt(gotPrev)} 分！</div>` : ''}`;
       } catch (err) {
@@ -922,6 +922,7 @@
     };
     const renderFbFold = (fb, title, itemObj) => {
       if (!fb) return '';
+      fb = (window.AIHelper && AIHelper.cleanMathText) ? AIHelper.cleanMathText(fb) : fb;
       const b = fbBadge(fb);
       const isMismatch = b.cls === 'red';
       const hasErrors = b.cls === 'orange' || /错题较多/.test(fb);

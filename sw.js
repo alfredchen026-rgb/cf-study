@@ -1,9 +1,9 @@
 /* Service Worker：缓存全部静态资源与合并包，兼容 Cloudflare Pages (308 规范路径) 与 Safari，彻底避免 redirections 报错 */
-const CACHE = 'cf-study-v132';
+const CACHE = 'cf-study-v133';
 const ASSETS = [
   './manifest.json',
   './css/style.css?v=38',
-  './js/bundle.student.js?v=41',
+  './js/bundle.student.js?v=42',
   './assets/delta/op_wolf.jpg',
   './assets/delta/op_hackclaw.jpg',
   './assets/delta/op_stinger.jpg',

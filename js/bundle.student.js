@@ -4385,6 +4385,32 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
   }
 
   /** AI 拍照检查孩子的纸质作业（支持 1~6 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
+  function cleanMathText(str) {
+    let s = String(str == null ? '' : str);
+    // 1. \frac{a}{b} / \dfrac{a}{b} / \tfrac{a}{b} => a/b（循环处理嵌套分数）
+    for (let k = 0; k < 3; k++) {
+      s = s.replace(/\\[dt]?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '$1/$2');
+    }
+    // 2. 常见 LaTeX 数学运算符转标准可读符号
+    s = s
+      .replace(/\\times\b/g, '×')
+      .replace(/\\div\b/g, '÷')
+      .replace(/\\cdot\b/g, '·')
+      .replace(/\\pm\b/g, '±')
+      .replace(/\\geq?\b/g, '≥')
+      .replace(/\\leq?\b/g, '≤')
+      .replace(/\\neq?\b/g, '≠')
+      .replace(/\\approx\b/g, '≈')
+      .replace(/\\circ\b/g, '°')
+      .replace(/\\left\b|\\right\b/g, '')
+      .replace(/\\(?:text|mathrm|mathbf|textbf)\s*\{([^{}]+)\}/g, '$1')
+      .replace(/\\\(|\\\)|\\\[|\\\]/g, '');
+    // 3. 去除成对的 $...$ 或 $$...$$ 公式包裹（保留纯数字/算式内容）
+    s = s.replace(/\$\$([\s\S]*?)\$\$/g, '$1');
+    s = s.replace(/\$([^$\n]{1,80})\$/g, '$1');
+    return s;
+  }
+
   async function checkHomeworkPhoto(taskText, subjectName, photos, subKey) {
     const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
@@ -4409,13 +4435,15 @@ ${lessonHint ? lessonHint + '\n' : ''}
    - 若【🚫 照片不符】：1句话指出实际拍成了什么，提醒重拍正确科目作业；
    - 若【✅ 全对】：只用 1~2 句具体表扬亮点；
    - 若有错题：只用 1~2 句简要点出第几页/第几题错在哪里并给思路提示（不要直接甩答案）。
-3. 🌟 鼓励：写 1 句温暖鼓励或提醒${gl}孩子的话（会用语音朗读给孩子听）。`;
+3. 🌟 鼓励：写 1 句温暖鼓励或提醒${gl}孩子的话（会用语音朗读给孩子听）。
+【格式要求】：严禁输出任何 LaTeX 公式代码（绝对不要出现 $、\\frac、\\times 等符号），分数请直接写 1/3 或“三分之一”，乘除直接写 ×、÷！`;
 
-    return await callVision(prompt, list);
+    return cleanMathText(await callVision(prompt, list));
   }
 
   window.AIHelper = {
     PRESETS,
+    cleanMathText,
     getConfig,
     hasKey() { return !!getConfig().apiKey; },
     compressImage,
@@ -9554,7 +9582,7 @@ ${recentChat}
       try {
         const urls = [];
         for (const f of Array.from(files).slice(0, 4)) urls.push(await AIHelper.compressImage(f, 1200, 0.82));
-        const fb = await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls);
+        const fb = (window.AIHelper && AIHelper.cleanMathText) ? AIHelper.cleanMathText(await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls)) : await AIHelper.checkHomeworkPhoto(`${u.title} 纸质同步练习`, subName(learnState.sub), urls);
         const gotPrev = Points.lessonRead(learnState.sub);
         box.innerHTML = `<div class="explain" style="max-height:45vh;overflow-y:auto">${esc(fb)}</div>${gotPrev > 0 ? `<div style="margin-top:6px;color:var(--green);font-weight:800">🎉 纸质练习批改完成，已同步点亮今日预复习并奖励 +${fmt(gotPrev)} 分！</div>` : ''}`;
       } catch (err) {
@@ -9618,6 +9646,7 @@ ${recentChat}
     };
     const renderFbFold = (fb, title, itemObj) => {
       if (!fb) return '';
+      fb = (window.AIHelper && AIHelper.cleanMathText) ? AIHelper.cleanMathText(fb) : fb;
       const b = fbBadge(fb);
       const isMismatch = b.cls === 'red';
       const hasErrors = b.cls === 'orange' || /错题较多/.test(fb);
