@@ -173,9 +173,87 @@
     return JSON.stringify(obj).replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
   }
 
-  /** 历史字段只增不减并集合并：确保勋章、解锁枪械、签到日历、每日战报永不因多端同步丢失 */
+  function utf8ByteLen(str) {
+    let bytes = 0;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c < 0x80) bytes += 1;
+      else if (c < 0x800) bytes += 2;
+      else if (c >= 0xd800 && c <= 0xdbff) { bytes += 4; i++; }
+      else bytes += 3;
+    }
+    return bytes;
+  }
+
+  /** 自动瘦身存档：确保 JSON 永远远低于腾讯云 CloudBase 100KB POST 上限（零丢失余额/战功/卡片/近14天战报） */
+  function compactStateForSync(st) {
+    if (!st || typeof st !== 'object') return st;
+    try {
+      const now = new Date();
+      const cutoffStr = function (daysAgo) {
+        const d = new Date(now.getTime() - daysAgo * 86400000);
+        return todayStr(d);
+      };
+      // 1. 积分流水保留最新 80 条（余额 balance、累计 total、学期战功 season、兑换 redeemed 100% 原样保留）
+      if (st.points && Array.isArray(st.points.log) && st.points.log.length > 80) {
+        st.points.log = st.points.log.slice(0, 80);
+      }
+      // 2. schoolPlan 只保留最近 14 天（且超过 3 天的旧 AI 长评语自动裁剪）
+      if (st.schoolPlan && typeof st.schoolPlan === 'object') {
+        const cut14 = cutoffStr(14);
+        const cut3 = cutoffStr(3);
+        Object.keys(st.schoolPlan).forEach(function (d) {
+          const p = st.schoolPlan[d];
+          if (!p) { delete st.schoolPlan[d]; return; }
+          const hasUndone = Array.isArray(p.school) && p.school.some(function (x) { return x && !x.done; });
+          if (d < cut14 && !hasUndone) {
+            delete st.schoolPlan[d];
+          } else if (d < cut3) {
+            ['school', 'extra'].forEach(function (k) {
+              if (Array.isArray(p[k])) {
+                p[k].forEach(function (it) {
+                  if (it && it.feedback && String(it.feedback).length > 180) {
+                    it.feedback = String(it.feedback).slice(0, 180) + '…';
+                  }
+                });
+              }
+            });
+          }
+        });
+      }
+      // 3. daily 保留最近 35 天完整记录
+      if (st.daily && typeof st.daily === 'object') {
+        const cut35 = cutoffStr(35);
+        Object.keys(st.daily).forEach(function (d) {
+          if (d < cut35) delete st.daily[d];
+        });
+      }
+      // 4. 安全阀：若 UTF-8 仍 > 82KB，进一步压缩流水到 40 条并清理旧评语
+      let raw = JSON.stringify(st);
+      if (utf8ByteLen(raw) > 82000) {
+        if (st.points && Array.isArray(st.points.log) && st.points.log.length > 40) {
+          st.points.log = st.points.log.slice(0, 40);
+        }
+        if (st.schoolPlan && typeof st.schoolPlan === 'object') {
+          const cut2 = cutoffStr(2);
+          Object.keys(st.schoolPlan).forEach(function (d) {
+            if (d < cut2) {
+              const p = st.schoolPlan[d];
+              ['school', 'extra'].forEach(function (k) {
+                if (p && Array.isArray(p[k])) p[k].forEach(function (it) { if (it && it.feedback) delete it.feedback; });
+              });
+            }
+          });
+        }
+      }
+    } catch (e) {}
+    return st;
+  }
+
+  /** 历史字段只增不减并集合并：确保离线期间赚取的积分/余额/卡库/今日进度永不因多端同步回退丢失 */
   function mergeHistorySafe(primary, secondary) {
     if (!secondary || typeof secondary !== 'object') return primary;
+    let recoveredLocal = false;
     try {
       primary.badges = Object.assign({}, secondary.badges || {}, primary.badges || {});
       const uSet = new Set([].concat(
@@ -188,15 +266,84 @@
         Array.isArray(primary.checkins) ? primary.checkins : []
       ));
       primary.checkins = Array.from(cSet).sort();
+
+      // 合并 daily，并对今天的数据做字段级并集保护
+      const td = todayStr();
+      const secToday = secondary.daily && secondary.daily[td];
+      const priToday = primary.daily && primary.daily[td];
       primary.daily = Object.assign({}, secondary.daily || {}, primary.daily || {});
+      if (secToday && priToday) {
+        const mHw = Object.assign({}, secToday.homework || {}, priToday.homework || {});
+        const pf = priToday.flags || {}, sf = secToday.flags || {};
+        const mFlags = Object.assign({}, sf, pf);
+        mFlags.lesson = Object.assign({}, sf.lesson || {}, pf.lesson || {});
+        mFlags.specialDone = Object.assign({}, sf.specialDone || {}, pf.specialDone || {});
+        mFlags.specialShadowDone = Object.assign({}, sf.specialShadowDone || {}, pf.specialShadowDone || {});
+        mFlags.mapOps = Object.assign({}, sf.mapOps || {}, pf.mapOps || {});
+        primary.daily[td] = Object.assign({}, secToday, priToday, { homework: mHw, flags: mFlags });
+      }
+
       primary.exams = Object.assign({}, secondary.exams || {}, primary.exams || {});
       if (secondary.customCurriculum || primary.customCurriculum) {
         primary.customCurriculum = Object.assign({}, secondary.customCurriculum || {}, primary.customCurriculum || {});
       }
+
+      // 关键防回退护盾：合并 points.log，若本地有云端缺失的新增正向积分流水，自动补回余额与战功！
       if (secondary.points && primary.points) {
+        const priLog = Array.isArray(primary.points.log) ? primary.points.log : [];
+        const secLog = Array.isArray(secondary.points.log) ? secondary.points.log : [];
+        const keyOf = function (l) { return (l.t || 0) + '|' + (l.rule || '') + '|' + (Number(l.pts) || 0); };
+        const priSet = new Set(priLog.map(keyOf));
+        const priMaxT = priLog.length ? (priLog[0].t || 0) : 0;
+        let missedPts = 0;
+        const mergedLog = priLog.slice();
+        secLog.forEach(function (l) {
+          if (!l) return;
+          const k = keyOf(l);
+          if (!priSet.has(k)) {
+            priSet.add(k);
+            mergedLog.push(l);
+            // 仅把比云端最新流水更新、且为正向赚取的离线积分补回余额（避免重复计算已兑换扣款）
+            if ((Number(l.pts) || 0) > 0 && l.rule !== 'redeem' && (l.t || 0) > priMaxT) {
+              missedPts = Math.round((missedPts + Number(l.pts)) * 100) / 100;
+            }
+          }
+        });
+        mergedLog.sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+        primary.points.log = mergedLog.slice(0, 80);
+        if (missedPts > 0) {
+          primary.points.balance = Math.round(((Number(primary.points.balance) || 0) + missedPts) * 100) / 100;
+          primary.points.total = Math.round(((Number(primary.points.total) || 0) + missedPts) * 100) / 100;
+          if (primary.points.season && typeof primary.points.season === 'object') {
+            const sid = window.Course ? Course.semesterId() : Object.keys(primary.points.season)[0];
+            if (sid) primary.points.season[sid] = Math.round(((Number(primary.points.season[sid]) || 0) + missedPts) * 100) / 100;
+          }
+          primary.updatedAt = Date.now();
+          recoveredLocal = true;
+        }
         primary.points.total = Math.max(Number(primary.points.total) || 0, Number(secondary.points.total) || 0);
       }
+
+      // 桌宠与卡库并集保护：已抽到的卡片等级、永久军衔形态绝不回退
+      if (secondary.pet && primary.pet) {
+        const sp = secondary.pet, pp = primary.pet;
+        const cards = Object.assign({}, sp.cards || {}, pp.cards || {});
+        if (sp.cards && pp.cards) {
+          Object.keys(sp.cards).forEach(function (cid) {
+            const sc = sp.cards[cid], pc = pp.cards[cid];
+            if (sc && pc) {
+              cards[cid] = { lv: Math.max(Number(sc.lv) || 1, Number(pc.lv) || 1), count: Math.max(Number(sc.count) || 1, Number(pc.count) || 1) };
+            }
+          });
+        }
+        pp.cards = cards;
+        const rSet = new Set([].concat(Array.isArray(sp.unlockedRanks) ? sp.unlockedRanks : [], Array.isArray(pp.unlockedRanks) ? pp.unlockedRanks : []));
+        if (rSet.size) pp.unlockedRanks = Array.from(rSet).sort(function (a, b) { return a - b; });
+        pp.intimacy = Math.max(Number(sp.intimacy) || 0, Number(pp.intimacy) || 0);
+        pp.focusMins = Math.max(Number(sp.focusMins) || 0, Number(pp.focusMins) || 0);
+      }
     } catch (e) {}
+    primary._recoveredLocal = recoveredLocal;
     return primary;
   }
 
@@ -205,6 +352,8 @@
     if (fcode) {
       try {
         notifySync('syncing', false);
+        compactStateForSync(state);
+        delete state._recoveredLocal;
         const res = await fetch(CLOUDBASE_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -215,10 +364,14 @@
           const data = await res.json().catch(() => ({}));
           if (data && data.state && data.state.version) {
             state = mergeHistorySafe(deepMerge(defaultState(), data.state), state);
+            const needRepush = !!state._recoveredLocal;
+            delete state._recoveredLocal;
+            compactStateForSync(state);
             localStorage.setItem(storageKey(), JSON.stringify(state));
             initialCloudDone = true;
             lastCloudError = '';
             notifySync('cloud', true);
+            if (needRepush) setTimeout(() => { pushToServer(true); }, 300);
             return true;
           }
         }
@@ -317,18 +470,22 @@
         const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
         if (remote && remoteTs > localTs) {
           state = mergeHistorySafe(deepMerge(defaultState(), remote), state);
+          const needRepush = !!state._recoveredLocal;
+          delete state._recoveredLocal;
+          compactStateForSync(state);
           if (getChildId() === 'c1' && Array.isArray(state.children) && state.children.length) {
             localStorage.setItem(CHILDREN_KEY, JSON.stringify(state.children));
           }
           localStorage.setItem(storageKey(), JSON.stringify(state));
           initialCloudDone = true;
           notifySync('cloud', true);
+          if (needRepush) await pushToServer(true);
           return true;
         } else if (localTs > remoteTs || (!remote && (state.points.total > 0 || state.checkins.length > 0 || state.settings.parentPinHash))) {
           initialCloudDone = true;
           if (!state.updatedAt) { state.updatedAt = Date.now(); localStorage.setItem(storageKey(), JSON.stringify(state)); }
-          await pushToServer();
-          return true;
+          const okPush = await pushToServer();
+          return okPush;
         } else {
           initialCloudDone = true;
           notifySync('cloud', false);
