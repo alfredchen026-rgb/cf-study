@@ -95,7 +95,21 @@
   function renderPanel() {
     const s = Store.state, st = s.settings, lv = Points.level();
     let fcode = Store.getFamilyCode();
-    if (!fcode) fcode = Store.genFamilyCode();
+    if (!fcode) {
+      if (!window._allocatingFamilyCode) {
+        window._allocatingFamilyCode = true;
+        $('#adminRoot').innerHTML = '<div style="padding:60px 20px;text-align:center;color:#475569;font-size:15px">☁️ 正在向云端申请全球唯一 6 位家庭码…</div>';
+        Store.ensureUniqueFamilyCode().then(() => {
+          window._allocatingFamilyCode = false;
+          render();
+        }).catch(() => {
+          window._allocatingFamilyCode = false;
+          Store.genFamilyCode();
+          render();
+        });
+      }
+      return;
+    }
     const cloud = Store.getCloud();
     const children = Store.getChildren();
     const curCid = Store.getChildId();

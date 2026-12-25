@@ -588,7 +588,7 @@
             <div class="muted" style="font-size:13px;margin-top:2px">输入家长端顶部的 6 位数字家庭码即可</div>
           </div>
           <div class="row" style="gap:8px">
-            <input type="text" id="inlineFamilyIn" placeholder="例如 822606" style="width:150px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px">
+            <input type="text" id="inlineFamilyIn" placeholder="输入6位家庭码" style="width:150px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px">
             <button type="button" class="btn green" id="inlineFamilyBtn">✅ 绑定同步</button>
           </div>
         </div>

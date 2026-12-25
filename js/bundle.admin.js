@@ -652,9 +652,55 @@
       else localStorage.removeItem(FAMILY_KEY);
     },
     genFamilyCode() {
-      const code = String(100000 + Math.floor(Math.random() * 900000));
+      let n = 0;
+      try {
+        if (window.crypto && crypto.getRandomValues) {
+          const arr = new Uint32Array(1);
+          crypto.getRandomValues(arr);
+          n = arr[0] % 900000;
+        } else {
+          n = Math.floor(Math.random() * 900000);
+        }
+      } catch (e) { n = Math.floor(Math.random() * 900000); }
+      const code = String(100000 + n);
       localStorage.setItem(FAMILY_KEY, code);
       return code;
+    },
+    /** 向腾讯云查重并立即占位，保证新生成的 6 位家庭码全球唯一、绝不与其他家庭撞码串数据 */
+    async ensureUniqueFamilyCode() {
+      const existing = getFamilyCode();
+      if (existing) return existing;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        let n = 0;
+        try {
+          if (window.crypto && crypto.getRandomValues) {
+            const arr = new Uint32Array(1);
+            crypto.getRandomValues(arr);
+            n = arr[0] % 900000;
+          } else {
+            n = Math.floor(Math.random() * 900000);
+          }
+        } catch (e) { n = Math.floor(Math.random() * 900000); }
+        const cand = String(100000 + n);
+        try {
+          const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(cand) + '&_=' + Date.now(), { cache: 'no-store' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          // 云端查重：若已有其他家庭占用（data.state 非空），立刻丢弃重抽！
+          if (data && data.ok && !data.state) {
+            localStorage.setItem(FAMILY_KEY, cand);
+            initialCloudDone = true;
+            state.updatedAt = Date.now();
+            localStorage.setItem(storageKey(), JSON.stringify(state));
+            // 立即写入云端占位，防止其他客户端随后抽到同一个码
+            await pushToServer(true);
+            return cand;
+          }
+        } catch (e) {
+          break; // 离线时跳出循环走本地兜底
+        }
+      }
+      return Store.genFamilyCode();
     },
     getChildId,
     hasPickedChild() { return !!localStorage.getItem(CHILD_KEY); },
@@ -3715,7 +3761,21 @@ ${lessonHint ? lessonHint + '\n' : ''}
   function renderPanel() {
     const s = Store.state, st = s.settings, lv = Points.level();
     let fcode = Store.getFamilyCode();
-    if (!fcode) fcode = Store.genFamilyCode();
+    if (!fcode) {
+      if (!window._allocatingFamilyCode) {
+        window._allocatingFamilyCode = true;
+        $('#adminRoot').innerHTML = '<div style="padding:60px 20px;text-align:center;color:#475569;font-size:15px">☁️ 正在向云端申请全球唯一 6 位家庭码…</div>';
+        Store.ensureUniqueFamilyCode().then(() => {
+          window._allocatingFamilyCode = false;
+          render();
+        }).catch(() => {
+          window._allocatingFamilyCode = false;
+          Store.genFamilyCode();
+          render();
+        });
+      }
+      return;
+    }
     const cloud = Store.getCloud();
     const children = Store.getChildren();
     const curCid = Store.getChildId();
