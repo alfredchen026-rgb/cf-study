@@ -661,80 +661,80 @@
   };
 
   // ===== 零基础汉语拼音 63 音全表（从 0 练起：单韵母 6 / 声母 23 / 复韵母 9 / 鼻韵母 9 / 整体认读 16）=====
-  // 注意：speak 字段严格使用标准普通话同音汉字，防止中文语音引擎把 b/d/ao/ai 误读成英文字母！
+  // 注意：speak 用于精准普通话朗读；homo 为 iPad/手机输入法听写同音汉字白名单（解决单音被转成汉字的问题 + 支持反向抓错音！）
   const CN_G0_GROUPS = [
     { id: 'single', name: '单韵母 (6)', items: [
-      { id: 'py0_a',  sym: 'a',  tones: 'ā  á  ǎ  à',   speak: '啊', word: '阿姨、大马',   chant: '张大嘴巴 a a a（阿姨的阿）', tip: '嘴巴张到最大，舌头放平，声音响亮！' },
-      { id: 'py0_o',  sym: 'o',  tones: 'ō  ó  ǒ  ò',   speak: '喔', word: '公鸡喔喔叫', chant: '拢圆嘴巴 o o o（公鸡喔喔叫）', tip: '嘴唇收成一个小圆圈，不要扁！' },
-      { id: 'py0_e',  sym: 'e',  tones: 'ē  é  ě  è',   speak: '鹅', word: '大白鹅',     chant: '扁扁嘴巴 e e e（大白鹅的鹅）', tip: '嘴角向两边裂开像微笑，舌头后缩！' },
-      { id: 'py0_i',  sym: 'i',  tones: 'ī  í  ǐ  ì',   speak: '衣', word: '衣服、椅子', chant: '牙齿对齐 i i i（衣服的衣）', tip: '上下牙齿轻轻对齐，嘴角拉扁；标调时要把上面的点去掉！' },
-      { id: 'py0_u',  sym: 'u',  tones: 'ū  ú  ǔ  ù',   speak: '乌', word: '乌鸦、小兔', chant: '嘴巴突出 u u u（乌鸦的乌）', tip: '嘴唇向前撮成很小的圆孔！' },
-      { id: 'py0_v',  sym: 'ü',  tones: 'ǖ  ǘ  ǚ  ǜ',   speak: '迂', word: '小鱼、下雨', chant: '嘴吹口哨 ü ü ü（小鱼的鱼）', tip: '撮圆嘴唇像吹笛子一样发“鱼”的一声！' }
+      { id: 'py0_a',  sym: 'a',  tones: 'ā  á  ǎ  à',   speak: '啊', homo: '啊阿呵嗄腌锕阿姨大马', word: '阿姨、大马',   chant: '张大嘴巴 a a a（阿姨的阿）', tip: '嘴巴张到最大，舌头放平，声音响亮！' },
+      { id: 'py0_o',  sym: 'o',  tones: 'ō  ó  ǒ  ò',   speak: '喔', homo: '喔哦噢嚄公鸡叫',       word: '公鸡喔喔叫', chant: '拢圆嘴巴 o o o（公鸡喔喔叫）', tip: '嘴唇收成一个小圆圈，不要扁！' },
+      { id: 'py0_e',  sym: 'e',  tones: 'ē  é  ě  è',   speak: '鹅', homo: '鹅额俄饿恶厄鄂娥峨讹白鹅', word: '大白鹅',     chant: '扁扁嘴巴 e e e（大白鹅的鹅）', tip: '嘴角向两边裂开像微笑，舌头后缩！' },
+      { id: 'py0_i',  sym: 'i',  tones: 'ī  í  ǐ  ì',   speak: '衣', homo: '衣一医依伊移姨宜仪椅以已乙意易亿义议艺衣服椅子', word: '衣服、椅子', chant: '牙齿对齐 i i i（衣服的衣）', tip: '上下牙齿轻轻对齐，嘴角拉扁；标调时要把上面的点去掉！' },
+      { id: 'py0_u',  sym: 'u',  tones: 'ū  ú  ǔ  ù',   speak: '乌', homo: '乌屋污呜无吴吾五午武舞雾物务误悟乌鸦小兔', word: '乌鸦、小兔', chant: '嘴巴突出 u u u（乌鸦的乌）', tip: '嘴唇向前撮成很小的圆孔！' },
+      { id: 'py0_v',  sym: 'ü',  tones: 'ǖ  ǘ  ǚ  ǜ',   speak: '迂', homo: '迂淤鱼于余愚雨语羽宇玉育遇郁预域小鱼下雨', word: '小鱼、下雨', chant: '嘴吹口哨 ü ü ü（小鱼的鱼）', tip: '撮圆嘴唇像吹笛子一样发“鱼”的一声！' }
     ]},
     { id: 'initial', name: '声母 (23)', items: [
-      { id: 'py0_b',  sym: 'b',  tones: 'bā  bá  bǎ  bà', speak: '波', word: '爸爸、广播', chant: '右下半圆 b b b（听广播）', tip: '注意分清 b 和 d：b 的大肚子朝右！双唇闭紧再轻放开，不送气。' },
-      { id: 'py0_p',  sym: 'p',  tones: 'pā  pá  pǎ  pà', speak: '坡', word: '爬坡、皮球', chant: '右上半圆 p p p（爬山坡）', tip: '注意分清 p 和 q：p 的脑袋朝右！双唇用力向外吹气。' },
-      { id: 'py0_m',  sym: 'm',  tones: 'mā  má  mǎ  mà', speak: '摸', word: '妈妈、小马', chant: '两个门洞 m m m（摸一摸）', tip: '双唇闭紧，声音从鼻子里出来。' },
-      { id: 'py0_f',  sym: 'f',  tones: 'fā  fá  fǎ  fà', speak: '佛', word: '大佛、飞机', chant: '一根拐棍 f f f（大佛的佛）', tip: '上牙轻轻咬住下嘴唇再吹气，别和 h 混淆！' },
-      { id: 'py0_d',  sym: 'd',  tones: 'dā  dá  dǎ  dà', speak: '得', word: '大鼓、弟弟', chant: '左下半圆 d d d（马蹄声）', tip: '注意分清 d 和 b：d 的大肚子朝左！舌尖抵上牙床轻放，不送气。' },
-      { id: 'py0_t',  sym: 't',  tones: 'tā  tá  tǎ  tà', speak: '特', word: '兔子、踢球', chant: '伞柄朝下 t t t（小雨伞）', tip: '舌尖用力弹出气流，和 d 比一比谁的气流强！' },
-      { id: 'py0_n',  sym: 'n',  tones: 'nā  ná  nǎ  nà', speak: '呢', word: '奶奶、牛奶', chant: '一个门洞 n n n（鼻音呢）', tip: 'n 是鼻音，读的时候捏住鼻子会读不出来，和 l 区分开！' },
-      { id: 'py0_l',  sym: 'l',  tones: 'lā  lá  lǎ  là', speak: '勒', word: '快乐、萝卜', chant: '一根小棍 l l l（快乐的乐）', tip: 'l 是边音，气流从舌头两边出来，鼻子不震动！' },
-      { id: 'py0_g',  sym: 'g',  tones: 'gā  gá  gǎ  gà', speak: '哥', word: '哥哥、白鸽', chant: '9 字加弯 g g g（小白鸽）', tip: '舌根抬起抵住软腭，轻声放开不送气。' },
-      { id: 'py0_k',  sym: 'k',  tones: 'kā  ká  kǎ  kà', speak: '科', word: '蝌蚪、科学', chant: '小鸡出壳 k k k（小蝌蚪）', tip: '舌根抬起用力向外吐气，比 g 气流强！' },
-      { id: 'py0_h',  sym: 'h',  tones: 'hā  há  hǎ  hà', speak: '喝', word: '喝水、荷花', chant: '一把椅子 h h h（喝口水）', tip: '舌根抬起呼气，不要咬嘴唇（咬嘴唇就变成 f 了）。' },
-      { id: 'py0_j',  sym: 'j',  tones: 'jī  jí  jǐ  jì', speak: '基', word: '小鸡、积木', chant: '竖弯加点 j j j（小公鸡）', tip: '舌面贴近硬腭，轻声发“鸡”；见到 ü 要去掉两点！' },
-      { id: 'py0_q',  sym: 'q',  tones: 'qī  qí  qǐ  qì', speak: '欺', word: '气球、七个', chant: '左上半圆 q q q（大气球）', tip: '注意分清 q 和 p：q 的圆圈在左上方！向外送气。' },
-      { id: 'py0_x',  sym: 'x',  tones: 'xī  xí  xǐ  xì', speak: '希', word: '西瓜、喜欢', chant: '一个大叉 x x x（切西瓜）', tip: '嘴角微展，舌面轻擦硬腭发“西”。' },
-      { id: 'py0_zh', sym: 'zh', tones: 'zhā zhá zhǎ zhà', speak: '知', word: '织布、竹子', chant: 'z 加椅子 zh zh zh（织毛衣）', tip: '翘舌音！舌尖向上翘起顶住硬腭前部。' },
-      { id: 'py0_ch', sym: 'ch', tones: 'chā chá chǎ chà', speak: '吃', word: '吃饭、长城', chant: 'c 加椅子 ch ch ch（吃苹果）', tip: '翘舌音 + 用力送气！' },
-      { id: 'py0_sh', sym: 'sh', tones: 'shā shá shǎ shà', speak: '诗', word: '狮子、老师', chant: 's 加椅子 sh sh sh（大狮子）', tip: '翘舌音！舌尖翘起，气流从缝隙摩擦而出。' },
-      { id: 'py0_r',  sym: 'r',  tones: 'rā  rá  rǎ  rà', speak: '日', word: '日出、热水', chant: '一轮红日 r r r（小幼苗）', tip: '翘舌浊音，舌尖翘起发“日”的轻短音。' },
-      { id: 'py0_z',  sym: 'z',  tones: 'zā  zá  zǎ  zà', speak: '资', word: '写字、早上', chant: '像个 2 字 z z z（写生字）', tip: '平舌音！舌尖平伸抵住上门牙背后，不要翘舌。' },
-      { id: 'py0_c',  sym: 'c',  tones: 'cā  cá  cǎ  cà', speak: '雌', word: '刺猬、草地', chant: '半个圆圈 c c c（小刺猬）', tip: '平舌音 + 用力送气！' },
-      { id: 'py0_s',  sym: 's',  tones: 'sā  sá  sǎ  sà', speak: '思', word: '吐丝、三只', chant: '半个 8 字 s s s（蚕吐丝）', tip: '平舌音！舌尖平伸靠近门牙，气流轻擦而出。' },
-      { id: 'py0_y',  sym: 'y',  tones: 'yā  yá  yǎ  yà', speak: '衣', word: '衣服、爷爷', chant: '树杈像 y y y（大树杈）', tip: '大 y 和小 i 读音相近，但 y 是声母读得轻短。' },
-      { id: 'py0_w',  sym: 'w',  tones: 'wā  wá  wǎ  wà', speak: '乌', word: '乌鸦、青蛙', chant: '屋顶像 w w w（小房屋）', tip: '大 w 和小 u 读音相近，但 w 是声母读得轻短。' }
+      { id: 'py0_b',  sym: 'b',  tones: 'bā  bá  bǎ  bà', speak: '波', homo: '波播拨玻脖博伯驳薄爸八拔把吧巴芭广播爸爸', word: '爸爸、广播', chant: '右下半圆 b b b（听广播）', tip: '注意分清 b 和 d：b 的大肚子朝右！双唇闭紧再轻放开，不送气。' },
+      { id: 'py0_p',  sym: 'p',  tones: 'pā  pá  pǎ  pà', speak: '坡', homo: '坡泼颇婆破迫魄怕爬趴帕拍皮爬坡皮球', word: '爬坡、皮球', chant: '右上半圆 p p p（爬山坡）', tip: '注意分清 p 和 q：p 的脑袋朝右！双唇用力向外吹气。' },
+      { id: 'py0_m',  sym: 'm',  tones: 'mā  má  mǎ  mà', speak: '摸', homo: '摸模摩磨魔抹末莫墨默妈麻马骂妈妈小马', word: '妈妈、小马', chant: '两个门洞 m m m（摸一摸）', tip: '双唇闭紧，声音从鼻子里出来。' },
+      { id: 'py0_f',  sym: 'f',  tones: 'fā  fá  fǎ  fà', speak: '佛', homo: '佛否发伐法发飞肥菲福服大佛飞机', word: '大佛、飞机', chant: '一根拐棍 f f f（大佛的佛）', tip: '上牙轻轻咬住下嘴唇再吹气，别和 h 混淆！' },
+      { id: 'py0_d',  sym: 'd',  tones: 'dā  dá  dǎ  dà', speak: '得', homo: '得的德地大打搭达答弟底敌大鼓弟弟', word: '大鼓、弟弟', chant: '左下半圆 d d d（马蹄声）', tip: '注意分清 d 和 b：d 的大肚子朝左！舌尖抵上牙床轻放，不送气。' },
+      { id: 'py0_t',  sym: 't',  tones: 'tā  tá  tǎ  tà', speak: '特', homo: '特他她它塔踏踢提题兔兔子踢球', word: '兔子、踢球', chant: '伞柄朝下 t t t（小雨伞）', tip: '舌尖用力弹出气流，和 d 比一比谁的气流强！' },
+      { id: 'py0_n',  sym: 'n',  tones: 'nā  ná  nǎ  nà', speak: '呢', homo: '呢那哪拿纳娜奶牛奶奶牛奶', word: '奶奶、牛奶', chant: '一个门洞 n n n（鼻音呢）', tip: 'n 是鼻音，读的时候捏住鼻子会读不出来，和 l 区分开！' },
+      { id: 'py0_l',  sym: 'l',  tones: 'lā  lá  lǎ  là', speak: '勒', homo: '勒乐了拉辣啦腊蓝来老快乐萝卜', word: '快乐、萝卜', chant: '一根小棍 l l l（快乐的乐）', tip: 'l 是边音，气流从舌头两边出来，鼻子不震动！' },
+      { id: 'py0_g',  sym: 'g',  tones: 'gā  gá  gǎ  gà', speak: '哥', homo: '哥哥歌鸽割格革葛个各白鸽哥哥', word: '哥哥、白鸽', chant: '9 字加弯 g g g（小白鸽）', tip: '舌根抬起抵住软腭，轻声放开不送气。' },
+      { id: 'py0_k',  sym: 'k',  tones: 'kā  ká  kǎ  kà', speak: '科', homo: '科棵颗咳壳可渴克客课刻蝌蚪科学', word: '蝌蚪、科学', chant: '小鸡出壳 k k k（小蝌蚪）', tip: '舌根抬起用力向外吐气，比 g 气流强！' },
+      { id: 'py0_h',  sym: 'h',  tones: 'hā  há  hǎ  hà', speak: '喝', homo: '喝呵河禾合何荷核和贺赫哈喝水荷花', word: '喝水、荷花', chant: '一把椅子 h h h（喝口水）', tip: '舌根抬起呼气，不要咬嘴唇（咬嘴唇就变成 f 了）。' },
+      { id: 'py0_j',  sym: 'j',  tones: 'jī  jí  jǐ  jì', speak: '基', homo: '基机鸡积击激及吉级急极几己挤记计季技既寄小鸡积木', word: '小鸡、积木', chant: '竖弯加点 j j j（小公鸡）', tip: '舌面贴近硬腭，轻声发“鸡”；见到 ü 要去掉两点！' },
+      { id: 'py0_q',  sym: 'q',  tones: 'qī  qí  qǐ  qì', speak: '欺', homo: '欺七妻期漆齐奇其旗棋起企启气汽器弃气球七个', word: '气球、七个', chant: '左上半圆 q q q（大气球）', tip: '注意分清 q 和 p：q 的圆圈在左上方！向外送气。' },
+      { id: 'py0_x',  sym: 'x',  tones: 'xī  xí  xǐ  xì', speak: '希', homo: '希西吸稀惜夕息习席袭洗喜系细戏西瓜喜欢', word: '西瓜、喜欢', chant: '一个大叉 x x x（切西瓜）', tip: '嘴角微展，舌面轻擦硬腭发“西”。' },
+      { id: 'py0_zh', sym: 'zh', tones: 'zhā zhá zhǎ zhà', speak: '知', homo: '知之只织枝汁肢直值植职执止纸指旨址至志治制质智置织布竹子', word: '织布、竹子', chant: 'z 加椅子 zh zh zh（织毛衣）', tip: '翘舌音！舌尖向上翘起顶住硬腭前部。' },
+      { id: 'py0_ch', sym: 'ch', tones: 'chā chá chǎ chà', speak: '吃', homo: '吃痴池驰迟持齿尺耻赤斥翅吃饭长城', word: '吃饭、长城', chant: 'c 加椅子 ch ch ch（吃苹果）', tip: '翘舌音 + 用力送气！' },
+      { id: 'py0_sh', sym: 'sh', tones: 'shā shá shǎ shà', speak: '诗', homo: '诗师狮施失湿十石时实识食拾史使始驶矢士世市事式试视室饰势狮子老师', word: '狮子、老师', chant: 's 加椅子 sh sh sh（大狮子）', tip: '翘舌音！舌尖翘起，气流从缝隙摩擦而出。' },
+      { id: 'py0_r',  sym: 'r',  tones: 'rā  rá  rǎ  rà', speak: '日', homo: '日热人仁认日出热水', word: '日出、热水', chant: '一轮红日 r r r（小幼苗）', tip: '翘舌浊音，舌尖翘起发“日”的轻短音。' },
+      { id: 'py0_z',  sym: 'z',  tones: 'zā  zá  zǎ  zà', speak: '资', homo: '资姿咨滋子紫仔籽字自写字早上', word: '写字、早上', chant: '像个 2 字 z z z（写生字）', tip: '平舌音！舌尖平伸抵住上门牙背后，不要翘舌。' },
+      { id: 'py0_c',  sym: 'c',  tones: 'cā  cá  cǎ  cà', speak: '雌', homo: '雌词辞瓷慈磁此刺次赐刺猬草地', word: '刺猬、草地', chant: '半个圆圈 c c c（小刺猬）', tip: '平舌音 + 用力送气！' },
+      { id: 'py0_s',  sym: 's',  tones: 'sā  sá  sǎ  sà', speak: '思', homo: '思丝司私斯撕死四寺似饲肆吐丝三只', word: '吐丝、三只', chant: '半个 8 字 s s s（蚕吐丝）', tip: '平舌音！舌尖平伸靠近门牙，气流轻擦而出。' },
+      { id: 'py0_y',  sym: 'y',  tones: 'yā  yá  yǎ  yà', speak: '衣', homo: '衣一医依移姨椅以意易义呀鸭牙芽雅亚衣服爷爷', word: '衣服、爷爷', chant: '树杈像 y y y（大树杈）', tip: '大 y 和小 i 读音相近，但 y 是声母读得轻短。' },
+      { id: 'py0_w',  sym: 'w',  tones: 'wā  wá  wǎ  wà', speak: '乌', homo: '乌屋无吴五午舞雾物哇蛙娃瓦袜乌鸦青蛙', word: '乌鸦、青蛙', chant: '屋顶像 w w w（小房屋）', tip: '大 w 和小 u 读音相近，但 w 是声母读得轻短。' }
     ]},
     { id: 'compound', name: '复韵母 (9)', items: [
-      { id: 'py0_ai', sym: 'ai', tones: 'āi  ái  ǎi  ài', speak: '哀', word: '白菜、可爱', chant: 'a 和 i 手拉手 ai ai ai（挨在一起）', tip: '先张大嘴发 a，迅速滑向扁嘴 i，一口气连起来读！' },
-      { id: 'py0_ei', sym: 'ei', tones: 'ēi  éi  ěi  èi', speak: '诶', word: '水杯、妹妹', chant: 'e 和 i 手拉手 ei ei ei（水杯的杯）', tip: '先发 e 再快速滑向 i；注意 e 在前是 ei，i 在前是 ie！' },
-      { id: 'py0_ui', sym: 'ui', tones: 'uī  uí  uǐ  uì', speak: '威', word: '围巾、喝水', chant: 'u 和 i 手拉手 ui ui ui（戴围巾）', tip: '圆嘴 u 滑向 ei，声调标在后面的 i 上！别和 iu 弄混！' },
-      { id: 'py0_ao', sym: 'ao', tones: 'āo  áo  ǎo  ào', speak: '凹', word: '棉袄、小猫', chant: 'a 和 o 手拉手 ao ao ao（穿棉袄）', tip: '先张大嘴发 a，嘴唇迅速收圆滑向 o，听起来像“熬/袄”！' },
-      { id: 'py0_ou', sym: 'ou', tones: 'ōu  óu  ǒu  òu', speak: '欧', word: '海鸥、莲藕', chant: 'o 和 u 手拉手 ou ou ou（小海鸥）', tip: '圆嘴 o 滑向更圆更小的 u，嘴唇越收越圆！' },
-      { id: 'py0_iu', sym: 'iu', tones: 'iū  iú  iǔ  iù', speak: '优', word: '游泳、皮球', chant: 'i 和 u 手拉手 iu iu iu（去游泳）', tip: '扁嘴 i 快速滑向 ou，声调标在后面的 u 上！口诀：i u 并列标在后。' },
-      { id: 'py0_ie', sym: 'ie', tones: 'iē  ié  iě  iè', speak: '耶', word: '爷爷、树叶', chant: 'i 和 e 手拉手 ie ie ie（一片树叶）', tip: '扁嘴 i 滑向 ê（耶），注意区分 ei 和 ie 的字母顺序！' },
-      { id: 'py0_ve', sym: 'üe', tones: 'üē  üé  üě  üè', speak: '约', word: '月亮、喜鹊', chant: 'ü 和 e 手拉手 üe üe üe（弯弯月亮）', tip: '撮圆嘴 ü 滑向 ê（约），遇到 j q x y 时去掉两点！' },
-      { id: 'py0_er', sym: 'er', tones: 'ēr  ér  ěr  èr', speak: '而', word: '耳朵、一二三', chant: '特殊韵母 er er er（小耳朵）', tip: '发 e 的同时把舌尖向上卷起来，它是独立韵母不和声母拼！' }
+      { id: 'py0_ai', sym: 'ai', tones: 'āi  ái  ǎi  ài', speak: '哀', homo: '哀挨埃唉哎癌皑矮蔼爱艾碍隘白菜可爱', word: '白菜、可爱', chant: 'a 和 i 手拉手 ai ai ai（挨在一起）', tip: '先张大嘴发 a，迅速滑向扁嘴 i，一口气连起来读！' },
+      { id: 'py0_ei', sym: 'ei', tones: 'ēi  éi  ěi  èi', speak: '诶', homo: '诶欸哎杯北背被飞肥非美每妹梅水杯妹妹', word: '水杯、妹妹', chant: 'e 和 i 手拉手 ei ei ei（水杯的杯）', tip: '先发 e 再快速滑向 i；注意 e 在前是 ei，i 在前是 ie！' },
+      { id: 'py0_ui', sym: 'ui', tones: 'uī  uí  uǐ  uì', speak: '威', homo: '威微危巍围违维唯伟尾伪委纬卫位为未味胃慰围巾喝水', word: '围巾、喝水', chant: 'u 和 i 手拉手 ui ui ui（戴围巾）', tip: '圆嘴 u 滑向 ei，声调标在后面的 i 上！别和 iu 弄混！' },
+      { id: 'py0_ao', sym: 'ao', tones: 'āo  áo  ǎo  ào', speak: '凹', homo: '凹熬敖嗷翱袄奥傲澳懊棉袄小猫', word: '棉袄、小猫', chant: 'a 和 o 手拉手 ao ao ao（穿棉袄）', tip: '先张大嘴发 a，嘴唇迅速收圆滑向 o，听起来像“熬/袄”！' },
+      { id: 'py0_ou', sym: 'ou', tones: 'ōu  óu  ǒu  òu', speak: '欧', homo: '欧鸥殴区偶藕呕沤海鸥莲藕', word: '海鸥、莲藕', chant: 'o 和 u 手拉手 ou ou ou（小海鸥）', tip: '圆嘴 o 滑向更圆更小的 u，嘴唇越收越圆！' },
+      { id: 'py0_iu', sym: 'iu', tones: 'iū  iú  iǔ  iù', speak: '优', homo: '优忧悠幽由游油邮尤犹友有又右幼柚诱游泳皮球', word: '游泳、皮球', chant: 'i 和 u 手拉手 iu iu iu（去游泳）', tip: '扁嘴 i 快速滑向 ou，声调标在后面的 u 上！口诀：i u 并列标在后。' },
+      { id: 'py0_ie', sym: 'ie', tones: 'iē  ié  iě  iè', speak: '耶', homo: '耶椰爷也野冶夜叶业页液曳爷爷树叶', word: '爷爷、树叶', chant: 'i 和 e 手拉手 ie ie ie（一片树叶）', tip: '扁嘴 i 滑向 ê（耶），注意区分 ei 和 ie 的字母顺序！' },
+      { id: 'py0_ve', sym: 'üe', tones: 'üē  üé  üě  üè', speak: '约', homo: '约曰月乐岳悦阅跃越粤月亮喜鹊', word: '月亮、喜鹊', chant: 'ü 和 e 手拉手 üe üe üe（弯弯月亮）', tip: '撮圆嘴 ü 滑向 ê（约），遇到 j q x y 时去掉两点！' },
+      { id: 'py0_er', sym: 'er', tones: 'ēr  ér  ěr  èr', speak: '而', homo: '而儿耳尔饵二贰耳朵一二三', word: '耳朵、一二三', chant: '特殊韵母 er er er（小耳朵）', tip: '发 e 的同时把舌尖向上卷起来，它是独立韵母不和声母拼！' }
     ]},
     { id: 'nasal', name: '鼻韵母 (9)', items: [
-      { id: 'py0_an',  sym: 'an',  tones: 'ān  án  ǎn  àn',     speak: '安', word: '天安门、高山', chant: '前鼻音 an an an（天安门）', tip: '先发 a，舌尖立刻顶住上齿龈收尾，不要读成 ang！' },
-      { id: 'py0_en',  sym: 'en',  tones: 'ēn  én  ěn  èn',     speak: '恩', word: '大门、认真',   chant: '前鼻音 en en en（摁门铃）', tip: '先发 e，舌尖抵住上齿龈收尾。' },
-      { id: 'py0_in',  sym: 'in',  tones: 'īn  ín  ǐn  ìn',     speak: '音', word: '音乐、树林',   chant: '前鼻音 in in in（听音乐）', tip: '先发 i，舌尖轻顶上齿龈，声音靠前！' },
-      { id: 'py0_un',  sym: 'un',  tones: 'ūn  ún  ǔn  ùn',     speak: '温', word: '温度、春天',   chant: '前鼻音 un un un（温暖太阳）', tip: 'u 滑向 en，舌尖抵上齿龈收尾。' },
-      { id: 'py0_vn',  sym: 'ün',  tones: 'ǖn  ǘn  ǚn  ǜn',     speak: '晕', word: '白云、军舰',   chant: '前鼻音 ün ün ün（朵朵白云）', tip: '撮圆嘴发 ü，接前鼻音 n！' },
-      { id: 'py0_ang', sym: 'ang', tones: 'āng áng ǎng àng',    speak: '昂', word: '太阳、山羊',   chant: '后鼻音 ang ang ang（昂首挺胸）', tip: '嘴巴张大发 a，舌根往后抬起，鼻腔共鸣响亮！' },
-      { id: 'py0_eng', sym: 'eng', tones: 'ēng éng ěng èng',    speak: '哼', word: '大风、台灯',   chant: '后鼻音 eng eng eng（刮大风）', tip: '舌根往后抬起收尾，比 en 更浑厚！' },
-      { id: 'py0_ing', sym: 'ing', tones: 'īng íng ǐng ìng',    speak: '英', word: '星星、老鹰',   chant: '后鼻音 ing ing ing（满天星星）', tip: '先发 i，舌根往后抬发 ng，别读成前鼻音 in！' },
-      { id: 'py0_ong', sym: 'ong', tones: 'ōng óng ǒng òng',    speak: '翁', word: '红色、闹钟',   chant: '后鼻音 ong ong ong（小闹钟）', tip: '圆嘴发 o，接后鼻音 ng，声音圆润响亮！' }
+      { id: 'py0_an',  sym: 'an',  tones: 'ān  án  ǎn  àn',     speak: '安', homo: '安鞍氨俺按案暗岸黯天安门高山', word: '天安门、高山', chant: '前鼻音 an an an（天安门）', tip: '先发 a，舌尖立刻顶住上齿龈收尾，不要读成 ang！' },
+      { id: 'py0_en',  sym: 'en',  tones: 'ēn  én  ěn  èn',     speak: '恩', homo: '恩嗯摁门们认真大门', word: '大门、认真',   chant: '前鼻音 en en en（摁门铃）', tip: '先发 e，舌尖抵住上齿龈收尾。' },
+      { id: 'py0_in',  sym: 'in',  tones: 'īn  ín  ǐn  ìn',     speak: '音', homo: '音因阴殷银吟引饮隐印荫音乐树林', word: '音乐、树林',   chant: '前鼻音 in in in（听音乐）', tip: '先发 i，舌尖轻顶上齿龈，声音靠前！' },
+      { id: 'py0_un',  sym: 'un',  tones: 'ūn  ún  ǔn  ùn',     speak: '温', homo: '温瘟文闻纹蚊稳吻问温度春天', word: '温度、春天',   chant: '前鼻音 un un un（温暖太阳）', tip: 'u 滑向 en，舌尖抵上齿龈收尾。' },
+      { id: 'py0_vn',  sym: 'ün',  tones: 'ǖn  ǘn  ǚn  ǜn',     speak: '晕', homo: '晕云匀耘允陨运韵孕蕴白云军舰', word: '白云、军舰',   chant: '前鼻音 ün ün ün（朵朵白云）', tip: '撮圆嘴发 ü，接前鼻音 n！' },
+      { id: 'py0_ang', sym: 'ang', tones: 'āng áng ǎng àng',    speak: '昂', homo: '昂肮盎太阳山羊', word: '太阳、山羊',   chant: '后鼻音 ang ang ang（昂首挺胸）', tip: '嘴巴张大发 a，舌根往后抬起，鼻腔共鸣响亮！' },
+      { id: 'py0_eng', sym: 'eng', tones: 'ēng éng ěng èng',    speak: '哼', homo: '哼风峰灯登大风台灯', word: '大风、台灯',   chant: '后鼻音 eng eng eng（刮大风）', tip: '舌根往后抬起收尾，比 en 更浑厚！' },
+      { id: 'py0_ing', sym: 'ing', tones: 'īng íng ǐng ìng',    speak: '英', homo: '英鹰应婴樱迎营赢莹盈影颖硬映星星老鹰', word: '星星、老鹰',   chant: '后鼻音 ing ing ing（满天星星）', tip: '先发 i，舌根往后抬发 ng，别读成前鼻音 in！' },
+      { id: 'py0_ong', sym: 'ong', tones: 'ōng óng ǒng òng',    speak: '翁', homo: '翁嗡红龙东冬中钟红色闹钟', word: '红色、闹钟',   chant: '后鼻音 ong ong ong（小闹钟）', tip: '圆嘴发 o，接后鼻音 ng，声音圆润响亮！' }
     ]},
     { id: 'whole', name: '整体认读 (16)', items: [
-      { id: 'py0_zhi',  sym: 'zhi',  tones: 'zhī zhí zhǐ zhì', speak: '知', word: '知识、树枝', chant: '整体认读 zhi（不用拼直接读）', tip: '翘舌整体认读，直接读“知”，不要拆成 zh-i 去拼！' },
-      { id: 'py0_chi',  sym: 'chi',  tones: 'chī chí chǐ chì', speak: '吃', word: '吃饭、池塘', chant: '整体认读 chi（不用拼直接读）', tip: '翘舌送气，直接读“吃”！' },
-      { id: 'py0_shi',  sym: 'shi',  tones: 'shī shí shǐ shì', speak: '诗', word: '狮子、老师', chant: '整体认读 shi（不用拼直接读）', tip: '翘舌整体认读，直接读“诗”！' },
-      { id: 'py0_ri',   sym: 'ri',   tones: 'rì',              speak: '日', word: '日出、节日', chant: '整体认读 ri（一轮红日）',     tip: '翘舌整体认读，直接读“日”！' },
-      { id: 'py0_zi',   sym: 'zi',   tones: 'zī  zí  zǐ  zì',  speak: '资', word: '写字、紫色', chant: '整体认读 zi（平舌直接读）',   tip: '平舌音，直接读“资”！' },
-      { id: 'py0_ci',   sym: 'ci',   tones: 'cī  cí  cǐ  cì',  speak: '雌', word: '刺猬、词语', chant: '整体认读 ci（平舌送气读）',   tip: '平舌送气，直接读“雌”！' },
-      { id: 'py0_si',   sym: 'si',   tones: 'sī  sí  sǐ  sì',  speak: '思', word: '丝瓜、四个', chant: '整体认读 si（平舌直接读）',   tip: '平舌音，直接读“思”！' },
-      { id: 'py0_yi',   sym: 'yi',   tones: 'yī  yí  yǐ  yì',  speak: '衣', word: '一二、衣服', chant: '整体认读 yi（一件衣服）',     tip: '直接读“衣”！' },
-      { id: 'py0_wu',   sym: 'wu',   tones: 'wū  wú  wǔ  wù',  speak: '乌', word: '乌鸦、五个', chant: '整体认读 wu（一只乌鸦）',     tip: '直接读“乌”！' },
-      { id: 'py0_yu',   sym: 'yu',   tones: 'yū  yú  yǔ  yù',  speak: '迂', word: '小鱼、下雨', chant: '整体认读 yu（小鱼吐泡）',     tip: '小 ü 见大 y 去掉两点，直接读“迂/鱼”！' },
-      { id: 'py0_ye',   sym: 'ye',   tones: 'yē  yé  yě  yè',  speak: '耶', word: '爷爷、树叶', chant: '整体认读 ye（绿绿树叶）',     tip: '直接读“耶/爷”！' },
-      { id: 'py0_yue',  sym: 'yue',  tones: 'yuē yuě yuè',     speak: '约', word: '月亮、音乐', chant: '整体认读 yue（弯弯月亮）',    tip: '直接读“约/月”！' },
-      { id: 'py0_yuan', sym: 'yuan', tones: 'yuān yuán yuǎn yuàn', speak: '冤', word: '圆圈、花园', chant: '整体认读 yuan（圆圆太阳）', tip: '直接读“冤/圆”！' },
-      { id: 'py0_yin',  sym: 'yin',  tones: 'yīn yín yǐn yìn', speak: '音', word: '音乐、声音', chant: '整体认读 yin（美妙音乐）',    tip: '前鼻音，直接读“音”！' },
-      { id: 'py0_yun',  sym: 'yun',  tones: 'yūn yún yǔn yùn', speak: '晕', word: '白云、运动', chant: '整体认读 yun（蓝天白云）',    tip: '前鼻音，直接读“晕/云”！' },
-      { id: 'py0_ying', sym: 'ying', tones: 'yīng yíng yǐng yìng', speak: '英', word: '英雄、老鹰', chant: '整体认读 ying（展翅老鹰）', tip: '后鼻音，直接读“英”！' }
+      { id: 'py0_zhi',  sym: 'zhi',  tones: 'zhī zhí zhǐ zhì', speak: '知', homo: '知之只织枝汁直值植职止纸指至志治制质智知识树枝', word: '知识、树枝', chant: '整体认读 zhi（不用拼直接读）', tip: '翘舌整体认读，直接读“知”，不要拆成 zh-i 去拼！' },
+      { id: 'py0_chi',  sym: 'chi',  tones: 'chī chí chǐ chì', speak: '吃', homo: '吃痴池驰迟持齿尺耻赤斥翅吃饭池塘', word: '吃饭、池塘', chant: '整体认读 chi（不用拼直接读）', tip: '翘舌送气，直接读“吃”！' },
+      { id: 'py0_shi',  sym: 'shi',  tones: 'shī shí shǐ shì', speak: '诗', homo: '诗师狮施失湿十石时实识食史使始士世市事式试视室狮子老师', word: '狮子、老师', chant: '整体认读 shi（不用拼直接读）', tip: '翘舌整体认读，直接读“诗”！' },
+      { id: 'py0_ri',   sym: 'ri',   tones: 'rì',              speak: '日', homo: '日日出节日', word: '日出、节日', chant: '整体认读 ri（一轮红日）',     tip: '翘舌整体认读，直接读“日”！' },
+      { id: 'py0_zi',   sym: 'zi',   tones: 'zī  zí  zǐ  zì',  speak: '资', homo: '资姿咨滋子紫仔籽字自写字紫色', word: '写字、紫色', chant: '整体认读 zi（平舌直接读）',   tip: '平舌音，直接读“资”！' },
+      { id: 'py0_ci',   sym: 'ci',   tones: 'cī  cí  cǐ  cì',  speak: '雌', homo: '雌词辞瓷慈磁此刺次赐刺猬词语', word: '刺猬、词语', chant: '整体认读 ci（平舌送气读）',   tip: '平舌送气，直接读“雌”！' },
+      { id: 'py0_si',   sym: 'si',   tones: 'sī  sí  sǐ  sì',  speak: '思', homo: '思丝司私斯撕死四寺似饲丝瓜四个', word: '丝瓜、四个', chant: '整体认读 si（平舌直接读）',   tip: '平舌音，直接读“思”！' },
+      { id: 'py0_yi',   sym: 'yi',   tones: 'yī  yí  yǐ  yì',  speak: '衣', homo: '衣一医依移姨宜椅以已意易亿义一二衣服', word: '一二、衣服', chant: '整体认读 yi（一件衣服）',     tip: '直接读“衣”！' },
+      { id: 'py0_wu',   sym: 'wu',   tones: 'wū  wú  wǔ  wù',  speak: '乌', homo: '乌屋污呜无吴吾五午武舞雾物务误乌鸦五个', word: '乌鸦、五个', chant: '整体认读 wu（一只乌鸦）',     tip: '直接读“乌”！' },
+      { id: 'py0_yu',   sym: 'yu',   tones: 'yū  yú  yǔ  yù',  speak: '迂', homo: '迂淤鱼于余愚雨语羽宇玉育遇郁预小鱼下雨', word: '小鱼、下雨', chant: '整体认读 yu（小鱼吐泡）',     tip: '小 ü 见大 y 去掉两点，直接读“迂/鱼”！' },
+      { id: 'py0_ye',   sym: 'ye',   tones: 'yē  yé  yě  yè',  speak: '耶', homo: '耶椰爷也野冶夜叶业页液爷爷树叶', word: '爷爷、树叶', chant: '整体认读 ye（绿绿树叶）',     tip: '直接读“耶/爷”！' },
+      { id: 'py0_yue',  sym: 'yue',  tones: 'yuē yuě yuè',     speak: '约', homo: '约曰月乐岳悦阅跃越月亮音乐', word: '月亮、音乐', chant: '整体认读 yue（弯弯月亮）',    tip: '直接读“约/月”！' },
+      { id: 'py0_yuan', sym: 'yuan', tones: 'yuān yuán yuǎn yuàn', speak: '冤', homo: '冤渊鸳元园员原圆源援远院愿怨圆圈花园', word: '圆圈、花园', chant: '整体认读 yuan（圆圆太阳）', tip: '直接读“冤/圆”！' },
+      { id: 'py0_yin',  sym: 'yin',  tones: 'yīn yín yǐn yìn', speak: '音', homo: '音因阴殷银吟引饮隐印荫音乐声音', word: '音乐、声音', chant: '整体认读 yin（美妙音乐）',    tip: '前鼻音，直接读“音”！' },
+      { id: 'py0_yun',  sym: 'yun',  tones: 'yūn yún yǔn yùn', speak: '晕', homo: '晕云匀耘允陨运韵孕蕴白云运动', word: '白云、运动', chant: '整体认读 yun（蓝天白云）',    tip: '前鼻音，直接读“晕/云”！' },
+      { id: 'py0_ying', sym: 'ying', tones: 'yīng yíng yǐng yìng', speak: '英', homo: '英鹰应婴樱迎营赢莹盈影颖硬映英雄老鹰', word: '英雄、老鹰', chant: '整体认读 ying（展翅老鹰）', tip: '后鼻音，直接读“英”！' }
     ]}
   ];
 
@@ -895,6 +895,56 @@
     return CN_G0_GROUPS.find(function (g) { return g.id === g0GroupId; }) || CN_G0_GROUPS[0];
   }
 
+  /** 方案 A：63 音同音字白名单 + 易混音反向抓错评测引擎（专为 iPad 输入法听写优化！） */
+  function evalG0Spoken(targetItem, spokenRaw) {
+    const clean = String(spokenRaw || '').replace(/[\s，。！？、；：“”‘’（）()《》【】,.!?;:'"\-—…·]/g, '');
+    const lower = clean.toLowerCase();
+    if (!clean) return { ok: false, acc: 0, msg: '还没有听到声音哦，再读一次！' };
+    // 1. 直接匹配拼音字母本身（如英文/拼音键盘直接打出 ao / ai / b）
+    const symLow = String(targetItem.sym || '').toLowerCase();
+    if (lower === symLow || (symLow.length >= 2 && lower.indexOf(symLow) !== -1)) {
+      return { ok: true, acc: 95, msg: '✅ 识别到「' + clean + '」，读准了「' + targetItem.sym + '」！' };
+    }
+    // 2. 同音汉字白名单 & 例词精准匹配（如读 ao 被转成 凹/熬/袄/奥/棉袄 均判读准！）
+    const allow = String(targetItem.homo || '') + String(targetItem.speak || '') + String(targetItem.word || '');
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean.charAt(i);
+      if (/[\u4e00-\u9fa5]/.test(ch) && allow.indexOf(ch) !== -1) {
+        return { ok: true, acc: 95, msg: '✅ 识别到同音字「' + ch + '」（原话：“' + clean + '”），读准了「' + targetItem.sym + '」！' };
+      }
+    }
+    // 3. 反向抓易混错音：检查是否读成了本组或全表里其他易混拼音（如把 b 读成 d、把 ao 读成 ai）
+    let confused = null;
+    for (let gi = 0; gi < CN_G0_GROUPS.length && !confused; gi++) {
+      const arr = CN_G0_GROUPS[gi].items;
+      for (let ii = 0; ii < arr.length; ii++) {
+        const other = arr[ii];
+        if (other.id === targetItem.id) continue;
+        const oAllow = String(other.homo || '') + String(other.speak || '');
+        for (let k = 0; k < clean.length; k++) {
+          const ch = clean.charAt(k);
+          if (/[\u4e00-\u9fa5]/.test(ch) && oAllow.indexOf(ch) !== -1) {
+            confused = { sym: other.sym, ch: ch };
+            break;
+          }
+        }
+        if (confused) break;
+      }
+    }
+    if (confused) {
+      return {
+        ok: false,
+        acc: 40,
+        msg: '⚠️ 听起来像读成了「' + confused.sym + '」（识别到“' + confused.ch + '”），请再听一遍「' + targetItem.sym + '」原音，连读“' + targetItem.speak + '，' + targetItem.word.split('、')[0] + '”试试！'
+      };
+    }
+    return {
+      ok: false,
+      acc: 50,
+      msg: '⚠️ 机器听到“' + clean + '”，还不够准！建议连读「' + targetItem.speak + '，' + targetItem.word.split('、')[0] + '」（避免单字被输入法吞掉）再测一次！'
+    };
+  }
+
   function makeG0Quiz(grp) {
     const items = grp.items;
     const target = items[Math.floor(Math.random() * items.length)];
@@ -965,7 +1015,7 @@
               <div class="muted" style="font-size:13px;margin-top:3px">${esc(q.target.chant)} · 例词：<b>${esc(q.target.word)}</b></div>
               ${!q.spokenOk ? `
                 <div class="rep-dict-row" style="margin-top:8px">
-                  <input type="text" id="spG0QuizDict" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 读出「${esc(q.target.word)}」领分">
+                  <input type="text" id="spG0QuizDict" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="用键盘 🎙 连读「${esc(q.target.speak)}，${esc(q.target.word.split('、')[0])}」防吞音">
                   <button type="button" class="btn small green" id="spG0QuizSpeakBtn" style="height:36px;white-space:nowrap">🎙 测读音领分</button>
                 </div>
                 <div style="margin-top:6px;text-align:right">
@@ -1009,7 +1059,7 @@
         </div>
 
         <div class="rep-dict-row" style="margin-bottom:8px">
-          <input type="text" id="spDictIn" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="点此用键盘 🎙 大声读出「${esc(item.word)}」自动领分">
+          <input type="text" id="spDictIn" lang="zh-CN" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="用键盘 🎙 连读「${esc(item.speak)}，${esc(item.word.split('、')[0])}」自动判音">
           <button type="button" class="btn small green" id="spDictBtn" style="height:38px;white-space:nowrap">🎙 测读音领分</button>
           ${Speech.canRecord ? `<button type="button" class="btn small orange" id="spRecBtn" style="height:38px;white-space:nowrap">🎙 录音</button><button type="button" class="btn small ghost ${shadowAudioUrl ? '' : 'hidden'}" id="spPlayMine" style="height:38px">▶️</button>` : ''}
         </div>
@@ -1121,17 +1171,15 @@
       const qDictIn = document.getElementById('spG0QuizDict');
       const runQDict = function () {
         const spoken = (qDictIn ? qDictIn.value : '').trim();
-        if (!spoken) return UI.toast('请先点输入框，再用键盘 🎙 大声读出「' + g0Quiz.target.word + '」');
-        const sc1 = Speech.scoreZh(g0Quiz.target.word, spoken);
-        const sc2 = Speech.scoreZh(g0Quiz.target.speak, spoken);
-        const bestAcc = Math.max(sc1.acc, sc2.acc);
-        if (bestAcc >= 75) {
+        if (!spoken) return UI.toast('请先点输入框，用键盘 🎙 连读「' + g0Quiz.target.speak + '，' + g0Quiz.target.word.split('、')[0] + '」');
+        const ev = evalG0Spoken(g0Quiz.target, spoken);
+        if (ev.ok) {
           g0Quiz.spokenOk = true;
-          g0Quiz.spokenMsg = '机器听到：“' + spoken + '”（准确率 ' + bestAcc + '%）';
-          awardG0(g0Quiz.target, Math.max(90, bestAcc), spoken);
+          g0Quiz.spokenMsg = ev.msg;
+          awardG0(g0Quiz.target, ev.acc, spoken);
           renderHome(v);
         } else {
-          g0Quiz.spokenMsg = '机器听到：“' + spoken + '”（准确率 ' + bestAcc + '%，还差一点，再大声读一次！）';
+          g0Quiz.spokenMsg = ev.msg;
           renderHome(v);
         }
       };
@@ -1173,11 +1221,14 @@
     const dictIn = document.getElementById('spDictIn');
     const runDict = function () {
       const spoken = (dictIn ? dictIn.value : '').trim();
-      if (!spoken) return UI.toast('请先点输入框，再用键盘 🎙 读出例词「' + item.word + '」');
-      const sc1 = Speech.scoreZh(item.word, spoken);
-      const sc2 = Speech.scoreZh(item.speak, spoken);
-      const bestAcc = Math.max(sc1.acc, sc2.acc);
-      awardG0(item, bestAcc, spoken);
+      if (!spoken) return UI.toast('请先点输入框，用键盘 🎙 连读「' + item.speak + '，' + item.word.split('、')[0] + '」');
+      const ev = evalG0Spoken(item, spoken);
+      if (ev.ok) {
+        awardG0(item, ev.acc, spoken);
+      } else {
+        const resEl = document.getElementById('spShadowRes');
+        if (resEl) resEl.innerHTML = '<div style="color:#dc2626;font-weight:700;font-size:13.5px">' + esc(ev.msg) + '</div>';
+      }
     };
     if (dictBtn) dictBtn.onclick = runDict;
     if (dictIn) dictIn.onkeydown = function (e) { if (e.key === 'Enter') runDict(); };
