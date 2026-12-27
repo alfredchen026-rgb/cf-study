@@ -1776,7 +1776,8 @@
         }).join('');
       })()}</div>
       <h2>🧾 赏金明细（最近 100 条）</h2>
-      <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>`;
+      <table><tr><th>日期</th><th>项目</th><th>积分（元）</th></tr>${s.points.log.slice(0, 100).map(l => `<tr><td>${l.date}</td><td>${esc(l.note)}</td><td style="font-weight:bold;color:${l.pts > 0 ? 'var(--green)' : 'var(--red)'}">${l.pts > 0 ? '+' : ''}${fmt(l.pts)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有赏金记录</td></tr>'}</table>
+      ${(window.AndroidBridge && AndroidBridge.isUnifiedApp && AndroidBridge.isUnifiedApp()) ? `<div style="text-align:center;margin:22px 0 8px"><button type="button" class="btn ghost small" id="switchParentBtn" style="font-size:12px;opacity:.72">🔒 家长入口（切换至家长端）</button></div>` : ''}`;
     v.querySelectorAll('[data-gun]').forEach(el => el.onclick = () => {
       if (el.dataset.unlocked !== '1') return UI.toast('🔒 战功达到要求后自动解锁这把武器！');
       Store.state.profile.weapon = el.dataset.gun; Store.save();
@@ -1842,6 +1843,16 @@
         <div style="text-align:right"><button class="btn" onclick="UI.close()">知道了</button></div>
       `);
     });
+    const spBtn = $('#switchParentBtn');
+    if (spBtn) {
+      spBtn.onclick = () => {
+        if (!Store.hasPin()) {
+          AndroidBridge.openRole('parent');
+          return;
+        }
+        askPin(() => { AndroidBridge.openRole('parent'); }, '输入家长密码后将切换至<b>家长指挥官</b>');
+      };
+    }
   };
 
   function askPin(ok, summary) {

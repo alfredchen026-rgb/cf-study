@@ -3759,6 +3759,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
         <input type="password" id="pinIn" class="p-input" style="font-size:18px;letter-spacing:3px;text-align:center" placeholder="输入家长密码" autocomplete="off">
         <div id="err" style="color:#dc2626;font-size:13px;min-height:18px"></div>
         <button class="p-btn primary" id="loginBtn" style="width:100%">解锁进入</button>
+        ${(window.AndroidBridge && AndroidBridge.isUnifiedApp && AndroidBridge.isUnifiedApp()) ? '<button type="button" class="p-btn soft" id="backStudentLoginBtn" style="width:100%">← 返回孩子作业端</button>' : ''}
       </div>
     </div></div>`;
     const tryLogin = () => {
@@ -3767,6 +3768,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
       else { $('#err').textContent = res.msg; $('#pinIn').value = ''; $('#pinIn').focus(); }
     };
     $('#loginBtn').onclick = tryLogin;
+    if ($('#backStudentLoginBtn')) $('#backStudentLoginBtn').onclick = () => AndroidBridge.openRole('student');
     $('#pinIn').onkeydown = e => { if (e.key === 'Enter') tryLogin(); };
     $('#pinIn').focus();
   }
@@ -3914,6 +3916,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
           <button type="button" class="p-icon-btn plus" id="addChildBtn" title="添加双胞胎 / 第二个孩子" aria-label="添加孩子">${ICO.plus}</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
+          ${(window.AndroidBridge && AndroidBridge.isUnifiedApp && AndroidBridge.isUnifiedApp()) ? '<button type="button" class="p-btn sm soft-blue" id="toStudentBtn" style="height:34px;padding:0 10px;border-radius:999px;font-size:12px">👦 孩子端</button>' : ''}
           <button type="button" class="p-icon-btn soft" id="chgPinBtn" title="修改家长密码" aria-label="修改密码">${ICO.key}</button>
           <button type="button" class="p-icon-btn dark" id="lockBtn" title="立即锁定退出" aria-label="锁定退出">${ICO.lock}</button>
         </div>
@@ -4132,6 +4135,25 @@ ${lessonHint ? lessonHint + '\n' : ''}
             <button type="button" class="p-btn primary" id="saveSet" style="width:100%;margin-top:4px">保存全部设置</button>
           </div>
 
+          ${(window.AndroidBridge && AndroidBridge.isUnifiedApp && AndroidBridge.isUnifiedApp()) ? (() => {
+            const defRole = AndroidBridge.getDefaultRole ? AndroidBridge.getDefaultRole() : 'student';
+            const webVer = AndroidBridge.getWebVersion ? AndroidBridge.getWebVersion() : 51;
+            const isDefParent = defRole === 'parent';
+            return `<div class="p-card" style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-size:15px;font-weight:700">📱 本机启动身份与在线更新</span>
+                <span style="font-size:12px;color:var(--p-muted)">当前版本 v2.0.${webVer}</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
+                本机当前默认启动：<b>${isDefParent ? '👨‍👩‍👧 家长指挥官' : '👦 孩子作业端'}</b>。家长手机可设为默认家长端，孩子平板保持默认孩子端即可。
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="p-btn sm ${isDefParent ? 'soft' : 'primary'}" id="toggleDefRoleBtn">${isDefParent ? '切换为：默认启动孩子端' : '设为：本机默认家长端'}</button>
+                <button type="button" class="p-btn sm soft-blue" id="checkHotUpdateBtn">🔄 检查在线更新</button>
+              </div>
+            </div>`;
+          })() : ''}
+
           <details class="p-fold">
             <summary><span style="font-size:14px;font-weight:700">🔗 连接外部智能终端（高级选配）</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
@@ -4234,6 +4256,17 @@ ${lessonHint ? lessonHint + '\n' : ''}
     });
 
     $('#lockBtn').onclick = () => { unlocked = false; render(); };
+    if ($('#toStudentBtn')) $('#toStudentBtn').onclick = () => AndroidBridge.openRole('student');
+    if ($('#toggleDefRoleBtn')) $('#toggleDefRoleBtn').onclick = () => {
+      const cur = AndroidBridge.getDefaultRole ? AndroidBridge.getDefaultRole() : 'student';
+      const next = cur === 'parent' ? 'student' : 'parent';
+      AndroidBridge.setDefaultRole(next);
+      UI.toast(next === 'parent' ? '✅ 已设为本机默认家长端，下次打开直进家长端' : '✅ 已恢复本机默认孩子端');
+      render();
+    };
+    if ($('#checkHotUpdateBtn')) $('#checkHotUpdateBtn').onclick = () => {
+      if (AndroidBridge.checkUpdateNow) AndroidBridge.checkUpdateNow();
+    };
     document.querySelectorAll('[data-sw-child]').forEach(b => b.onclick = async () => {
       UI.toast('正在切换孩子档案…');
       await Store.switchChild(b.dataset.swChild);

@@ -1,0 +1,12 @@
+{
+  "version": 51,
+  "versionName": "v2.0.51",
+  "summary": "1. 全新合一客户端：支持密码切家长端与默认身份记忆\n2. 新增启动热更新与进度条提示，以后无需反复重装\n3. 优化赏金自定义兑换、勋章进度与图鉴同步保护",
+  "files": [
+    "index.html",
+    "admin.html",
+    "css/style.css",
+    "js/bundle.student.js",
+    "js/bundle.admin.js"
+  ]
+}
