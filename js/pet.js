@@ -78,8 +78,18 @@
     if (typeof p.lastStage !== 'number') p.lastStage = 1;
     if (!p.aura) p.aura = 'auto';
     if (!p.activeForm) p.activeForm = 'auto';
-    if (!Array.isArray(p.cards)) p.cards = [];
+    if (!Array.isArray(p.cards)) {
+      p.cards = (p.cards && typeof p.cards === 'object')
+        ? Object.keys(p.cards).map(function (k) { return typeof p.cards[k] === 'string' ? p.cards[k] : k; }).filter(function (v) { return typeof v === 'string' && v && isNaN(Number(v)); })
+        : [];
+    }
     if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
+    // 自动自愈：确保 cardLevels 里每一张已抽到的卡都出现在 cards 数组中，绝不丢卡
+    Object.keys(p.cardLevels).forEach(function (cid) {
+      if (cid && (Number(p.cardLevels[cid]) || 0) >= 1 && p.cards.indexOf(cid) === -1) {
+        p.cards.push(cid);
+      }
+    });
     if (!Array.isArray(p.unlockedRanks)) p.unlockedRanks = [1];
     if (typeof p.pitySR !== 'number') p.pitySR = 0;
     if (typeof p.pitySSR !== 'number') p.pitySSR = 0;

@@ -327,16 +327,28 @@
       // 桌宠与卡库并集保护：已抽到的卡片等级、永久军衔形态绝不回退
       if (secondary.pet && primary.pet) {
         const sp = secondary.pet, pp = primary.pet;
-        const cards = Object.assign({}, sp.cards || {}, pp.cards || {});
-        if (sp.cards && pp.cards) {
-          Object.keys(sp.cards).forEach(function (cid) {
-            const sc = sp.cards[cid], pc = pp.cards[cid];
-            if (sc && pc) {
-              cards[cid] = { lv: Math.max(Number(sc.lv) || 1, Number(pc.lv) || 1), count: Math.max(Number(sc.count) || 1, Number(pc.count) || 1) };
-            }
+        // cardLevels 是 { cardId: level } 对象：取双方并集与最高等级
+        const levels = Object.assign({}, sp.cardLevels || {}, pp.cardLevels || {});
+        if (sp.cardLevels && pp.cardLevels) {
+          Object.keys(sp.cardLevels).forEach(function (cid) {
+            levels[cid] = Math.max(Number(sp.cardLevels[cid]) || 1, Number(pp.cardLevels[cid]) || 1);
           });
         }
-        pp.cards = cards;
+        pp.cardLevels = levels;
+        // cards 必须是字符串 ID 数组（严禁转成对象）：合并双方数组 + cardLevels 全部键，自动防丢与自愈
+        const cSet = new Set();
+        const addIds = function (src) {
+          if (Array.isArray(src)) src.forEach(function (id) { if (typeof id === 'string' && id) cSet.add(id); });
+          else if (src && typeof src === 'object') Object.keys(src).forEach(function (k) {
+            const v = src[k];
+            if (typeof v === 'string' && v) cSet.add(v);
+            else if (k && isNaN(Number(k))) cSet.add(k);
+          });
+        };
+        addIds(sp.cards);
+        addIds(pp.cards);
+        Object.keys(levels).forEach(function (cid) { if (cid && (Number(levels[cid]) || 0) >= 1) cSet.add(cid); });
+        pp.cards = Array.from(cSet);
         const rSet = new Set([].concat(Array.isArray(sp.unlockedRanks) ? sp.unlockedRanks : [], Array.isArray(pp.unlockedRanks) ? pp.unlockedRanks : []));
         if (rSet.size) pp.unlockedRanks = Array.from(rSet).sort(function (a, b) { return a - b; });
         pp.intimacy = Math.max(Number(sp.intimacy) || 0, Number(pp.intimacy) || 0);
@@ -6496,8 +6508,18 @@ ${recentChat}
     if (typeof p.lastStage !== 'number') p.lastStage = 1;
     if (!p.aura) p.aura = 'auto';
     if (!p.activeForm) p.activeForm = 'auto';
-    if (!Array.isArray(p.cards)) p.cards = [];
+    if (!Array.isArray(p.cards)) {
+      p.cards = (p.cards && typeof p.cards === 'object')
+        ? Object.keys(p.cards).map(function (k) { return typeof p.cards[k] === 'string' ? p.cards[k] : k; }).filter(function (v) { return typeof v === 'string' && v && isNaN(Number(v)); })
+        : [];
+    }
     if (!p.cardLevels || typeof p.cardLevels !== 'object') p.cardLevels = {};
+    // 自动自愈：确保 cardLevels 里每一张已抽到的卡都出现在 cards 数组中，绝不丢卡
+    Object.keys(p.cardLevels).forEach(function (cid) {
+      if (cid && (Number(p.cardLevels[cid]) || 0) >= 1 && p.cards.indexOf(cid) === -1) {
+        p.cards.push(cid);
+      }
+    });
     if (!Array.isArray(p.unlockedRanks)) p.unlockedRanks = [1];
     if (typeof p.pitySR !== 'number') p.pitySR = 0;
     if (typeof p.pitySSR !== 'number') p.pitySSR = 0;
