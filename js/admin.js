@@ -453,13 +453,13 @@
             <button type="button" class="p-btn primary" id="saveSet" style="width:100%;margin-top:4px">保存全部设置</button>
           </div>
 
-          <details class="p-card" style="padding:14px 16px">
-            <summary style="cursor:pointer;font-size:15px;font-weight:700;user-select:none">🤖 连接家庭管家（HomeMind 协议 v1.0 · P0）</summary>
+          <details class="p-fold">
+            <summary><span style="font-size:14px;font-weight:700">🔗 连接外部智能终端（高级选配）</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
               <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
-                允许客厅 K70 Pro 上的 HomeMind 只读查看今日主线进度与作业状态（绝不泄露照片、声纹、PIN 与密钥，且管家不能改分或替孩子打勾）。
+                可选配置：授权兼容的外部智能设备只读同步今日学习进度与作业完成状态（绝不泄露照片、声纹、密码与密钥，且不支持修改积分或代打勾）。
               </div>
-              <label class="p-field">HomeMind 服务端地址（已配置 assistant-v1 后填写）
+              <label class="p-field">接口地址（选填）
                 <input class="p-input" id="hmBaseUrl" value="${esc(localStorage.getItem('hm_base_url') || 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/assistant-v1')}" placeholder="https://.../assistant-v1">
               </label>
               <div class="p-grid-2">
