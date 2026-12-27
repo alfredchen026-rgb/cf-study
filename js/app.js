@@ -447,9 +447,9 @@
 
   function syncBadgeHtml() {
     const st = Store.syncStatus, fc = Store.getFamilyCode();
-    const txt = st === 'cloud' ? (fc ? `☁️ 家庭 ${fc} 已同步` : '☁️ 云端已同步') : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : (fc ? `⚪ 家庭 ${fc} 离线` : '🔗 点此绑定家庭码');
+    const txt = st === 'cloud' ? '☁️ 家庭已同步' : st === 'synced' ? '🟢 已与电脑同步' : st === 'syncing' ? '🟡 同步中...' : (fc ? '⚪ 家庭离线' : '📷 扫码绑定家庭');
     const cls = st === 'cloud' ? 'synced' : st;
-    return `<button type="button" class="sync-pill ${cls}" id="syncBtn" title="点击绑定 6 位家庭配对码或立即同步">${txt}</button>`;
+    return `<button type="button" class="sync-pill ${cls}" id="syncBtn" title="点击扫码绑定家庭或立即同步">${txt}</button>`;
   }
   function refreshSide() {
     const s = Store.state, lv = Points.level(), av = curAvatar(), wp = curWeapon();
@@ -469,20 +469,18 @@
     const sb = $('#syncBtn');
     if (sb) sb.onclick = () => {
       const fc = Store.getFamilyCode();
-      UI.modal(`<h3>🏠 绑定家庭（腾讯云自动同步）</h3>
-        <div class="muted" style="margin-bottom:12px">向爸爸妈妈要 <b>6 位家庭配对码</b>（显示在家长端顶部），填进来后，年级、作业清单、积分和军衔都会自动云同步！</div>
-        <div class="card" style="background:#f0fdf4;border-color:#86efac;margin-bottom:12px">
-          <label class="field">6 位家庭配对码
-            <input type="text" id="familyCodeIn" value="${esc(fc)}" placeholder="例如：582914" style="font-size:24px;letter-spacing:4px;text-align:center;font-weight:bold">
-          </label>
-          <div class="row" style="margin-top:10px;justify-content:center">
-            <button class="btn green" id="bindFamilyBtn">✅ 绑定并立即同步</button>
-            ${fc ? '<button class="btn ghost" id="syncNowBtn">🔄 立即同步</button>' : ''}
+      UI.modal(`<h3>🏠 家庭云同步</h3>
+        <div class="muted" style="margin-bottom:12px">扫描爸爸妈妈家长端顶部的<b>家庭二维码</b>，即可自动绑定并同步年级、作业清单、积分和军衔！</div>
+        <div class="card" style="background:#f0fdf4;border-color:#86efac;margin-bottom:12px;text-align:center">
+          <div style="font-size:13.5px;font-weight:700;color:#15803d;margin-bottom:10px">${fc ? '✅ 当前已绑定家庭' : '📷 尚未绑定家庭'}</div>
+          <div class="row" style="justify-content:center;flex-wrap:wrap">
+            <button class="btn green" id="scanBindFamilyBtn" style="margin:4px">📷 ${fc ? '重新扫码绑定家庭' : '扫家长二维码绑定'}</button>
+            ${fc ? '<button class="btn ghost" id="syncNowBtn" style="margin:4px">🔄 立即同步</button>' : ''}
           </div>
         </div>
         ${Store.getChildren().length > 1 ? `<div class="card" style="background:#eff6ff;border-color:#93c5fd;margin-bottom:12px">
           <div style="font-weight:bold;color:#1d4ed8;margin-bottom:8px">👶 切换当前使用这台设备的孩子</div>
-          <div class="row" style="gap:8px;flex-wrap:wrap">${Store.getChildren().map(ch => `<button type="button" class="btn small ${ch.id === Store.getChildId() ? 'orange' : 'ghost'}" data-mod-child="${ch.id}">${ch.id === Store.getChildId() ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('')}</div>
+          <div class="row" style="flex-wrap:wrap">${Store.getChildren().map(ch => `<button type="button" class="btn small ${ch.id === Store.getChildId() ? 'orange' : 'ghost'}" style="margin:3px" data-mod-child="${ch.id}">${ch.id === Store.getChildId() ? '✅ ' : '👤 '}${esc(ch.name)}（${ch.grade}年级）</button>`).join('')}</div>
         </div>` : ''}
         <div style="text-align:right"><button class="btn ghost" onclick="UI.close()">关闭</button></div>`);
       document.querySelectorAll('[data-mod-child]').forEach(b => b.onclick = async () => {
@@ -491,13 +489,15 @@
         await Store.switchChild(b.dataset.modChild);
         go('home');
       });
-      $('#bindFamilyBtn').onclick = async () => {
-        const c = $('#familyCodeIn').value.trim();
-        if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
-        Store.setFamilyCode(c);
-        const r = await Store.pullFromCloudForce();
-        if (r.ok) { UI.toast('☁️ 家庭 ' + c + ' 绑定成功，已同步家长设置与作业！'); UI.close(); go('home'); }
-        else { await Store.sync(false); UI.toast('☁️ 已绑定家庭码 ' + c); UI.close(); refreshSide(); }
+      if ($('#scanBindFamilyBtn')) $('#scanBindFamilyBtn').onclick = () => {
+        if (!window.QRScan) return UI.toast('扫码模块未加载');
+        QRScan.open(async c => {
+          Store.setFamilyCode(c);
+          UI.toast('☁️ 已扫描家庭二维码，正在同步…');
+          const r = await Store.pullFromCloudForce();
+          if (r.ok) { UI.toast('✅ 家庭绑定成功，已同步家长设置与作业！'); go('home'); }
+          else { await Store.sync(false); UI.toast('✅ 已绑定家庭'); refreshSide(); go('home'); }
+        }, '扫家长二维码绑定');
       };
       if ($('#syncNowBtn')) $('#syncNowBtn').onclick = () => Store.sync(false).then(ok => { UI.toast(ok ? '☁️ 已与腾讯云同步完成！' : '⚪ 当前网络不佳，离线照常学习'); if (ok) UI.close(); });
     };
@@ -588,14 +588,13 @@
     let activeViewMapId = camp.activeMapId;
     v.innerHTML = `
       ${!Store.getFamilyCode() ? `<div class="card" id="inlineBindCard" style="margin-bottom:14px;background:#f0fdf4;border:2px solid #22c55e">
-        <div class="row space" style="gap:10px">
-          <div>
-            <b style="font-size:16px;color:#15803d">🏠 绑定家庭配对码（自动同步家长作业与积分）</b>
-            <div class="muted" style="font-size:13px;margin-top:2px">输入家长端顶部的 6 位数字家庭码即可</div>
+        <div class="row space" style="flex-wrap:wrap">
+          <div style="margin:4px 0">
+            <b style="font-size:16px;color:#15803d">🏠 扫码绑定家庭（自动同步家长作业与积分）</b>
+            <div class="muted" style="font-size:13px;margin-top:2px">打开家长端顶部的「家庭配对二维码」，点击右侧按钮扫一扫即可</div>
           </div>
-          <div class="row" style="gap:8px">
-            <input type="text" id="inlineFamilyIn" placeholder="输入6位家庭码" style="width:150px;font-size:18px;font-weight:bold;text-align:center;letter-spacing:2px">
-            <button type="button" class="btn green" id="inlineFamilyBtn">✅ 绑定同步</button>
+          <div class="row" style="margin:4px 0">
+            <button type="button" class="btn green" id="inlineScanBindBtn">📷 扫家长二维码</button>
           </div>
         </div>
       </div>` : ''}
@@ -646,14 +645,16 @@
       await Store.switchChild(b.dataset.pickChild);
       go('home');
     });
-    if ($('#inlineFamilyBtn')) {
-      $('#inlineFamilyBtn').onclick = async () => {
-        const c = ($('#inlineFamilyIn').value || '').trim();
-        if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
-        Store.setFamilyCode(c);
-        const r = await Store.pullFromCloudForce();
-        if (r.ok) { UI.toast('☁️ 家庭 ' + c + ' 绑定成功，已同步家长设置与作业！'); go('home'); }
-        else { await Store.sync(false); UI.toast('☁️ 已绑定家庭码 ' + c); go('home'); }
+    if ($('#inlineScanBindBtn')) {
+      $('#inlineScanBindBtn').onclick = () => {
+        if (!window.QRScan) return UI.toast('扫码模块未加载');
+        QRScan.open(async c => {
+          Store.setFamilyCode(c);
+          UI.toast('☁️ 已扫描家庭二维码，正在同步…');
+          const r = await Store.pullFromCloudForce();
+          if (r.ok) { UI.toast('✅ 家庭绑定成功，已同步家长设置与作业！'); go('home'); }
+          else { await Store.sync(false); UI.toast('✅ 已绑定家庭'); go('home'); }
+        }, '扫家长二维码绑定');
       };
     }
     $('#heroSwitch').onclick = () => UI.chooseAvatar();

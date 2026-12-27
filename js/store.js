@@ -1102,13 +1102,78 @@
       }
       Store.save();
       return { ok: false, msg: `密码错误（还剩 ${3 - st.pinFailCount} 次机会）` };
+    },
+    runDailyAutoBackup(force) {
+      try {
+        const now = new Date();
+        if (!force && now.getHours() < 8) return false;
+        const today = Store.today();
+        const key = 'tbxx_daily_backups_v1';
+        let map = {};
+        try { map = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { map = {}; }
+        if (!force && map[today]) return false;
+        const json = Store.exportJSON();
+        map[today] = { date: today, savedAt: Date.now(), sizeKB: Math.max(1, Math.round(json.length / 1024)), json: json };
+        // 仅保留最近 7 天自动备份
+        const dates = Object.keys(map).sort().reverse();
+        if (dates.length > 7) dates.slice(7).forEach(function (d) { delete map[d]; });
+        try { localStorage.setItem(key, JSON.stringify(map)); } catch (e) {}
+        if (window.AndroidBridge && AndroidBridge.saveDailyBackup) {
+          try { AndroidBridge.saveDailyBackup(today, json); } catch (e) {}
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
+    listLocalBackups() {
+      const byDate = {};
+      if (window.AndroidBridge && AndroidBridge.listLocalBackups) {
+        try {
+          const arr = JSON.parse(AndroidBridge.listLocalBackups() || '[]');
+          if (Array.isArray(arr)) {
+            arr.forEach(function (item) {
+              if (item && item.date) byDate[item.date] = { date: item.date, name: item.name, sizeKB: item.sizeKB || 1, source: 'android' };
+            });
+          }
+        } catch (e) {}
+      }
+      try {
+        const map = JSON.parse(localStorage.getItem('tbxx_daily_backups_v1') || '{}') || {};
+        Object.keys(map).forEach(function (d) {
+          if (!byDate[d] && map[d] && map[d].json) {
+            byDate[d] = { date: d, name: '三角洲特训营备份-' + d + '.json', sizeKB: map[d].sizeKB || Math.max(1, Math.round(map[d].json.length / 1024)), source: 'local' };
+          }
+        });
+      } catch (e) {}
+      return Object.keys(byDate).sort().reverse().map(function (d) { return byDate[d]; });
+    },
+    restoreLocalBackup(item) {
+      if (!item) return { ok: false, msg: '无效的备份项' };
+      let json = '';
+      if (item.source === 'android' && window.AndroidBridge && AndroidBridge.readLocalBackup) {
+        try { json = AndroidBridge.readLocalBackup(item.name) || ''; } catch (e) {}
+      }
+      if (!json) {
+        try {
+          const map = JSON.parse(localStorage.getItem('tbxx_daily_backups_v1') || '{}') || {};
+          if (map[item.date] && map[item.date].json) json = map[item.date].json;
+        } catch (e) {}
+      }
+      if (!json) return { ok: false, msg: '未读取到该日期的备份文件' };
+      try {
+        Store.importJSON(json);
+        return { ok: true, msg: '✅ 已恢复至 ' + item.date + ' 的备份数据' };
+      } catch (e) {
+        return { ok: false, msg: '备份文件损坏或格式不正确' };
+      }
     }
   };
   window.Store = Store;
 
   // 页面启动、切回前台、网络恢复、以及每 30 秒后台自动静默双向同步（开箱即用，无需手动点上传/拉取）
-  setTimeout(() => Store.sync(), 150);
+  setTimeout(() => { Store.sync(); Store.runDailyAutoBackup(false); }, 150);
   window.addEventListener('online', () => Store.sync());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) Store.sync(); });
-  setInterval(() => { if (!document.hidden) Store.sync(false); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { Store.sync(); Store.runDailyAutoBackup(false); } });
+  setInterval(() => { if (!document.hidden) { Store.sync(false); Store.runDailyAutoBackup(false); } }, 30000);
 })();

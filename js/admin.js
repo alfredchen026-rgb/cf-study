@@ -9,6 +9,7 @@
   let unlocked = false;
   let idleTimer = null;
   let ddImages = [];
+  let tocImages = [];
   let activeTab = 'hw'; // 'hw' | 'set' | 'pts'
 
   const ICO = {
@@ -244,27 +245,27 @@
       </header>
 
       <main class="p-main">
-        <!-- 默认折叠的家庭配对码（无技术术语） -->
+        <!-- 默认折叠的家庭配对二维码（不暴露明文配对码） -->
         <details class="p-fold">
           <summary>
             <div style="display:flex;align-items:center;gap:10px">
               <span style="width:28px;height:28px;border-radius:9px;background:#eff6ff;color:#2563eb;display:inline-flex;align-items:center;justify-content:center">${ICO.home}</span>
-              <span style="font-size:12.5px;color:#64748b;font-weight:500">家庭配对码</span>
-              <span class="num" style="font-size:16px;font-weight:700;letter-spacing:3px;color:#0f172a;user-select:all">${esc(fcode)}</span>
+              <span style="font-size:13.5px;color:#0f172a;font-weight:600">家庭配对二维码</span>
+              <span style="font-size:11.5px;color:#059669;background:#ecfdf5;padding:2px 8px;border-radius:999px;font-weight:600">已连接云端</span>
             </div>
-            <span style="font-size:12.5px;font-weight:600;color:#2563eb">管理 ▾</span>
+            <span style="font-size:12.5px;font-weight:600;color:#2563eb">扫码 / 管理 ▾</span>
           </summary>
           <div style="margin-top:14px;padding-top:14px;border-top:1px solid #f1f5f9;display:flex;flex-direction:column;gap:12px">
             <div style="display:flex;align-items:center;gap:14px">
-              <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent('https://cf-study-bkb.pages.dev/#family=' + fcode)}" alt="扫码绑定" style="width:78px;height:78px;border-radius:12px;border:1px solid #e2e8f0;flex-shrink:0">
-              <div style="font-size:12.5px;color:#64748b;line-height:1.6">
-                孩子端输入 <b style="color:#0f172a">${esc(fcode)}</b> 即可自动同步；爸妈另一台手机输入同一串数字即可共同管理。
+              <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent('https://cf-study-bkb.pages.dev/#family=' + fcode)}" alt="家庭二维码" style="width:108px;height:108px;border-radius:14px;border:1px solid #e2e8f0;flex-shrink:0;background:#fff">
+              <div style="font-size:12.5px;color:#64748b;line-height:1.65">
+                <div style="font-weight:700;color:#0f172a;margin-bottom:4px">📱 扫码即可加入本家庭</div>
+                孩子端打开「扫码绑定」，或家里其他家长点击下方「扫码加入家庭」，扫描此二维码即可自动同步作业与积分。
               </div>
             </div>
-            <div style="display:flex;gap:8px">
-              <input type="text" id="switchFamilyIn" class="p-input" placeholder="加入其他家庭码（6位）" style="flex:1">
-              <button type="button" class="p-btn dark sm" id="switchFamilyBtn" style="height:44px;padding:0 16px">切换</button>
-              <button type="button" class="p-btn soft sm" id="syncNowCloudBtn" style="height:44px;padding:0 14px">同步</button>
+            <div class="p-grid-2">
+              <button type="button" class="p-btn sm primary" id="scanJoinFamilyBtn">📷 扫码加入家庭</button>
+              <button type="button" class="p-btn sm soft" id="syncNowCloudBtn">🔄 立即同步数据</button>
             </div>
             <details class="desktop-only-ai" style="font-size:12px;color:#64748b">
               <summary style="cursor:pointer">高级同步选项</summary>
@@ -420,25 +421,25 @@
           <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
             <div style="font-size:15.5px;font-weight:700">📸 课本真实目录校准（防新旧教材错位）</div>
             <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
-              如果孩子手里是 2025 新修订版或地方版本课本，对着课本<b>目录页拍 1~3 张照片</b>，AI 自动提取准确课号与篇名并云同步到孩子端，彻底解决小课堂和 AI 批改课号对不上的问题！
+              对着课本目录页可<b>连拍多张</b>（如目录第 1~3 页），全部拍好后点「拍好了，开始校准」统一上传识别，自动云同步给孩子。
             </div>
+            <label class="p-field">选择要校准的科目
+              <select class="p-select" id="tocSubSel">
+                ${Object.keys(C.semesters.up.subjects).map(k => {
+                  const sj = Course.subject(k);
+                  return `<option value="${k}">${subName(k)}${sj && sj.customCalibrated ? '（✅ 已校准）' : '（默认目录）'}</option>`;
+                }).join('')}
+              </select>
+            </label>
             <div class="p-grid-2">
-              <label class="p-field">选择要校准的科目
-                <select class="p-select" id="tocSubSel">
-                  ${Object.keys(C.semesters.up.subjects).map(k => {
-                    const sj = Course.subject(k);
-                    return `<option value="${k}">${subName(k)}${sj && sj.customCalibrated ? '（✅ 已校准）' : '（默认目录）'}</option>`;
-                  }).join('')}
-                </select>
-              </label>
-              <div class="p-field" style="justify-content:flex-end">
-                <label class="p-btn primary" style="width:100%;cursor:pointer">📸 拍课本目录页<input type="file" id="tocPhotoIn" accept="image/*" multiple capture="environment" class="hidden"></label>
-              </div>
+              <label class="p-btn sm soft-blue" style="cursor:pointer;width:100%">📷 拍一张目录页<input type="file" id="tocPhotoIn" accept="image/*" capture="environment" class="hidden"></label>
+              <label class="p-btn sm soft-blue" style="cursor:pointer;width:100%">🖼️ 从相册多选<input type="file" id="tocAlbumIn" accept="image/*" multiple class="hidden"></label>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <label class="p-btn sm soft-blue" style="cursor:pointer">🖼️ 从相册选目录页<input type="file" id="tocAlbumIn" accept="image/*" multiple class="hidden"></label>
-              <button type="button" class="p-btn sm soft-red" id="tocResetBtn">🔄 恢复该科默认目录</button>
-              <span id="tocStatusTxt" style="font-size:12px;color:var(--p-muted)"></span>
+            <div id="tocPreviewBox" class="hidden" style="display:flex;gap:8px;flex-wrap:wrap;padding:6px 0"></div>
+            <div id="tocStatusTxt" style="font-size:12px;color:var(--p-muted)">当前已选 0 张目录页照片</div>
+            <div class="p-grid-2">
+              <button type="button" class="p-btn sm primary" id="tocSubmitBtn" style="width:100%" disabled>✅ 拍好了，开始校准</button>
+              <button type="button" class="p-btn sm soft" id="tocResetBtn" style="width:100%">🔄 恢复默认目录</button>
             </div>
           </div>
 
@@ -476,33 +477,6 @@
           })() : ''}
 
           <details class="p-fold">
-            <summary><span style="font-size:14px;font-weight:700">🔗 连接外部智能终端（高级选配）</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
-            <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
-              <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
-                可选配置：授权兼容的外部智能设备只读同步今日学习进度与作业完成状态（绝不泄露照片、声纹、密码与密钥，且不支持修改积分或代打勾）。
-              </div>
-              <label class="p-field">接口地址（选填）
-                <input class="p-input" id="hmBaseUrl" value="${esc(localStorage.getItem('hm_base_url') || 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/assistant-v1')}" placeholder="https://.../assistant-v1">
-              </label>
-              <div class="p-grid-2">
-                <label class="p-field">独立管理口令（非本地PIN）
-                  <input class="p-input" type="password" id="hmAdminPwd" placeholder="输入已初始化的管理口令">
-                </label>
-                <label class="p-field">授权孩子
-                  <select class="p-select" id="hmChildSel">
-                    ${Store.getChildren().map(ch => `<option value="${esc(ch.id)}">${esc(ch.name)} (${esc(ch.id)})</option>`).join('')}
-                  </select>
-                </label>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <button type="button" class="p-btn sm primary" id="hmPairBtn">🔗 生成 5 分钟配对码</button>
-                <button type="button" class="p-btn sm soft-blue" id="hmListGrantsBtn">📋 查看已连设备</button>
-              </div>
-              <div id="hmOutBox" style="font-size:12.5px;color:#0f172a"></div>
-            </div>
-          </details>
-
-          <details class="p-fold">
             <summary><span style="font-size:14px;font-weight:700">积分单价微调</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
             <div class="p-grid-2" style="margin-top:12px">
               ${editable.map(k => `<label class="p-field">${Points.RULES[k].name}<input type="number" step="0.01" min="0" class="p-input" data-rv="${k}" value="${Points.val(k)}"></label>`).join('')}
@@ -510,14 +484,13 @@
           </details>
 
           <details class="p-fold">
-            <summary><span style="font-size:14px;font-weight:700">数据备份、云端快照与重置</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
-            <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
-              <button type="button" class="p-btn sm primary" id="cloudSnapBtn">☁️ 云端 30 天快照恢复</button>
-              <button type="button" class="p-btn sm soft" id="exportBtn">导出备份</button>
-              <label class="p-btn sm soft" style="cursor:pointer">导入备份<input type="file" id="importFile" accept=".json" class="hidden"></label>
-              <button type="button" class="p-btn sm soft-red" id="resetBtn">清空数据</button>
+            <summary><span style="font-size:14px;font-weight:700">数据备份与恢复</span><span style="font-size:12.5px;color:#2563eb">展开 ▾</span></summary>
+            <div style="margin-top:12px" class="p-grid-2">
+              <button type="button" class="p-btn sm primary" id="openBackupRestoreBtn" style="width:100%">📂 导入 / 恢复备份</button>
+              <button type="button" class="p-btn sm soft" id="exportBtn" style="width:100%">📤 立即导出备份</button>
             </div>
-            <div style="font-size:12px;color:#64748b;margin-top:8px">🛡️ 云端已开启防倒退熔断与每日自动快照（保留 30 天），旧设备缓存绝不会再覆盖历史数据。</div>
+            <input type="file" id="importFile" accept=".json" class="hidden">
+            <div style="font-size:12px;color:#64748b;margin-top:8px;line-height:1.5">🛡️ 每天早上 8:00 后自动导出备份至默认备份文件夹（单份约 50KB，自动保留近 7 天），随时可按日期恢复。</div>
           </details>
         </section>
 
@@ -623,14 +596,16 @@
       UI.toast(`已同步下发给全部 ${children.length} 个孩子`);
     };
 
-    $('#switchFamilyBtn').onclick = async () => {
-      const c = $('#switchFamilyIn').value.trim();
-      if (!/^[A-Za-z0-9]{6,16}$/.test(c)) return UI.toast('请输入 6 位家庭配对码');
-      Store.setFamilyCode(c);
-      const r = await Store.pullFromCloudForce();
-      if (r.ok) UI.toast('已加入家庭 ' + c + ' 并同步完成');
-      else { await Store.pushToCloudForce(); UI.toast('已绑定家庭码 ' + c); }
-      render();
+    if ($('#scanJoinFamilyBtn')) $('#scanJoinFamilyBtn').onclick = () => {
+      if (!window.QRScan) return UI.toast('扫码模块未加载');
+      QRScan.open(async code => {
+        Store.setFamilyCode(code);
+        UI.toast('☁️ 已扫描家庭二维码，正在同步家庭数据…');
+        const r = await Store.pullFromCloudForce();
+        if (r.ok) UI.toast('✅ 已加入家庭并同步完成！');
+        else { await Store.pushToCloudForce(); UI.toast('✅ 已加入该家庭'); }
+        render();
+      }, '扫码加入已有家庭');
     };
     if ($('#syncNowCloudBtn')) $('#syncNowCloudBtn').onclick = async () => {
       const r = await Store.pullFromCloudForce();
@@ -820,16 +795,48 @@
       render();
     };
 
-    const handleTocUpload = async files => {
+    const renderTocPreviews = () => {
+      const box = $('#tocPreviewBox'), stEl = $('#tocStatusTxt'), subBtn = $('#tocSubmitBtn');
+      if (!box || !stEl || !subBtn) return;
+      if (!tocImages.length) {
+        box.classList.add('hidden'); box.innerHTML = '';
+        stEl.textContent = '当前已选 0 张目录页照片';
+        subBtn.disabled = true;
+        return;
+      }
+      stEl.innerHTML = `<b style="color:#059669">已添加 ${tocImages.length} 张目录页照片</b>（可继续补拍或直接点开始校准）`;
+      subBtn.disabled = false;
+      box.classList.remove('hidden');
+      box.innerHTML = tocImages.map((src, i) => `<div style="position:relative;display:inline-block">
+        <img src="${src}" style="height:96px;border-radius:10px;border:1px solid #e2e8f0">
+        <button type="button" data-del-toc="${i}" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:#0f172a;color:#fff;font-size:12px;cursor:pointer">×</button>
+      </div>`).join('');
+      box.querySelectorAll('[data-del-toc]').forEach(b => b.onclick = () => {
+        tocImages.splice(Number(b.dataset.delToc), 1);
+        renderTocPreviews();
+      });
+    };
+    renderTocPreviews();
+    const addTocFiles = async files => {
       if (!files || !files.length) return;
-      const sub = $('#tocSubSel') ? $('#tocSubSel').value : 'chinese';
       const stEl = $('#tocStatusTxt');
-      const arr = Array.from(files).slice(0, 3);
-      if (stEl) stEl.textContent = '🤖 正在识别 ' + arr.length + ' 张目录页照片，请稍等 6~12 秒…';
+      if (stEl) stEl.textContent = '⏳ 正在处理目录页照片…';
+      for (const f of Array.from(files)) {
+        if (tocImages.length >= 5) { UI.toast('最多添加 5 张目录页照片'); break; }
+        try { tocImages.push(await AIHelper.compressImage(f, 1400, 0.85)); } catch (e) {}
+      }
+      renderTocPreviews();
+    };
+    if ($('#tocPhotoIn')) $('#tocPhotoIn').onchange = e => { addTocFiles(e.target.files); e.target.value = ''; };
+    if ($('#tocAlbumIn')) $('#tocAlbumIn').onchange = e => { addTocFiles(e.target.files); e.target.value = ''; };
+    if ($('#tocSubmitBtn')) $('#tocSubmitBtn').onclick = async () => {
+      if (!tocImages.length) return UI.toast('请先拍至少 1 张课本目录页');
+      const sub = $('#tocSubSel') ? $('#tocSubSel').value : 'chinese';
+      const stEl = $('#tocStatusTxt'), subBtn = $('#tocSubmitBtn');
+      subBtn.disabled = true;
+      if (stEl) stEl.textContent = '🤖 正在识别 ' + tocImages.length + ' 张目录页照片，请稍等 6~12 秒…';
       try {
-        const urls = [];
-        for (const f of arr) urls.push(await AIHelper.compressImage(f, 1400, 0.85));
-        const parsed = await AIHelper.parseTextbookToc(urls, subName(sub));
+        const parsed = await AIHelper.parseTextbookToc(tocImages.slice(0, 5), subName(sub));
         s.customCurriculum = s.customCurriculum || {};
         const key = Course.unitOverrideKey(sub);
         s.customCurriculum[key] = {
@@ -837,17 +844,17 @@
           units: parsed.units,
           updatedAt: Date.now()
         };
+        tocImages = [];
         Store.save();
         const totalL = parsed.units.reduce((a, u) => a + (Array.isArray(u.lessons) ? u.lessons.length : 0), 0);
         UI.toast('✅ ' + subName(sub) + '目录校准成功！共 ' + parsed.units.length + ' 个单元 / ' + totalL + ' 课，已云同步给孩子！');
         render();
       } catch (err) {
-        if (stEl) stEl.textContent = '';
+        subBtn.disabled = false;
+        if (stEl) stEl.textContent = '❌ 识别失败，请确认照片清晰后重试';
         UI.toast('❌ 目录识别失败：' + (err && err.message ? err.message : '请拍清晰重试'));
       }
     };
-    if ($('#tocPhotoIn')) $('#tocPhotoIn').onchange = e => { handleTocUpload(e.target.files); e.target.value = ''; };
-    if ($('#tocAlbumIn')) $('#tocAlbumIn').onchange = e => { handleTocUpload(e.target.files); e.target.value = ''; };
     if ($('#tocResetBtn')) $('#tocResetBtn').onclick = () => {
       const sub = $('#tocSubSel') ? $('#tocSubSel').value : 'chinese';
       const key = Course.unitOverrideKey(sub);
@@ -861,104 +868,47 @@
       }
     };
 
-    // HomeMind P0 连接家庭管家：独立管理口令登录 -> 签发一次性 128 位配对码 / 查看与撤销设备
-    const getHmOwnerToken = async () => {
-      const base = ($('#hmBaseUrl') ? $('#hmBaseUrl').value.trim() : '').replace(/\/+$/, '');
-      const pwd = $('#hmAdminPwd') ? $('#hmAdminPwd').value : '';
-      const fc = Store.getFamilyCode();
-      if (!base || !fc || !pwd) throw new Error('请先填写家庭码、服务端地址和独立管理口令');
-      localStorage.setItem('hm_base_url', base);
-      const r = await fetch(base + '/owner/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ familyCode: fc, adminPassword: pwd })
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.ownerToken) throw new Error((d.error && d.error.code) || ('登录失败 HTTP ' + r.status));
-      return { base, ownerToken: d.ownerToken };
-    };
-    if ($('#hmPairBtn')) $('#hmPairBtn').onclick = async () => {
-      const box = $('#hmOutBox');
-      if (box) box.textContent = '⏳ 正在向 assistant-v1 申请一次性配对码…';
-      try {
-        const { base, ownerToken } = await getHmOwnerToken();
-        const subjectId = $('#hmChildSel') ? $('#hmChildSel').value : 'c1';
-        const r = await fetch(base + '/pairings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ownerToken },
-          body: JSON.stringify({ appId: 'cn.jiaoxueruanj.study', subjectId, scopes: ['study.today:read'] })
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.pairingCode) throw new Error((d.error && d.error.code) || ('生成失败 HTTP ' + r.status));
-        if (box) box.innerHTML = `<div style="padding:10px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7">
-          <b>✅ 配对码已生成（5 分钟内有效，仅可用 1 次）：</b>
-          <div style="font-family:monospace;font-size:15px;font-weight:900;margin:6px 0;word-break:break-all">${esc(d.pairingCode)}</div>
-          <div style="font-size:11.5px;color:#065f46">请在 K70 Pro 上的 HomeMind 中粘贴或扫码完成连接（权限：仅只读今日主线与作业状态）。</div>
-        </div>`;
-      } catch (err) {
-        if (box) box.textContent = '❌ ' + (err && err.message ? err.message : '请求失败');
-      }
-    };
-    if ($('#hmListGrantsBtn')) $('#hmListGrantsBtn').onclick = async () => {
-      const box = $('#hmOutBox');
-      if (box) box.textContent = '⏳ 正在查询已授权设备…';
-      try {
-        const { base, ownerToken } = await getHmOwnerToken();
-        const r = await fetch(base + '/grants', { headers: { 'Authorization': 'Bearer ' + ownerToken } });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error((d.error && d.error.code) || ('查询失败 HTTP ' + r.status));
-        const list = Array.isArray(d.grants) ? d.grants : [];
-        if (!list.length) { if (box) box.textContent = '当前没有已连接的家庭管家设备。'; return; }
-        if (box) box.innerHTML = list.map(g => `<div class="p-list-item">
-          <div><b>${esc(g.deviceName)}</b> <span style="font-size:11.5px;color:var(--p-muted)">(${esc(g.subjectId)} · ${esc((g.scopes || []).join(','))})</span></div>
-          <button type="button" class="p-btn sm soft-red" data-hm-revoke="${esc(g.grantId)}">撤销授权</button>
-        </div>`).join('');
-        box.querySelectorAll('[data-hm-revoke]').forEach(btn => btn.onclick = async () => {
-          const gid = btn.dataset.hmRevoke;
-          const dr = await fetch(base + '/grants/' + encodeURIComponent(gid), { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + ownerToken } });
-          if (dr.status === 204) { UI.toast('✅ 已立即撤销该设备授权'); btn.closest('.p-list-item').remove(); }
-          else UI.toast('❌ 撤销失败 HTTP ' + dr.status);
-        });
-      } catch (err) {
-        if (box) box.textContent = '❌ ' + (err && err.message ? err.message : '查询失败');
-      }
-    };
-
     document.querySelectorAll('[data-delrw]').forEach(b => b.onclick = () => { s.rewards = s.rewards.filter(r => r.id !== b.dataset.delrw); Store.save(); render(); });
     $('#rwAdd').onclick = () => { const n = $('#rwName').value.trim(), c = Number($('#rwCost').value); if (!n || !c) return UI.toast('请填写名称和金额'); s.rewards.push({ id: Store.uid(), name: n, cost: c }); Store.save(); render(); };
     $('#reciteBtn').onclick = () => { Points.award('recite', Points.val('recite'), '背诵打卡（家长确认）'); render(); };
     $('#pAward').onclick = () => { const p = Number($('#pPts').value); if (!p) return UI.toast('请输入金额'); Points.award('parent', p, '家长：' + ($('#pNote').value.trim() || (p > 0 ? '奖励' : '扣除'))); render(); };
-    if ($('#cloudSnapBtn')) $('#cloudSnapBtn').onclick = async () => {
-      UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3><div class="muted">正在从腾讯云拉取历史快照列表…</div>`);
-      const r = await Store.listCloudSnapshots();
-      if (!r.ok) {
-        return UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3><div style="color:#dc2626">${esc(r.msg)}</div><div style="text-align:right;margin-top:14px"><button class="p-btn sm soft" onclick="UI.close()">关闭</button></div>`);
-      }
-      if (!r.list.length) {
-        return UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3><div class="muted">云端快照已开启，今天起每次同步都会自动生成每日备份（保留 30 天）。</div><div style="text-align:right;margin-top:14px"><button class="p-btn sm soft" onclick="UI.close()">知道了</button></div>`);
-      }
-      UI.modal(`<h3 style="margin-top:0">☁️ 云端 30 天自动快照</h3>
-        <div class="muted" style="font-size:12.5px;margin-bottom:12px">点击任意日期即可把家庭存档恢复到当天的完整状态：</div>
-        <div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px">
-          ${r.list.map(x => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
-            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">战功 ${fmt(x.total)} 分 · 余额 ${fmt(x.balance)} 分 · 签到 ${x.checkins}天 · 勋章 ${x.badges}枚</div></div>
-            <button type="button" class="p-btn sm primary" data-restore-snap="${esc(x.date)}">恢复</button>
-          </div>`).join('')}
+    if ($('#openBackupRestoreBtn')) $('#openBackupRestoreBtn').onclick = () => {
+      const list = Store.listLocalBackups();
+      UI.modal(`<h3 style="margin-top:0">📂 选择备份日期恢复</h3>
+        <div class="muted" style="font-size:12.5px;margin-bottom:12px">默认备份文件夹（每天 8:00 自动备份，保留近 7 天）：</div>
+        <div style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+          ${list.length ? list.map((x, idx) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px">
+            <div><div style="font-weight:700;font-size:14px">${esc(x.date)}</div><div style="font-size:12px;color:#64748b">${esc(x.name)} · ${x.sizeKB} KB</div></div>
+            <button type="button" class="p-btn sm primary" data-restore-local="${idx}">恢复</button>
+          </div>`).join('') : '<div style="padding:18px;text-align:center;color:#64748b;background:#f8fafc;border-radius:12px;font-size:13px">暂无自动备份记录，点击「立即导出备份」可立刻生成今天的备份</div>'}
         </div>
-        <div style="text-align:right;margin-top:14px"><button class="p-btn sm soft" onclick="UI.close()">关闭</button></div>`);
-      document.querySelectorAll('[data-restore-snap]').forEach(b => b.onclick = () => {
-        const dt = b.dataset.restoreSnap;
-        UI.confirm(`确定要将当前档案恢复到 ${dt} 的云端快照吗？`, async () => {
-          UI.toast('正在恢复云端快照…');
-          const rr = await Store.restoreCloudSnapshot(dt);
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="p-btn sm soft-blue" id="pickExternalJsonBtn">📁 从手机文件导入 .json</button>
+          <button type="button" class="p-btn sm soft" onclick="UI.close()">关闭</button>
+        </div>`);
+      document.querySelectorAll('[data-restore-local]').forEach(b => b.onclick = () => {
+        const item = list[Number(b.dataset.restoreLocal)];
+        if (!item) return;
+        UI.confirm(`确定要恢复 ${item.date} 的备份数据吗？`, () => {
+          const rr = Store.restoreLocalBackup(item);
           UI.toast(rr.msg);
-          if (rr.ok) render();
+          if (rr.ok) { UI.close(); render(); }
         });
       });
+      if ($('#pickExternalJsonBtn')) $('#pickExternalJsonBtn').onclick = () => {
+        UI.close();
+        $('#importFile').click();
+      };
     };
-    $('#exportBtn').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' })); a.download = `三角洲特训营备份-${Store.today()}.json`; a.click(); };
-    $('#importFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { Store.importJSON(rd.result); UI.toast('导入成功'); render(); } catch (err) { UI.toast('文件格式不正确'); } }; rd.readAsText(f); };
-    $('#resetBtn').onclick = () => UI.confirm('确定清空所有学习记录和赏金积分吗？此操作不可恢复！', () => { Store.reset(); unlocked = false; render(); });
+    $('#exportBtn').onclick = () => {
+      Store.runDailyAutoBackup(true);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: 'application/json' }));
+      a.download = `三角洲特训营备份-${Store.today()}.json`;
+      a.click();
+      UI.toast('✅ 已导出今日备份并保存至默认备份文件夹');
+    };
+    $('#importFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { Store.importJSON(rd.result); UI.toast('✅ 备份导入成功'); render(); } catch (err) { UI.toast('❌ 文件格式不正确'); } }; rd.readAsText(f); e.target.value = ''; };
   }
 
   function render() {
