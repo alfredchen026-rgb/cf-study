@@ -2746,18 +2746,18 @@ BANK.science = {
   ];
 
   const BADGES = [
-    { id: 'first_checkin', ico: '🎯', name: '首战报到', test: s => s.checkins.length >= 1 },
-    { id: 'streak7',       ico: '🔥', name: '七日连战', test: () => Points.streak() >= 7 },
-    { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', test: () => Points.streak() >= 30 },
-    { id: 'correct100',    ico: '🔫', name: '百发百中(100题)', test: s => s.stats.correct >= 100 },
-    { id: 'correct500',    ico: '🏆', name: '特战神枪手(500题)', test: s => s.stats.correct >= 500 },
-    { id: 'exam100',       ico: '💯', name: 'ACE 满分王', test: s => s.stats.perfectExams >= 1 },
-    { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', test: s => s.stats.perfectExams >= 5 },
-    { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', test: s => s.stats.repeatCount >= 50 },
-    { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', test: s => s.stats.fixed >= 20 },
-    { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', test: s => s.oral.best >= 15 },
-    { id: 'pts100',        ico: '💰', name: '百元赏金猎人', test: s => s.points.total >= 100 },
-    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', test: s => s.stats.allDone >= 1 }
+    { id: 'first_checkin', ico: '🎯', name: '首战报到', desc: '完成第 1 次每日签到报到即可点亮', test: s => s.checkins.length >= 1, progress: s => ({ cur: Math.min(1, (s.checkins || []).length), target: 1, unit: '次' }) },
+    { id: 'streak7',       ico: '🔥', name: '七日连战', desc: '连续签到打卡满 7 天（中间不能断签）', test: () => Points.streak() >= 7, progress: () => ({ cur: Points.streak(), target: 7, unit: '天' }) },
+    { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', desc: '连续签到打卡满 30 天（坚持一个月不断签）', test: () => Points.streak() >= 30, progress: () => ({ cur: Points.streak(), target: 30, unit: '天' }) },
+    { id: 'correct100',    ico: '🔫', name: '百发百中(100题)', desc: '在课本练习、地图闯关或口算中累计答对 100 道题', test: s => s.stats.correct >= 100, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 100, unit: '题' }) },
+    { id: 'correct500',    ico: '🏆', name: '特战神枪手(500题)', desc: '在课本练习、地图闯关或口算中累计答对 500 道题', test: s => s.stats.correct >= 500, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 500, unit: '题' }) },
+    { id: 'exam100',       ico: '💯', name: 'ACE 满分王', desc: '在「考卷」中任意 1 张单元测试卷首次考出 100 分', test: s => s.stats.perfectExams >= 1, progress: s => ({ cur: (s.stats && s.stats.perfectExams) || 0, target: 1, unit: '张' }) },
+    { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', desc: '在「考卷」中累计考出 5 张 100 分满分试卷', test: s => s.stats.perfectExams >= 5, progress: s => ({ cur: (s.stats && s.stats.perfectExams) || 0, target: 5, unit: '张' }) },
+    { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', desc: '在英语复读/跟读中累计完成 50 句跟读训练', test: s => s.stats.repeatCount >= 50, progress: s => ({ cur: (s.stats && s.stats.repeatCount) || 0, target: 50, unit: '句' }) },
+    { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', desc: '在「错题排雷」中累计订正并答对 20 道错题', test: s => s.stats.fixed >= 20, progress: s => ({ cur: (s.stats && s.stats.fixed) || 0, target: 20, unit: '题' }) },
+    { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', desc: '60 秒数学口算挑战单次答对 15 题及以上', test: s => s.oral.best >= 15, progress: s => ({ cur: (s.oral && s.oral.best) || 0, target: 15, unit: '题' }) },
+    { id: 'pts100',        ico: '💰', name: '百元赏金猎人', desc: '累计赚取的特战总积分达到 100.00 分（兑换零花钱不影响累计）', test: s => s.points.total >= 100, progress: s => ({ cur: round2((s.points && s.points.total) || 0), target: 100, unit: '分' }) },
+    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', desc: '单日语数英科 4 科每日作业全部达标（总完成率 ≥ 95%）', test: s => s.stats.allDone >= 1, progress: s => ({ cur: (s.stats && s.stats.allDone) || 0, target: 1, unit: '次' }) }
   ];
 
   function S() {
@@ -3231,9 +3231,10 @@ BANK.science = {
     },
     redeem(reward) {
       const s = S();
-      if (s.points.balance < reward.cost) return false;
-      s.redeemed.unshift({ t: Date.now(), date: Store.today(), name: reward.name, cost: reward.cost });
-      Points.award('redeem', -reward.cost, '兑换：' + reward.name);
+      const cost = round2(reward && reward.cost);
+      if (!cost || cost <= 0 || s.points.balance < cost) return false;
+      s.redeemed.unshift({ t: Date.now(), date: Store.today(), name: reward.name, cost: cost });
+      Points.award('redeem', -cost, '兑换：' + reward.name);
       return true;
     }
   };

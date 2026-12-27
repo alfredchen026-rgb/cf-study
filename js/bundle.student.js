@@ -3093,18 +3093,18 @@ BANK.science = {
   ];
 
   const BADGES = [
-    { id: 'first_checkin', ico: '🎯', name: '首战报到', test: s => s.checkins.length >= 1 },
-    { id: 'streak7',       ico: '🔥', name: '七日连战', test: () => Points.streak() >= 7 },
-    { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', test: () => Points.streak() >= 30 },
-    { id: 'correct100',    ico: '🔫', name: '百发百中(100题)', test: s => s.stats.correct >= 100 },
-    { id: 'correct500',    ico: '🏆', name: '特战神枪手(500题)', test: s => s.stats.correct >= 500 },
-    { id: 'exam100',       ico: '💯', name: 'ACE 满分王', test: s => s.stats.perfectExams >= 1 },
-    { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', test: s => s.stats.perfectExams >= 5 },
-    { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', test: s => s.stats.repeatCount >= 50 },
-    { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', test: s => s.stats.fixed >= 20 },
-    { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', test: s => s.oral.best >= 15 },
-    { id: 'pts100',        ico: '💰', name: '百元赏金猎人', test: s => s.points.total >= 100 },
-    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', test: s => s.stats.allDone >= 1 }
+    { id: 'first_checkin', ico: '🎯', name: '首战报到', desc: '完成第 1 次每日签到报到即可点亮', test: s => s.checkins.length >= 1, progress: s => ({ cur: Math.min(1, (s.checkins || []).length), target: 1, unit: '次' }) },
+    { id: 'streak7',       ico: '🔥', name: '七日连战', desc: '连续签到打卡满 7 天（中间不能断签）', test: () => Points.streak() >= 7, progress: () => ({ cur: Points.streak(), target: 7, unit: '天' }) },
+    { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', desc: '连续签到打卡满 30 天（坚持一个月不断签）', test: () => Points.streak() >= 30, progress: () => ({ cur: Points.streak(), target: 30, unit: '天' }) },
+    { id: 'correct100',    ico: '🔫', name: '百发百中(100题)', desc: '在课本练习、地图闯关或口算中累计答对 100 道题', test: s => s.stats.correct >= 100, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 100, unit: '题' }) },
+    { id: 'correct500',    ico: '🏆', name: '特战神枪手(500题)', desc: '在课本练习、地图闯关或口算中累计答对 500 道题', test: s => s.stats.correct >= 500, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 500, unit: '题' }) },
+    { id: 'exam100',       ico: '💯', name: 'ACE 满分王', desc: '在「考卷」中任意 1 张单元测试卷首次考出 100 分', test: s => s.stats.perfectExams >= 1, progress: s => ({ cur: (s.stats && s.stats.perfectExams) || 0, target: 1, unit: '张' }) },
+    { id: 'exam100x5',     ico: '👑', name: '五冠枪王(5张满分)', desc: '在「考卷」中累计考出 5 张 100 分满分试卷', test: s => s.stats.perfectExams >= 5, progress: s => ({ cur: (s.stats && s.stats.perfectExams) || 0, target: 5, unit: '张' }) },
+    { id: 'repeat50',      ico: '🎧', name: '无线电精英(50句)', desc: '在英语复读/跟读中累计完成 50 句跟读训练', test: s => s.stats.repeatCount >= 50, progress: s => ({ cur: (s.stats && s.stats.repeatCount) || 0, target: 50, unit: '句' }) },
+    { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', desc: '在「错题排雷」中累计订正并答对 20 道错题', test: s => s.stats.fixed >= 20, progress: s => ({ cur: (s.stats && s.stats.fixed) || 0, target: 20, unit: '题' }) },
+    { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', desc: '60 秒数学口算挑战单次答对 15 题及以上', test: s => s.oral.best >= 15, progress: s => ({ cur: (s.oral && s.oral.best) || 0, target: 15, unit: '题' }) },
+    { id: 'pts100',        ico: '💰', name: '百元赏金猎人', desc: '累计赚取的特战总积分达到 100.00 分（兑换零花钱不影响累计）', test: s => s.points.total >= 100, progress: s => ({ cur: round2((s.points && s.points.total) || 0), target: 100, unit: '分' }) },
+    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', desc: '单日语数英科 4 科每日作业全部达标（总完成率 ≥ 95%）', test: s => s.stats.allDone >= 1, progress: s => ({ cur: (s.stats && s.stats.allDone) || 0, target: 1, unit: '次' }) }
   ];
 
   function S() {
@@ -3578,9 +3578,10 @@ BANK.science = {
     },
     redeem(reward) {
       const s = S();
-      if (s.points.balance < reward.cost) return false;
-      s.redeemed.unshift({ t: Date.now(), date: Store.today(), name: reward.name, cost: reward.cost });
-      Points.award('redeem', -reward.cost, '兑换：' + reward.name);
+      const cost = round2(reward && reward.cost);
+      if (!cost || cost <= 0 || s.points.balance < cost) return false;
+      s.redeemed.unshift({ t: Date.now(), date: Store.today(), name: reward.name, cost: cost });
+      Points.award('redeem', -cost, '兑换：' + reward.name);
       return true;
     }
   };
@@ -10735,9 +10736,28 @@ ${recentChat}
         <div class="card stat"><div class="num" style="font-size:22px;line-height:42px">${lv.name}</div><div class="lbl">当前特战军衔</div></div>
       </div>
       <h2>💵 积分兑换商城（兑换奖励需家长密码）</h2>
-      <div class="grid grid-4">${s.rewards.map(r => `<div class="card"><h3>${esc(r.name)}</h3><div class="row space"><b style="color:var(--cf-gold)">${fmt(r.cost)} 积分</b><button class="btn small" data-rw="${r.id}" ${s.points.balance < r.cost ? 'disabled' : ''}>兑换</button></div></div>`).join('')}</div>
-      <h2>🎖️ 特战勋章墙</h2>
-      <div class="card">${Points.BADGES.map(b => `<div class="badge ${s.badges[b.id] ? '' : 'locked'}"><span class="ico">${b.ico}</span>${b.name}${s.badges[b.id] ? '<span class="muted">' + s.badges[b.id] + '</span>' : ''}</div>`).join('')}</div>
+      <div class="grid grid-4">${s.rewards.map(r => `<div class="card"><h3>${esc(r.name)}</h3><div class="row space"><b style="color:var(--cf-gold)">${fmt(r.cost)} 积分</b><button class="btn small" data-rw="${r.id}" ${s.points.balance < r.cost ? 'disabled' : ''}>兑换</button></div></div>`).join('')}
+        <div class="card custom-redeem-card">
+          <h3>✏️ 自定义任意积分兑换</h3>
+          <div class="muted" style="font-size:12px;margin-bottom:8px">一次换完不用反复点 · 当前可用 <b>${fmt(s.points.balance)}</b> 积分</div>
+          <div class="custom-redeem-row">
+            <input type="number" id="customRedeemVal" min="0.01" max="${fmt(s.points.balance)}" step="0.01" inputmode="decimal" placeholder="输入积分如 25">
+            <button class="btn ghost small" id="customRedeemAll" ${s.points.balance <= 0 ? 'disabled' : ''}>全部</button>
+            <button class="btn small" id="customRedeemBtn" ${s.points.balance <= 0 ? 'disabled' : ''}>兑换</button>
+          </div>
+        </div>
+      </div>
+      <h2>🎖️ 特战勋章墙 <span class="muted" style="font-size:13px;font-weight:normal">（已解锁 ${Points.BADGES.filter(b => !!s.badges[b.id]).length}/${Points.BADGES.length} · 点击勋章查看达成条件）</span></h2>
+      <div class="card">${Points.BADGES.map(b => {
+        const done = !!s.badges[b.id];
+        const pg = b.progress ? b.progress(s) : null;
+        const pgTxt = pg ? (Math.min(pg.cur, pg.target) + '/' + pg.target + pg.unit) : '';
+        return `<div class="badge ${done ? '' : 'locked'}" data-badge="${b.id}" title="${esc(b.desc || '')}">
+          <span class="ico">${b.ico}</span>
+          <span class="bname">${b.name}</span>
+          ${done ? '<span class="muted">' + s.badges[b.id] + '</span>' : '<span class="badge-prog">' + (pgTxt || '未解锁') + '</span>'}
+        </div>`;
+      }).join('')}</div>
       <h2>📏 积分获取规则（约 1.00 分/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
       <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
       <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
@@ -10764,16 +10784,70 @@ ${recentChat}
     });
     v.querySelectorAll('[data-rw]').forEach(b => b.onclick = () => {
       const r = s.rewards.find(x => x.id === b.dataset.rw);
-      askPin(() => { if (Points.redeem(r)) { UI.toast('💵 兑换成功：' + r.name); go('points'); } });
+      if (!r) return;
+      askPin(() => { if (Points.redeem(r)) { UI.toast('💵 兑换成功：' + r.name); go('points'); } }, '即将兑换：<b>' + esc(r.name) + '</b>（扣除 <b>' + fmt(r.cost) + '</b> 积分）');
+    });
+    const cIn = $('#customRedeemVal'), cAll = $('#customRedeemAll'), cBtn = $('#customRedeemBtn');
+    if (cAll && cIn) {
+      cAll.onclick = () => {
+        const bal = Points.round2(s.points.balance || 0);
+        if (bal <= 0) return UI.toast('当前没有可用积分哦');
+        cIn.value = fmt(bal);
+      };
+    }
+    if (cBtn && cIn) {
+      const doCustomRedeem = () => {
+        const amt = Points.round2(parseFloat(cIn.value));
+        const bal = Points.round2(s.points.balance || 0);
+        if (!amt || isNaN(amt) || amt <= 0) return UI.toast('请输入大于 0 的兑换积分数字');
+        if (amt > bal) return UI.toast('可用积分不足，当前最多可兑换 ' + fmt(bal) + ' 积分');
+        const rw = { id: 'custom_' + Date.now(), name: '兑换 ¥' + fmt(amt) + ' 零花钱', cost: amt };
+        askPin(() => {
+          if (Points.redeem(rw)) { UI.toast('💵 兑换成功：' + rw.name); go('points'); }
+          else { UI.toast('可用积分不足，请刷新后重试'); }
+        }, '即将自定义兑换：<b>' + esc(rw.name) + '</b>（扣除 <b>' + fmt(amt) + '</b> 积分）');
+      };
+      cBtn.onclick = doCustomRedeem;
+      cIn.onkeydown = e => { if (e.key === 'Enter') doCustomRedeem(); };
+    }
+    v.querySelectorAll('[data-badge]').forEach(el => el.onclick = () => {
+      const b = Points.BADGES.find(x => x.id === el.dataset.badge);
+      if (!b) return;
+      const doneDate = s.badges[b.id];
+      const pg = b.progress ? b.progress(s) : { cur: doneDate ? 1 : 0, target: 1, unit: '次' };
+      const curVal = doneDate ? Math.max(pg.cur, pg.target) : pg.cur;
+      const pct = Math.max(0, Math.min(100, Math.round((curVal / (pg.target || 1)) * 100)));
+      const left = Points.round2(Math.max(0, pg.target - pg.cur));
+      UI.modal(`
+        <div style="text-align:center;margin-bottom:10px">
+          <div style="font-size:48px;line-height:1.2">${b.ico}</div>
+          <h3 style="margin:6px 0 4px">${esc(b.name)}</h3>
+          <span class="pill" style="background:${doneDate ? 'rgba(34,197,94,.16);color:#16a34a' : 'rgba(148,163,184,.18);color:#64748b'}">${doneDate ? '✅ 已于 ' + doneDate + ' 点亮' : '🔒 尚未解锁'}</span>
+        </div>
+        <div style="background:var(--inset);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px">
+          <div style="font-size:13px;color:var(--muted);margin-bottom:4px">🎯 达成条件</div>
+          <div style="font-size:15px;font-weight:700;line-height:1.5">${esc(b.desc || '完成对应学习挑战即可点亮')}</div>
+        </div>
+        <div style="margin-bottom:14px">
+          <div class="row space" style="font-size:13px;margin-bottom:6px">
+            <span>📊 当前进度：<b>${curVal} / ${pg.target} ${pg.unit}</b></span>
+            <span style="color:${doneDate ? '#16a34a' : '#ea580c'};font-weight:700">${doneDate ? '已完成 100%' : '还差 ' + left + ' ' + pg.unit}</span>
+          </div>
+          <div style="height:10px;border-radius:999px;background:var(--inset);overflow:hidden;border:1px solid var(--border)">
+            <div style="height:100%;width:${pct}%;background:${doneDate ? 'linear-gradient(90deg,#22c55e,#16a34a)' : 'linear-gradient(90deg,#f59e0b,#ea580c)'};border-radius:999px"></div>
+          </div>
+        </div>
+        <div style="text-align:right"><button class="btn" onclick="UI.close()">知道了</button></div>
+      `);
     });
   };
 
-  function askPin(ok) {
+  function askPin(ok, summary) {
     if (!Store.hasPin()) {
       UI.modal(`<h3>🔒 尚未设置家长密码</h3><p class="muted">为保证安全，请家长打开独立的<b>【家长管理后台】</b>设置专属密码后，再进行赏金兑换。</p><div style="text-align:right;margin-top:16px"><button class="btn" onclick="UI.close()">知道了</button></div>`);
       return;
     }
-    UI.modal(`<h3>🔒 家长兑换确认</h3><div class="muted" style="margin-bottom:10px">请由家长输入专属密码确认兑换（连错 3 次将锁定 5 分钟）</div>
+    UI.modal(`<h3>🔒 家长兑换确认</h3>${summary ? '<div style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--inset);font-size:14px">' + summary + '</div>' : ''}<div class="muted" style="margin-bottom:10px">请由家长输入专属密码确认兑换（连错 3 次将锁定 5 分钟）</div>
       <input type="password" id="pinIn" style="font-size:20px;width:240px" placeholder="请输入家长密码" autocomplete="off">
       <div id="pinErr" style="color:var(--red);font-size:13px;margin-top:8px"></div>
       <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn ghost" onclick="UI.close()">取消</button><button class="btn" id="pinOk">确定</button></div>`);
