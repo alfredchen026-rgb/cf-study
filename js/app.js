@@ -551,6 +551,12 @@
   Store.onSync((st, updated) => {
     refreshSide();
     if (updated) {
+      const ae = document.activeElement;
+      const aeTag = ae && ae.tagName ? ae.tagName.toUpperCase() : '';
+      const typing = aeTag === 'INPUT' || aeTag === 'TEXTAREA' || aeTag === 'SELECT';
+      const modalEl = document.getElementById('modal');
+      const modalOpen = modalEl && !modalEl.classList.contains('hidden');
+      if (typing || modalOpen) return;
       const active = document.querySelector('#nav a.active');
       if (active && !session) go(active.dataset.route);
     }

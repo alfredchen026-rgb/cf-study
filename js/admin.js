@@ -933,6 +933,25 @@
     if (!unlocked) return renderLogin();
     renderPanel();
   }
-  Store.onSync((st, updated) => { if (updated) render(); });
+  function isUserTyping() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = (el.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+  Store.onSync((st, updated) => {
+    if (!updated) return;
+    // 未解锁且登录框/设密框已在页面上时，绝不因后台云同步重绘 DOM 导致密码输入被清空
+    if (!unlocked) {
+      const pinBox = document.getElementById('pinIn');
+      const setupBox = document.getElementById('p1');
+      if ((pinBox && Store.hasPin()) || (setupBox && !Store.hasPin()) || isUserTyping()) return;
+    }
+    // 已解锁状态下，若家长正在输入文字或弹窗打开中，暂不打断重绘
+    const modalEl = document.getElementById('modal');
+    const modalOpen = modalEl && !modalEl.classList.contains('hidden');
+    if (isUserTyping() || modalOpen) return;
+    render();
+  });
   render();
 })();
