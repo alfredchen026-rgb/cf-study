@@ -64,7 +64,7 @@
 
   <script src="js/bundle.student.js?v=51"></script>
   <script>
-    if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+    if ('serviceWorker' in navigator && !window.AndroidBridge && (location.protocol === 'http:' || location.protocol === 'https:')) {
       var swUrl = location.origin + location.pathname.replace(/[^/]*$/, '') + 'sw.js';
       navigator.serviceWorker.register(swUrl).catch(function(){});
     }
