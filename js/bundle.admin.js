@@ -3779,7 +3779,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
     if (!fcode) {
       if (!window._allocatingFamilyCode) {
         window._allocatingFamilyCode = true;
-        $('#adminRoot').innerHTML = '<div style="padding:60px 20px;text-align:center;color:#475569;font-size:15px">☁️ 正在向云端申请全球唯一 6 位家庭码…</div>';
+        $('#adminApp').innerHTML = '<div style="padding:60px 20px;text-align:center;color:#475569;font-size:15px">☁️ 正在向云端申请全球唯一 6 位家庭码…</div>';
         Store.ensureUniqueFamilyCode().then(() => {
           window._allocatingFamilyCode = false;
           render();
