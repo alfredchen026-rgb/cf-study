@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>下载 三角洲特训营（安卓版）</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 18px; min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f6f7fa; color: #0f172a;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      width: 100%; max-width: 420px; background: #ffffff;
+      border-radius: 24px; padding: 28px 22px; text-align: center;
+      box-shadow: 0 16px 40px -12px rgba(15, 23, 42, 0.12);
+      border: 1px solid rgba(15, 23, 42, 0.06);
+    }
+    .logo {
+      width: 76px; height: 76px; border-radius: 20px; margin: 0 auto 14px;
+      object-fit: cover; border: 2px solid #e2e8f0; display: block;
+    }
+    h1 { margin: 0 0 6px; font-size: 21px; }
+    .meta { font-size: 13px; color: #64748b; margin-bottom: 22px; }
+    .btn {
+      display: block; width: 100%; padding: 15px 18px; border-radius: 14px;
+      background: #2563eb; color: #ffffff; text-decoration: none;
+      font-size: 16px; font-weight: 700;
+      box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.45);
+    }
+    .btn:active { background: #1d4ed8; }
+    .wx-tip {
+      display: none; margin-top: 16px; padding: 14px; border-radius: 14px;
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+      font-size: 13.5px; line-height: 1.6; text-align: left;
+    }
+    .steps {
+      margin-top: 18px; padding-top: 16px; border-top: 1px solid #f1f5f9;
+      text-align: left; font-size: 13px; color: #475569; line-height: 1.75;
+    }
+    .wx-mask {
+      display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+      background: rgba(15, 23, 42, 0.86); color: #ffffff; z-index: 99;
+      padding: 24px 24px 0; text-align: right;
+    }
+    .wx-arrow { font-size: 36px; margin-right: 6px; }
+    .wx-box {
+      margin-top: 10px; background: #ffffff; color: #0f172a;
+      border-radius: 18px; padding: 18px; text-align: left; font-size: 15px; line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="assets/delta/op_wolf.jpg" alt="三角洲特训营">
+    <h1>🔺 三角洲特训营</h1>
+    <div class="meta">安卓合一客户端（含孩子端 + 家长端）· 11.4 MB · v2.0.3</div>
+    <a class="btn" id="dlBtn" href="download/sanjiaozhou.apk" download="三角洲特训营.apk">📥 立即下载安装包（.apk）</a>
+    <div class="wx-tip" id="wxTip">
+      <b>💡 微信内无法直接下载安装包：</b><br>
+      请点击屏幕右上角 <b>「···」</b> → 选择 <b>「在浏览器中打开」</b>，再点蓝色下载按钮即可直接安装！
+    </div>
+    <div class="steps">
+      <b>安装小贴士：</b><br>
+      1. 下载完成后直接点击安装包即可安装（不会出现 .1 后缀）；<br>
+      2. 如平板提示「允许安装未知来源应用」，勾选允许即可；<br>
+      3. 只需安装这一次，以后软件打开会自动在线更新。
+    </div>
+  </div>
+  <div class="wx-mask" id="wxMask" onclick="this.style.display='none'">
+    <div class="wx-arrow">↗</div>
+    <div class="wx-box">
+      <b>微信限制了直接下载安装包</b><br>
+      请点击右上角 <b>「···」</b> 按钮，选择 <b>「在浏览器中打开」</b>，即可一键下载安装！
+    </div>
+  </div>
+  <script>
+    var isWx = /MicroMessenger/i.test(navigator.userAgent || '');
+    if (isWx) {
+      document.getElementById('wxTip').style.display = 'block';
+      document.getElementById('dlBtn').onclick = function (e) {
+        e.preventDefault();
+        document.getElementById('wxMask').style.display = 'block';
+      };
+    }
+  </script>
+</body>
+</html>
