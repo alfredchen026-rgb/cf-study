@@ -10297,9 +10297,9 @@ ${recentChat}
         </summary>
         <div class="explain" style="margin-top:6px">${esc(fb)}
           <div class="row" style="margin-top:8px;gap:8px">
-            <button type="button" class="btn small green" data-read-fb="${esc(extractPraise(fb))}">📻 听指挥部表扬</button>
-            <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}">📻 听指挥部评语</button>
-            ${hasErrors && itemObj ? `<button type="button" class="btn small purple" data-maic-hw="${esc(itemObj.id)}">🎬 召唤小队白板讲错题</button>` : ''}
+            <button type="button" class="btn small ghost" data-read-fb="${esc(extractPraise(fb))}" style="margin:0 6px 6px 0">📻 听指挥部表扬</button>
+            <button type="button" class="btn small ghost" data-read-fb="${esc(fb)}" style="margin:0 6px 6px 0">📻 听指挥部评语</button>
+            ${hasErrors && itemObj ? `<button type="button" class="btn small" data-maic-hw="${esc(itemObj.id)}" style="margin:0 0 6px 0">🎬 召唤小队白板讲错题</button>` : ''}
           </div>
         </div>
       </details>`;
@@ -11072,17 +11072,29 @@ ${recentChat}
           </div>
         </div>
       </div>
-      <h2>🎖️ 特战勋章墙 <span class="muted" style="font-size:13px;font-weight:normal">（已解锁 ${Points.BADGES.filter(b => !!s.badges[b.id]).length}/${Points.BADGES.length} · 点击勋章查看达成条件）</span></h2>
-      <div class="card">${Points.BADGES.map(b => {
-        const done = !!s.badges[b.id];
-        const pg = b.progress ? b.progress(s) : null;
-        const pgTxt = pg ? (Math.min(pg.cur, pg.target) + '/' + pg.target + pg.unit) : '';
-        return `<div class="badge ${done ? '' : 'locked'}" data-badge="${b.id}" title="${esc(b.desc || '')}">
-          <span class="ico">${b.ico}</span>
-          <span class="bname">${b.name}</span>
-          ${done ? '<span class="muted">' + s.badges[b.id] + '</span>' : '<span class="badge-prog">' + (pgTxt || '未解锁') + '</span>'}
-        </div>`;
-      }).join('')}</div>
+      <h2>🎖️ 特战勋章墙 <span class="muted" style="font-size:13px;font-weight:normal">（已点亮 ${Points.BADGES.filter(b => !!s.badges[b.id]).length}/${Points.BADGES.length} · 点击勋章查看达成条件）</span></h2>
+      <div class="card">
+        <div class="badge-tabs" id="badgeFilterTabs">
+          <button type="button" class="badge-tab active" data-bf="all">全部 (${Points.BADGES.length})</button>
+          <button type="button" class="badge-tab" data-bf="done">已点亮 (${Points.BADGES.filter(b => !!s.badges[b.id]).length})</button>
+          <button type="button" class="badge-tab" data-bf="lock">未解锁 (${Points.BADGES.filter(b => !s.badges[b.id]).length})</button>
+        </div>
+        <div class="badge-wall" id="badgeWallGrid">${Points.BADGES.map(b => {
+          const done = !!s.badges[b.id];
+          const pg = b.progress ? b.progress(s) : null;
+          const pct = pg ? Math.max(0, Math.min(100, Math.round((Math.min(pg.cur, pg.target) / (pg.target || 1)) * 100))) : 0;
+          const pgTxt = pg ? (Math.min(pg.cur, pg.target) + '/' + pg.target + pg.unit) : '未解锁';
+          return `<div class="badge-cell" data-bstate="${done ? 'done' : 'lock'}">
+            <div class="badge ${done ? '' : 'locked'}" data-badge="${b.id}" title="${esc(b.desc || '')}">
+              <div class="badge-ring"><span class="ico">${b.ico}</span></div>
+              <div class="bname">${b.name}</div>
+              ${done
+                ? '<div class="badge-date">' + s.badges[b.id] + '</div>'
+                : '<div style="width:100%"><div class="badge-bar"><div class="badge-bar-fill" style="width:' + pct + '%"></div></div><div class="badge-prog">' + pgTxt + '</div></div>'}
+            </div>
+          </div>`;
+        }).join('')}</div>
+      </div>
       <h2>📏 积分获取规则（约 1.00 分/天）</h2><table><tr><th>项目</th><th>赏金</th><th>说明</th></tr>${ruleRows}</table>
       <h2>🎖️ 本学期军衔晋升表（新学期自动从零号列兵重新开始）</h2><div class="card">${Points.LEVELS.map(l => `<span class="pill" style="margin:3px">${l[1]}：${l[0]} 分</span>`).join('')}</div>
       <h2>🔫 三角洲军械库（战功自动解锁 · 点击装备主武器）</h2>
@@ -11136,6 +11148,13 @@ ${recentChat}
       cBtn.onclick = doCustomRedeem;
       cIn.onkeydown = e => { if (e.key === 'Enter') doCustomRedeem(); };
     }
+    v.querySelectorAll('[data-bf]').forEach(tab => tab.onclick = () => {
+      const f = tab.dataset.bf;
+      v.querySelectorAll('[data-bf]').forEach(x => x.classList.toggle('active', x === tab));
+      v.querySelectorAll('.badge-cell').forEach(cell => {
+        cell.style.display = (f === 'all' || cell.dataset.bstate === f) ? '' : 'none';
+      });
+    });
     v.querySelectorAll('[data-badge]').forEach(el => el.onclick = () => {
       const b = Points.BADGES.find(x => x.id === el.dataset.badge);
       if (!b) return;
