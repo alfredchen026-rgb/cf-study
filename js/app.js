@@ -1724,6 +1724,7 @@
 
   /* ================= 赏金与军衔（积分中心） ================= */
   routes.points = v => {
+    Points.checkBadges();
     const s = Store.state, lv = Points.level(), R = Points.RULES;
     const ruleRows = Object.keys(R).filter(k => !['parent', 'redeem'].includes(k)).map(k => {
       const r = R[k];

@@ -3169,7 +3169,21 @@ BANK.science = {
     [150, '👑 三角洲巅峰统帅']
   ];
 
+  const examCount = s => Object.keys((s && s.exams) || {}).length;
+  const cardIds = s => {
+    const p = s && s.pet;
+    if (!p) return [];
+    const set = {};
+    if (Array.isArray(p.cards)) p.cards.forEach(id => { if (typeof id === 'string' && id) set[id] = true; });
+    if (p.cardLevels && typeof p.cardLevels === 'object') Object.keys(p.cardLevels).forEach(id => { if (id && (Number(p.cardLevels[id]) || 0) >= 1) set[id] = true; });
+    return Object.keys(set);
+  };
+  const cardCount = s => cardIds(s).length;
+  const rarityCount = (s, prefix) => cardIds(s).filter(id => id.indexOf(prefix) === 0).length;
+  const focusMins = s => Number((s && s.pet && s.pet.focusMins) || 0);
+
   const BADGES = [
+    // 原有 12 枚经典勋章
     { id: 'first_checkin', ico: '🎯', name: '首战报到', desc: '完成第 1 次每日签到报到即可点亮', test: s => s.checkins.length >= 1, progress: s => ({ cur: Math.min(1, (s.checkins || []).length), target: 1, unit: '次' }) },
     { id: 'streak7',       ico: '🔥', name: '七日连战', desc: '连续签到打卡满 7 天（中间不能断签）', test: () => Points.streak() >= 7, progress: () => ({ cur: Points.streak(), target: 7, unit: '天' }) },
     { id: 'streak30',      ico: '💎', name: '铁血老兵(30天)', desc: '连续签到打卡满 30 天（坚持一个月不断签）', test: () => Points.streak() >= 30, progress: () => ({ cur: Points.streak(), target: 30, unit: '天' }) },
@@ -3181,7 +3195,54 @@ BANK.science = {
     { id: 'fix20',         ico: '💣', name: '战术排雷(20错题)', desc: '在「错题排雷」中累计订正并答对 20 道错题', test: s => s.stats.fixed >= 20, progress: s => ({ cur: (s.stats && s.stats.fixed) || 0, target: 20, unit: '题' }) },
     { id: 'oral25',        ico: '⚡', name: '极速连射(15口算)', desc: '60 秒数学口算挑战单次答对 15 题及以上', test: s => s.oral.best >= 15, progress: s => ({ cur: (s.oral && s.oral.best) || 0, target: 15, unit: '题' }) },
     { id: 'pts100',        ico: '💰', name: '百元赏金猎人', desc: '累计赚取的特战总积分达到 100.00 分（兑换零花钱不影响累计）', test: s => s.points.total >= 100, progress: s => ({ cur: round2((s.points && s.points.total) || 0), target: 100, unit: '分' }) },
-    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', desc: '单日语数英科 4 科每日作业全部达标（总完成率 ≥ 95%）', test: s => s.stats.allDone >= 1, progress: s => ({ cur: (s.stats && s.stats.allDone) || 0, target: 1, unit: '次' }) }
+    { id: 'allsub',        ico: '🎖️', name: '全线胜利(四科达标)', desc: '单日语数英科 4 科每日作业全部达标（总完成率 ≥ 95%）', test: s => s.stats.allDone >= 1, progress: s => ({ cur: (s.stats && s.stats.allDone) || 0, target: 1, unit: '次' }) },
+
+    // 新增 30 枚荣誉勋章（共 42 枚）
+    // 1. 签到与坚持系列（+4）
+    { id: 'streak3',       ico: '🌱', name: '三日新兵(3天)', desc: '连续签到打卡满 3 天，迈出自律第一步', test: () => Points.streak() >= 3, progress: () => ({ cur: Points.streak(), target: 3, unit: '天' }) },
+    { id: 'streak14',      ico: '🛡️', name: '半月铁卫(14天)', desc: '连续签到打卡满 14 天不断签', test: () => Points.streak() >= 14, progress: () => ({ cur: Points.streak(), target: 14, unit: '天' }) },
+    { id: 'checkin30',     ico: '📅', name: '月度全勤(30次)', desc: '累计签到报到满 30 天（不要求连续）', test: s => (s.checkins || []).length >= 30, progress: s => ({ cur: (s.checkins || []).length, target: 30, unit: '天' }) },
+    { id: 'checkin100',    ico: '🏛️', name: '百日传奇(100次)', desc: '累计签到报到满 100 天，真正的学习老将', test: s => (s.checkins || []).length >= 100, progress: s => ({ cur: (s.checkins || []).length, target: 100, unit: '天' }) },
+
+    // 2. 刷题神枪手系列（+4）
+    { id: 'correct30',     ico: '✨', name: '初露锋芒(30题)', desc: '在课本练习、地图闯关或口算中累计答对 30 道题', test: s => (s.stats && s.stats.correct || 0) >= 30, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 30, unit: '题' }) },
+    { id: 'correct250',    ico: '💥', name: '火力全开(250题)', desc: '累计答对 250 道题，火力持续压制', test: s => (s.stats && s.stats.correct || 0) >= 250, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 250, unit: '题' }) },
+    { id: 'correct1000',   ico: '🌟', name: '千题战神(1000题)', desc: '累计答对 1000 道题，真正的题海王者', test: s => (s.stats && s.stats.correct || 0) >= 1000, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 1000, unit: '题' }) },
+    { id: 'correct2000',   ico: '🌠', name: '传奇教官(2000题)', desc: '累计答对 2000 道题，封神级特战传奇', test: s => (s.stats && s.stats.correct || 0) >= 2000, progress: s => ({ cur: (s.stats && s.stats.correct) || 0, target: 2000, unit: '题' }) },
+
+    // 3. 考卷学霸系列（+4）
+    { id: 'exam_first',    ico: '📝', name: '首战告捷(1张卷)', desc: '在「考卷」中完成第 1 张单元测试卷', test: s => examCount(s) >= 1, progress: s => ({ cur: examCount(s), target: 1, unit: '张' }) },
+    { id: 'exam_5',        ico: '📚', name: '身经百战(5张卷)', desc: '在「考卷」中累计完成 5 张单元测试卷', test: s => examCount(s) >= 5, progress: s => ({ cur: examCount(s), target: 5, unit: '张' }) },
+    { id: 'exam_15',       ico: '🎓', name: '考场常胜(15张卷)', desc: '在「考卷」中累计完成 15 张单元测试卷', test: s => examCount(s) >= 15, progress: s => ({ cur: examCount(s), target: 15, unit: '张' }) },
+    { id: 'exam100x10',    ico: '🏅', name: '十冠至尊(10满分)', desc: '在「考卷」中累计考出 10 张 100 分满分试卷', test: s => (s.stats && s.stats.perfectExams || 0) >= 10, progress: s => ({ cur: (s.stats && s.stats.perfectExams) || 0, target: 10, unit: '张' }) },
+
+    // 4. 英语无线电系列（+3）
+    { id: 'repeat10',      ico: '🎤', name: '无线电新手(10句)', desc: '在英语复读/跟读中累计完成 10 句跟读训练', test: s => (s.stats && s.stats.repeatCount || 0) >= 10, progress: s => ({ cur: (s.stats && s.stats.repeatCount) || 0, target: 10, unit: '句' }) },
+    { id: 'repeat150',     ico: '📻', name: '王牌通讯兵(150句)', desc: '在英语复读/跟读中累计完成 150 句跟读训练', test: s => (s.stats && s.stats.repeatCount || 0) >= 150, progress: s => ({ cur: (s.stats && s.stats.repeatCount) || 0, target: 150, unit: '句' }) },
+    { id: 'repeat300',     ico: '🌍', name: '国际特派员(300句)', desc: '在英语复读/跟读中累计完成 300 句跟读训练', test: s => (s.stats && s.stats.repeatCount || 0) >= 300, progress: s => ({ cur: (s.stats && s.stats.repeatCount) || 0, target: 300, unit: '句' }) },
+
+    // 5. 排雷与口算系列（+4）
+    { id: 'fix5',          ico: '🔧', name: '排雷新秀(5错题)', desc: '在「错题排雷」中累计订正并答对 5 道错题', test: s => (s.stats && s.stats.fixed || 0) >= 5, progress: s => ({ cur: (s.stats && s.stats.fixed) || 0, target: 5, unit: '题' }) },
+    { id: 'fix50',         ico: '⚙️', name: '拆弹专家(50错题)', desc: '在「错题排雷」中累计订正并答对 50 道错题', test: s => (s.stats && s.stats.fixed || 0) >= 50, progress: s => ({ cur: (s.stats && s.stats.fixed) || 0, target: 50, unit: '题' }) },
+    { id: 'fix100',        ico: '⚔️', name: '零雷战神(100错题)', desc: '在「错题排雷」中累计订正并答对 100 道错题', test: s => (s.stats && s.stats.fixed || 0) >= 100, progress: s => ({ cur: (s.stats && s.stats.fixed) || 0, target: 100, unit: '题' }) },
+    { id: 'oral25_pro',    ico: '🚀', name: '超音速口算(25题)', desc: '60 秒数学口算挑战单次答对 25 题及以上', test: s => (s.oral && s.oral.best || 0) >= 25, progress: s => ({ cur: (s.oral && s.oral.best) || 0, target: 25, unit: '题' }) },
+
+    // 6. 全线达标与专注伴读系列（+3）
+    { id: 'allsub5',       ico: '🚩', name: '五日全线达标', desc: '累计 5 天四科作业全部达标（完成率 ≥ 95%）', test: s => (s.stats && s.stats.allDone || 0) >= 5, progress: s => ({ cur: (s.stats && s.stats.allDone) || 0, target: 5, unit: '天' }) },
+    { id: 'allsub20',      ico: '🏰', name: '铁壁全勤(20天)', desc: '累计 20 天四科作业全部达标（完成率 ≥ 95%）', test: s => (s.stats && s.stats.allDone || 0) >= 20, progress: s => ({ cur: (s.stats && s.stats.allDone) || 0, target: 20, unit: '天' }) },
+    { id: 'focus60',       ico: '🍅', name: '专注达人(60分钟)', desc: '使用右下角桌宠番茄专注伴读累计满 60 分钟', test: s => focusMins(s) >= 60, progress: s => ({ cur: focusMins(s), target: 60, unit: '分钟' }) },
+
+    // 7. 赏金与财富里程碑系列（+3）
+    { id: 'pts20',         ico: '💵', name: '初桶赏金(20分)', desc: '累计赚取的特战总积分达到 20.00 分', test: s => (s.points && s.points.total || 0) >= 20, progress: s => ({ cur: round2((s.points && s.points.total) || 0), target: 20, unit: '分' }) },
+    { id: 'pts200',        ico: '🏦', name: '赏金大亨(200分)', desc: '累计赚取的特战总积分达到 200.00 分', test: s => (s.points && s.points.total || 0) >= 200, progress: s => ({ cur: round2((s.points && s.points.total) || 0), target: 200, unit: '分' }) },
+    { id: 'pts500',        ico: '⭐', name: '传奇赏金王(500分)', desc: '累计赚取的特战总积分达到 500.00 分', test: s => (s.points && s.points.total || 0) >= 500, progress: s => ({ cur: round2((s.points && s.points.total) || 0), target: 500, unit: '分' }) },
+
+    // 8. 桌宠与 132 动物图鉴系列（+5）
+    { id: 'cards5',        ico: '🐾', name: '卡库新手(5张卡)', desc: '在能量球盲盒中累计收集 5 张不同的拟人动物卡', test: s => cardCount(s) >= 5, progress: s => ({ cur: cardCount(s), target: 5, unit: '张' }) },
+    { id: 'cards20',       ico: '🎁', name: '动物收藏家(20张)', desc: '累计收集 20 张不同的拟人动物卡', test: s => cardCount(s) >= 20, progress: s => ({ cur: cardCount(s), target: 20, unit: '张' }) },
+    { id: 'cards50',       ico: '🌈', name: '图鉴大师(50张)', desc: '累计收集 50 张不同的拟人动物卡', test: s => cardCount(s) >= 50, progress: s => ({ cur: cardCount(s), target: 50, unit: '张' }) },
+    { id: 'card_sr',       ico: '🔮', name: '紫卡欧皇(SR卡)', desc: '在能量球盲盒中抽到至少 1 张 SR 稀有动物卡', test: s => rarityCount(s, 'sr_') >= 1, progress: s => ({ cur: rarityCount(s, 'sr_'), target: 1, unit: '张' }) },
+    { id: 'card_ssr',      ico: '🐉', name: '生肖神兽(SSR卡)', desc: '在能量球盲盒中抽到至少 1 张 12 生肖 SSR 神卡', test: s => rarityCount(s, 'ssr_') >= 1, progress: s => ({ cur: rarityCount(s, 'ssr_'), target: 1, unit: '张' }) }
   ];
 
   function S() {
@@ -10984,6 +11045,7 @@ ${recentChat}
 
   /* ================= 赏金与军衔（积分中心） ================= */
   routes.points = v => {
+    Points.checkBadges();
     const s = Store.state, lv = Points.level(), R = Points.RULES;
     const ruleRows = Object.keys(R).filter(k => !['parent', 'redeem'].includes(k)).map(k => {
       const r = R[k];
