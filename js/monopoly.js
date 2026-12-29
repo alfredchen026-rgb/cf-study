@@ -184,8 +184,38 @@
     };
   }
 
+  function currentRankLevel() {
+    try {
+      if (window.Points && Array.isArray(Points.LEVELS) && Points.seasonPoints) {
+        var sp = Number(Points.seasonPoints()) || 0;
+        var lv = 1;
+        for (var i = 0; i < Points.LEVELS.length; i++) {
+          if (sp >= Points.LEVELS[i][0]) lv = i + 1;
+        }
+        return lv;
+      }
+    } catch (e) {}
+    return 1;
+  }
+
+  // 柔和动漫风地块贴图 SVG（克制耐看不晃眼，按地块类型定制）
+  function tileStickerSvg(n) {
+    if (n.type === 'start') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#dbeafe"/><path d="M12 26V10l14 5-14 5" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.6" stroke-linejoin="round"/><line x1="12" y1="9" x2="12" y2="27" stroke="#1e3a8a" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    if (n.type === 'finish') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#fef3c7"/><path d="M11 11h14v6c0 4-3 7-7 7s-7-3-7-7v-6z" fill="#f59e0b" stroke="#92400e" stroke-width="1.6"/><path d="M15 24h6v3h-6zM12 27h12v2H12z" fill="#b45309"/></svg>';
+    if (n.type === 'shortcut') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#fef3c7"/><path d="M8 23 Q18 8 28 15" fill="none" stroke="' + n.color + '" stroke-width="3" stroke-linecap="round"/><polygon points="28,15 22,12 24,18" fill="' + n.color + '"/><circle cx="10" cy="23" r="3" fill="#f59e0b"/></svg>';
+    if (n.type === 'boss') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#ede9fe"/><path d="M9 24V13l4 4 5-6 5 6 4-4v11z" fill="#7c3aed" stroke="#4c1d95" stroke-width="1.6" stroke-linejoin="round"/><circle cx="18" cy="19" r="2" fill="#fde047"/></svg>';
+    if (n.type === 'chest') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#ffedd5"/><rect x="9" y="13" width="18" height="13" rx="3" fill="#d97706" stroke="#78350f" stroke-width="1.6"/><line x1="9" y1="18" x2="27" y2="18" stroke="#fef3c7" stroke-width="2"/><rect x="16" y="16" width="4" height="5" rx="1" fill="#fde047"/></svg>';
+    if (n.type === 'mistake') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#fee2e2"/><path d="M18 8l9 4v6c0 5.5-3.8 9.5-9 11-5.2-1.5-9-5.5-9-11v-6l9-4z" fill="#ef4444" stroke="#991b1b" stroke-width="1.5"/><path d="M18 13v6M18 22v1" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>';
+    if (n.type === 'oral') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#ffedd5"/><polygon points="20,7 11,19 17,19 15,29 25,16 19,16" fill="#ea580c" stroke="#9a3412" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    if (n.type === 'bonus') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#dcfce7"/><circle cx="18" cy="18" r="9" fill="#f59e0b" stroke="#92400e" stroke-width="1.6"/><text x="18" y="22" text-anchor="middle" fill="#fff" font-size="11" font-weight="900">★</text></svg>';
+    if (n.subKey === 'chinese') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#fee2e2"/><rect x="10" y="10" width="16" height="16" rx="3" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/><path d="M14 15h8M14 19h8M14 23h5" stroke="#fef2f2" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    if (n.subKey === 'math') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#dbeafe"/><rect x="10" y="10" width="16" height="16" rx="3" fill="#2563eb" stroke="#1e3a8a" stroke-width="1.5"/><path d="M13 15h4M15 13v4M19 21h4M13 21l4 3M17 21l-4 3" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    if (n.subKey === 'english') return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#d1fae5"/><rect x="10" y="10" width="16" height="16" rx="3" fill="#059669" stroke="#064e3b" stroke-width="1.5"/><text x="18" y="22" text-anchor="middle" fill="#fff" font-size="11" font-weight="900">EN</text></svg>';
+    return '<svg class="mono-stk" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="#fef3c7"/><path d="M15 10h6v5l4 8a2 2 0 0 1-1.8 3H12.8A2 2 0 0 1 11 23l4-8v-5z" fill="#d97706" stroke="#78350f" stroke-width="1.5"/><line x1="13" y1="10" x2="23" y2="10" stroke="#78350f" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  }
+
   function getOwnedPieces() {
-    var lvNow = window.Points ? (Points.level().idx + 1) : 1;
+    var lvNow = currentRankLevel();
     var list = [{ id: 'shiba', name: '小柴伙伴', img: shibaImgForLevel(lvNow), atk: 65 + lvNow * 2, rarity: '伙伴' }];
     if (window.Store && Store.state && Store.state.pet && window.PET_CARDS) {
       var p = Store.state.pet;
@@ -237,14 +267,31 @@
     }
     var subKey = tile.subKey || ['chinese', 'math', 'english', 'science'][Math.floor(Math.random() * 4)];
     var pool = [];
-    try { if (window.Questions && Questions.buildUnitQuiz) pool = Questions.buildUnitQuiz(subKey, 6) || []; } catch (e) {}
-    var valid = pool.filter(function (x) { return x && x.q && Array.isArray(x.o) && x.o.length >= 2 && typeof x.a === 'number'; });
+    try {
+      if (window.Questions && Questions.homework) {
+        pool = Questions.homework(subKey, 10) || [];
+      }
+    } catch (e) {}
+    var valid = pool.filter(function (x) {
+      return x && x.t === 'c' && x.q && Array.isArray(x.o) && x.o.length >= 2 && !x.listen;
+    });
     if (valid.length) {
       var pick = valid[Math.floor(Math.random() * valid.length)];
-      var tag = tile.shortcut ? (tile.shortcut.ico + ' 捷径守关 · ' + tile.shortcut.verb) : (tile.type === 'boss' ? '🐉 生态 Boss 守卫战' : (tile.ico + ' #' + (tile.idx + 1) + ' ' + tile.name));
+      var ansStr = (window.Questions && Questions.answerText) ? Questions.answerText(pick) : pick.a;
+      var ansIdx = pick.o.indexOf(ansStr);
+      if (ansIdx < 0) {
+        var normAns = (window.Questions && Questions.normalize) ? Questions.normalize(ansStr) : String(ansStr || '').trim();
+        for (var oi = 0; oi < pick.o.length; oi++) {
+          var no = (window.Questions && Questions.normalize) ? Questions.normalize(pick.o[oi]) : String(pick.o[oi] || '').trim();
+          if (no === normAns) { ansIdx = oi; break; }
+        }
+      }
+      if (ansIdx < 0) ansIdx = 0;
+      var subLabel = subKey === 'chinese' ? '语文同步' : (subKey === 'math' ? '数学同步' : (subKey === 'english' ? '英语同步' : '科学同步'));
+      var tag = tile.shortcut ? (tile.shortcut.ico + ' 捷径守关 · ' + tile.shortcut.verb) : (tile.type === 'boss' ? '🐉 生态 Boss 守卫战' : (tile.ico + ' ' + tile.name + ' · ' + subLabel));
       return {
-        tag: tag, q: pick.q, o: pick.o.slice(), a: pick.a,
-        exp: pick.exp || '掌握本单元核心知识点即可轻松拿下！',
+        tag: tag, q: pick.q, o: pick.o.slice(), a: ansIdx,
+        exp: pick.e || pick.exp || '掌握本单元核心知识点即可轻松拿下！',
         reward: tile.type === 'boss' ? 460 : (tile.shortcut ? 300 : 240),
         isBoss: tile.type === 'boss',
         shortcut: tile.shortcut || null
@@ -262,10 +309,12 @@
     var count = mode === 'solo' ? 1 : Math.max(2, Math.min(4, Number(playerCount) || 4));
     var allPool = (window.PET_CARDS && PET_CARDS.length) ? PET_CARDS : [];
 
+    var myAtk = Number(myPiece.atk);
+    if (!isFinite(myAtk) || myAtk <= 0) myAtk = 68;
     var players = [{
       id: 'p1', idx: 0, tag: FACTIONS[0].tag, name: childName, isHuman: true,
       img: myPiece.img, color: FACTIONS[0].color, bg: FACTIONS[0].bg, ring: FACTIONS[0].ring,
-      pos: 0, coins: 800, correct: 0, total: 0, atk: myPiece.atk, lands: 0,
+      pos: 0, coins: 800, correct: 0, total: 0, atk: myAtk, lands: 0,
       buff: '', frozen: false, items: { freeze: 1, magnet: 1 },
       hopping: false, flying: false, roundStatus: ''
     }];
@@ -389,10 +438,52 @@
     }, 95);
   }
 
-  // 2. 逐格抛物线跳跃前进动画（340ms/格，带明显腾空跳跃感！）
+  // 2. 逐格原地 DOM 更新抛物线跳跃动画（绝不重建整页 DOM，彻底杜绝画面晃动！）
+  function updatePawnsInPlace() {
+    if (!game) return;
+    var byPos = {};
+    game.players.forEach(function (p) {
+      if (!byPos[p.pos]) byPos[p.pos] = [];
+      byPos[p.pos].push(p);
+    });
+    var offsets = [[-18, -18], [18, -18], [-18, 16], [18, 16]];
+    Object.keys(byPos).forEach(function (posKey) {
+      var arr = byPos[posKey];
+      var node = BOARD[Number(posKey)];
+      if (!node) return;
+      for (var i = 0; i < arr.length; i++) {
+        var p = arr[i];
+        var off = arr.length === 1 ? [0, -14] : offsets[i % 4];
+        var el = document.getElementById('monoPawn_' + p.id);
+        if (el) {
+          el.style.left = (node.x + off[0]) + 'px';
+          el.style.top = (node.y + off[1]) + 'px';
+          el.classList.remove('hopping');
+          if (p.hopping) {
+            void el.offsetWidth;
+            el.classList.add('hopping');
+          }
+        }
+        var statEl = document.getElementById('monoHudStat_' + p.id);
+        if (statEl) {
+          var pct = Math.round(((p.pos + 1) / 64) * 100);
+          statEl.textContent = '💰 ' + p.coins + '战币 · ' + pct + '%';
+        }
+      }
+    });
+    var progEl = document.getElementById('monoDockProg');
+    if (progEl) progEl.textContent = '环岛进度 ' + Math.round(((game.players[0].pos + 1) / 64) * 100) + '%';
+  }
+
   function runHoppingAnimation(rolls) {
     if (!game) return;
     game.phase = 'moving';
+    // 先关闭骰子弹窗，保留视口滚动位置不动
+    var diceOv = document.getElementById('monoDiceOverlay');
+    if (diceOv) diceOv.style.display = 'none';
+    var rollBtn = document.getElementById('monoRollBtn');
+    if (rollBtn) rollBtn.disabled = true;
+
     var maxSteps = 0;
     for (var s = 0; s < rolls.length; s++) if (rolls[s] > maxSteps) maxSteps = rolls[s];
     var stepDone = 0;
@@ -411,19 +502,18 @@
           p.hopping = false;
         }
       }
-      renderArena();
+      updatePawnsInPlace();
       centerCameraOnPlayer();
 
       setTimeout(function () {
         if (!game) return;
         for (var j2 = 0; j2 < game.players.length; j2++) game.players[j2].hopping = false;
         if (stepDone >= maxSteps || someoneFinished) {
-          renderArena();
           setTimeout(resolveLanding, 280);
         } else {
           doOneHop();
         }
-      }, 330);
+      }, 340);
     };
     doOneHop();
   }
@@ -507,10 +597,18 @@
       return;
     }
 
+    // 检查是否踩中其他玩家已占领的地块（过路费对决规则！）
+    var tollOwner = null;
+    if (game.owners[tile.idx] && game.owners[tile.idx] !== p1.id) {
+      tollOwner = game.players.find(function (x) { return x.id === game.owners[tile.idx]; }) || null;
+    }
+
     // 进入同步答题弹窗（无倒计时、无进度条，答完后停留等孩子点确认！）
     game.phase = 'quiz';
-    game.pendingQ = { tile: tile, qObj: pickQuestion(tile), answered: false, picked: -1, resultText: '', shortcutMsg: '', botLines: [] };
-    game.banner = '📝 来到 #' + (tile.idx + 1) + '【' + tile.name + '】，请认真作答（不限时）';
+    game.pendingQ = { tile: tile, qObj: pickQuestion(tile), tollOwner: tollOwner, answered: false, picked: -1, resultText: '', shortcutMsg: '', botLines: [] };
+    game.banner = tollOwner
+      ? ('🚧 闯入 ' + tollOwner.tag + ' ' + tollOwner.name + ' 的领地！答对免过路费，答错支付 150 战币')
+      : ('📝 来到【' + tile.name + '】，请认真作答（不限时）');
     renderArena();
   }
 
@@ -525,17 +623,21 @@
 
     if (optIdx === q.a) {
       p1.correct++;
-      var bossBonus = q.isBoss ? Math.round((p1.atk || 65) * 1.5) : 0;
-      var gain = (q.reward || 240) + bossBonus;
+      var bossBonus = q.isBoss ? Math.round((p1.atk || 68) * 1.5) : 0;
+      var gain = (pq.tollOwner ? 140 : (q.reward || 240)) + bossBonus;
       if (p1.buff === 'x2') { gain *= 2; p1.buff = ''; }
       p1.coins += gain;
-      if (!game.owners[pq.tile.idx]) { game.owners[pq.tile.idx] = p1.id; p1.lands++; }
-      pq.resultText = '🎉 回答正确！赢得 +' + gain + ' 金币' + (bossBonus ? '（🐾动物卡战力加成 +' + bossBonus + '）' : '') + '，成功占领【' + pq.tile.name + '】！';
+      if (pq.tollOwner) {
+        pq.resultText = '🎉 回答正确！成功免交 ' + pq.tollOwner.tag + ' ' + pq.tollOwner.name + ' 的过路费，并赢得 +' + gain + ' 局内战币！';
+      } else {
+        if (!game.owners[pq.tile.idx]) { game.owners[pq.tile.idx] = p1.id; p1.lands++; }
+        pq.resultText = '🎉 回答正确！赢得 +' + gain + ' 局内战币' + (bossBonus ? '（🐾动物卡战力加成 +' + bossBonus + '）' : '') + '，成功占领【' + pq.tile.name + '】！';
+      }
 
       if (q.shortcut) {
         p1.pos = q.shortcut.to;
         p1.flying = true;
-        pq.shortcutMsg = q.shortcut.ico + ' 成功触发捷径【' + q.shortcut.verb + '】！你的棋子直接飞跃至 #' + (q.shortcut.to + 1) + ' 格！';
+        pq.shortcutMsg = q.shortcut.ico + ' 成功触发捷径【' + q.shortcut.verb + '】！你的棋子直接飞跃至【' + BOARD[q.shortcut.to].name + '】！';
       }
       if (window.Store && Store.state && Store.state.stats) {
         Store.state.stats.correct = (Store.state.stats.correct || 0) + 1;
@@ -547,8 +649,15 @@
       }
       if (window.SoundFX && SoundFX.success) SoundFX.success();
     } else {
-      p1.coins = Math.max(0, p1.coins - 60);
-      pq.resultText = '💡 差一点点！正确答案是：' + ['A', 'B', 'C', 'D'][q.a] + '. ' + q.o[q.a] + '\n解析：' + q.exp;
+      if (pq.tollOwner) {
+        var toll = Math.min(150, p1.coins);
+        p1.coins -= toll;
+        pq.tollOwner.coins += toll;
+        pq.resultText = '🚧 答错了！需向领主 ' + pq.tollOwner.tag + ' ' + pq.tollOwner.name + ' 支付过路费 ' + toll + ' 局内战币！\n正确答案：' + ['A', 'B', 'C', 'D'][q.a] + '. ' + q.o[q.a] + '\n解析：' + q.exp;
+      } else {
+        p1.coins = Math.max(0, p1.coins - 60);
+        pq.resultText = '💡 差一点点！扣除 60 局内战币\n正确答案：' + ['A', 'B', 'C', 'D'][q.a] + '. ' + q.o[q.a] + '\n解析：' + q.exp;
+      }
     }
 
     // 同步结算其他玩家的本回合结果，展示在结果卡片里，绝不自动关闭！
@@ -647,25 +756,26 @@
         '<div class="mono-hud-ava" style="border-color:' + p.color + ';background:' + p.bg + '"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '"><span class="mono-hud-tag" style="background:' + p.color + '">' + p.tag + '</span></div>' +
         '<div class="mono-hud-info">' +
           '<div class="mono-hud-name">' + esc(p.name) + (p.id === 'p1' ? ' ⭐' : '') + '</div>' +
-          '<div class="mono-hud-stat">💰 ' + p.coins + ' · ' + (p.pos + 1) + '/64 (' + pct + '%)</div>' +
+          '<div class="mono-hud-stat" id="monoHudStat_' + p.id + '">💰 ' + p.coins + '战币 · ' + pct + '%</div>' +
         '</div>' +
       '</div>';
     }).join('');
 
-    // 64 个内容丰富的游戏化路点卡片
+    // 64 个去数字编号、带柔和动漫贴图与领地旗帜的路点卡片
     var nodesHtml = BOARD.map(function (n) {
       var ownerId = game.owners[n.idx];
       var owner = ownerId ? game.players.find(function (x) { return x.id === ownerId; }) : null;
-      var cls = 'mono-node t-' + n.type;
-      return '<div class="' + cls + '" style="left:' + n.x + 'px;top:' + n.y + 'px;border-color:' + n.color + (owner ? ';box-shadow:0 0 0 3px ' + owner.color + ',0 6px 14px rgba(0,0,0,.45)' : '') + '">' +
-        '<span class="mono-n-num" style="background:' + n.color + '">' + (n.idx + 1) + '</span>' +
-        (owner ? '<span class="mono-n-flag" style="background:' + owner.color + '">' + owner.tag + '</span>' : '') +
-        '<div class="mono-n-top"><span class="mono-n-ico">' + n.ico + '</span><span class="mono-n-lbl">' + n.name + '</span></div>' +
-        '<div class="mono-n-sub" style="background:' + n.color + '22;color:' + n.color + '">' + n.badgeTxt + '</div>' +
+      var cls = 'mono-node t-' + n.type + (owner ? ' is-owned' : '');
+      var subText = owner ? ('🚩' + owner.tag + ' ' + owner.name) : n.badgeTxt;
+      var subStyle = owner ? ('background:' + owner.color + ';color:#fff') : ('background:' + n.color + '1c;color:' + n.color);
+      return '<div class="' + cls + '" style="left:' + n.x + 'px;top:' + n.y + 'px;border-color:' + (owner ? owner.color : n.color) + '">' +
+        (owner ? '<span class="mono-n-flag" style="background:' + owner.color + '">🚩' + owner.tag + '</span>' : '') +
+        '<div class="mono-n-top">' + tileStickerSvg(n) + '<span class="mono-n-lbl">' + n.name + '</span></div>' +
+        '<div class="mono-n-sub" style="' + subStyle + '">' + esc(subText) + '</div>' +
       '</div>';
     }).join('');
 
-    // 棋子层（带抛物线跳跃动画 + 4 重同卡身份区分）
+    // 棋子层（带固定 ID 支持原地丝滑跳跃，绝不晃屏）
     var byPos = {};
     game.players.forEach(function (p) {
       if (!byPos[p.pos]) byPos[p.pos] = [];
@@ -679,7 +789,7 @@
       for (var i = 0; i < arr.length; i++) {
         var p = arr[i];
         var off = arr.length === 1 ? [0, -14] : offsets[i % 4];
-        pawnsHtml += '<div class="mono-pawn ' + (p.id === 'p1' ? 'is-me' : '') + (p.hopping ? ' hopping' : '') + (p.flying ? ' flying' : '') + '" style="left:' + (node.x + off[0]) + 'px;top:' + (node.y + off[1]) + 'px;z-index:' + (p.id === 'p1' ? 35 : 22 + i) + '">' +
+        pawnsHtml += '<div id="monoPawn_' + p.id + '" class="mono-pawn ' + (p.id === 'p1' ? 'is-me' : '') + (p.hopping ? ' hopping' : '') + (p.flying ? ' flying' : '') + '" style="left:' + (node.x + off[0]) + 'px;top:' + (node.y + off[1]) + 'px;z-index:' + (p.id === 'p1' ? 35 : 22 + i) + '">' +
           (p.id === 'p1' ? '<div class="mono-me-arrow">▼ 你</div>' : '') +
           '<div class="mono-pawn-name" style="background:' + p.color + '">' + p.tag + ' ' + esc(p.name) + '</div>' +
           '<div class="mono-pawn-ring" style="border-color:' + p.color + ';box-shadow:0 0 12px ' + p.ring + '"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '"></div>' +
@@ -688,10 +798,10 @@
       }
     });
 
-    // 弹窗层：1) 3D 翻滚大骰子  2) 福利/宝箱停顿卡  3) 不限时答题卡（手动确认不自动消失） 4) 终极清晰战报
+    // 弹窗层
     var modalHtml = '';
     if (game.dicePopup) {
-      modalHtml = '<div class="mono-overlay" style="background:rgba(15,23,42,.55)">' +
+      modalHtml = '<div class="mono-overlay" id="monoDiceOverlay" style="background:rgba(15,23,42,.55)">' +
         '<div class="mono-dice-stage">' +
           '<div class="mono-big-die ' + (game.dicePopup.rolling ? 'rolling' : 'landed') + '" id="monoBigDieFace">' + diceFaceHtml(game.dicePopup.val) + '</div>' +
           '<div class="mono-dice-sub">' + esc(game.dicePopup.sub) + '</div>' +
@@ -715,6 +825,7 @@
           '<span class="mono-qtag">' + esc(q.tag) + '</span>' +
           '<span class="pill" style="background:#eff6ff;color:#2563eb">不限时 · 认真作答</span>' +
         '</div>' +
+        (pq.tollOwner ? '<div style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:13px;font-weight:700">🚧 闯入 ' + pq.tollOwner.tag + ' ' + esc(pq.tollOwner.name) + ' 的领地！答对免过路费，答错需支付 150 局内战币！</div>' : '') +
         '<div class="mono-qtext">' + esc(q.q) + '</div>' +
         '<div class="mono-opts">' + q.o.map(function (opt, oi) {
           var cls = 'btn ghost';
@@ -749,7 +860,7 @@
         '</div>' +
         '<div style="text-align:left;background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:14px">' +
           rs.sorted.map(function (p, idx) {
-            return '<div style="padding:4px 0;font-size:13.5px;display:flex;justify-content:space-between"><span>第 ' + (idx + 1) + ' 名 · <b style="color:' + p.color + '">' + p.tag + ' ' + esc(p.name) + '</b></span><span>#' + (p.pos + 1) + '格 · 💰 ' + p.coins + '</span></div>';
+            return '<div style="padding:4px 0;font-size:13.5px;display:flex;justify-content:space-between"><span>第 ' + (idx + 1) + ' 名 · <b style="color:' + p.color + '">' + p.tag + ' ' + esc(p.name) + '</b></span><span>进度 ' + Math.round(((p.pos + 1) / 64) * 100) + '% · 💰 ' + p.coins + '战币</span></div>';
           }).join('') +
         '</div>' +
         '<div class="row" style="justify-content:center">' +
@@ -761,7 +872,7 @@
 
     var dockHtml = '<div class="mono-dock">' +
       '<div class="mono-dock-msg">' +
-        '<span class="mono-rd-pill">进度 ' + (p1.pos + 1) + '/64 格</span> ' +
+        '<span class="mono-rd-pill" id="monoDockProg">环岛进度 ' + Math.round(((p1.pos + 1) / 64) * 100) + '%</span> ' +
         '<span>' + esc(game.floatTip || game.banner) + '</span>' +
       '</div>' +
       '<div class="mono-dock-ctrl">' +
