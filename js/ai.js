@@ -322,9 +322,11 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
   async function parseTextbookToc(photos, subjectName) {
     const list = Array.isArray(photos) ? photos.filter(Boolean) : [photos];
     const gl = (window.Course && Course.gradeLabel) ? Course.gradeLabel() : '三年级';
-    const prompt = `你是一位严谨的教材目录校对专家。请仔细阅读这 ${list.length} 张小学${gl}【${subjectName}】纸质课本的【目录页】照片，一字不差地提取出所有单元、准确课号和课文/专题标题，严格按以下 JSON 格式输出（不要输出任何 markdown 之外的多余文字）：
+    const prompt = `你是一位严谨的教材目录与出版社校对专家。请仔细阅读这 ${list.length} 张小学${gl}【${subjectName}】纸质课本的【封面/目录页】照片，识别教材出版社并一字不差地提取出所有单元、准确课号和课文/专题标题，严格按以下 JSON 格式输出（不要输出任何 markdown 之外的多余文字）：
 {
-  "edition": "课本版本与年份（如：2025新修订统编版）",
+  "publisherCode": "出版社代码，只能从以下值中选一个：pep（人教版/统编版）、bsd（北师大版）、sjb（苏教版）、wys（外研社版）、es（教科版）、jj（冀教版）、general（其他或无法确定）",
+  "publisherName": "出版社中文简称（如：人教版、北师大版、苏教版、外研社版、教科版）",
+  "edition": "课本完整版本与年份（如：2025新修订统编人教版）",
   "units": [
     {
       "title": "第一单元 · 单元主题名",
@@ -335,9 +337,10 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
   ]
 }
 铁律：
-1. 所有课号（如 21、22、23）和课文名称必须 **100% 忠实于照片里的印刷文字**，绝不能用你脑子里的旧版教材记忆去篡改或脑补！
-2. 如果拍了 2~3 张目录页，请按课本先后顺序合并成完整的一整册 units 列表并去重。
-3. 每个单元顺带提炼 2~3 条简明准确的小学${gl}知识点放入 keypoints。`;
+1. 必须根据照片中的出版社标志、版权页或目录体例准确判断 publisherCode 与 publisherName。
+2. 所有课号（如 21、22、23）和课文名称必须 **100% 忠实于照片里的印刷文字**，绝不能用旧版记忆篡改！
+3. 如果拍了 2~5 张目录页，请按课本先后顺序合并成完整的一整册 units 列表并去重。
+4. 每个单元顺带提炼 2~3 条简明准确的小学${gl}知识点放入 keypoints。`;
     const reply = await callVision(prompt, list);
     const m = String(reply || '').match(/\{[\s\S]*\}/);
     if (!m) throw new Error('未能从目录照片中解析出结构化目录，请拍清晰一点重试');

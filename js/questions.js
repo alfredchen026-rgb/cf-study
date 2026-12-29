@@ -86,6 +86,15 @@
       return units.length - 1;
     },
     currentUnit(sub) { return Course.subject(sub).units[Course.unitIndex(sub)]; },
+    publisherFor(sub) {
+      const defMap = { chinese: 'pep', math: 'pep', english: 'pep', science: 'es' };
+      const st = Store.state.settings || {};
+      const key = Course.unitOverrideKey(sub);
+      const custom = Store.state.customCurriculum && Store.state.customCurriculum[key];
+      let code = (custom && custom.publisherCode) || (st.publishers && st.publishers[sub]) || defMap[sub] || 'pep';
+      const name = (window.MULTI_PUB_BANK && MULTI_PUB_BANK.pubShort) ? MULTI_PUB_BANK.pubShort(code) : '人教版';
+      return { code: code, name: name };
+    },
     findUnit(unitId) {
       const allG = C.grades ? Object.values(C.grades) : [{ semesters: C.semesters }];
       for (const gObj of allG) for (const sk of Object.keys(gObj.semesters)) for (const sub of C.subjectOrder) {
@@ -256,6 +265,76 @@
       });
     },
     answerText(q) { return Array.isArray(q.a) ? q.a[0] : q.a; },
+    monopolyQuestion(sub, seenSet) {
+      seenSet = seenSet || {};
+      const pub = Course.publisherFor(sub);
+      const grade = Course.grade();
+      const candidates = [];
+      const pushUnique = (item, pubLabelOverride) => {
+        if (!item || !item.q || !Array.isArray(item.o) || item.o.length < 2) return;
+        const k = String(item.q).trim();
+        if (seenSet[k]) return;
+        const ansVal = typeof item.a === 'number' ? item.a : (() => {
+          const ansStr = QB.answerText(item);
+          let idx = item.o.indexOf(ansStr);
+          if (idx < 0) {
+            const na = QB.normalize(ansStr);
+            for (let i = 0; i < item.o.length; i++) {
+              if (QB.normalize(item.o[i]) === na) { idx = i; break; }
+            }
+          }
+          return idx >= 0 ? idx : 0;
+        })();
+        candidates.push({
+          q: item.q,
+          o: item.o.slice(),
+          a: ansVal,
+          e: item.e || item.exp || '掌握本单元核心知识点即可轻松拿下！',
+          pubLabel: pubLabelOverride || item.pubLabel || pub.name
+        });
+      };
+
+      // 1. 优先从本出版社多版本大题库取题
+      if (window.MULTI_PUB_BANK && MULTI_PUB_BANK.getPool) {
+        const mp = MULTI_PUB_BANK.getPool(sub, pub.code, grade);
+        shuffle(mp.exact).forEach(x => pushUnique(x, x.pubLabel));
+      }
+
+      // 2. 合并本学期从第 1 单元到当前单元的全部同步题（大幅扩大题池！）
+      try {
+        const subj = Course.subject(sub);
+        const curU = Course.unitIndex(sub);
+        const maxU = Math.min(subj.units.length - 1, Math.max(curU, 3));
+        const unitIdxs = [];
+        for (let u = 0; u <= maxU; u++) unitIdxs.push(u);
+        shuffle(unitIdxs).forEach(u => {
+          const arr = QB.make(sub, subj.units[u].id, 6) || [];
+          arr.forEach(x => { if (x && x.t === 'c' && !x.listen) pushUnique(x, pub.name); });
+        });
+      } catch (e) {}
+
+      // 3. 若本出版社已出完，补充全国通用考纲题库（带明确标签）
+      if (candidates.length < 3 && window.MULTI_PUB_BANK && MULTI_PUB_BANK.getPool) {
+        const mp2 = MULTI_PUB_BANK.getPool(sub, pub.code, grade);
+        shuffle(mp2.general).forEach(x => pushUnique(x, x.pubLabel));
+        if (candidates.length < 2) shuffle(mp2.others).forEach(x => pushUnique(x, x.pubLabel));
+      }
+
+      // 4. 数学动态应用题保底（永不重复）
+      if (candidates.length === 0 && sub === 'math' && window.MULTI_PUB_BANK && MULTI_PUB_BANK.genDynamicMath) {
+        for (let tries = 0; tries < 5; tries++) {
+          const dm = MULTI_PUB_BANK.genDynamicMath(pub.code);
+          if (!seenSet[dm.q]) { pushUnique(dm, pub.name); break; }
+        }
+      }
+
+      if (candidates.length) {
+        const chosen = candidates[Math.floor(Math.random() * Math.min(6, candidates.length))];
+        seenSet[String(chosen.q).trim()] = true;
+        return chosen;
+      }
+      return null;
+    },
     englishSentences(unitId) {
       return QB.englishRepeatItems(unitId, 'all').map(x => [x.text, x.cn]);
     },

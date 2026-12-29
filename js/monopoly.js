@@ -266,36 +266,22 @@
       return { tag: '⚡ 极速口算（+320 金币）', q: '算一算：' + a + ' ' + op + ' ' + b + ' = ？', o: opts, a: opts.indexOf(String(ans)), exp: a + ' ' + op + ' ' + b + ' = ' + ans, reward: 320 };
     }
     var subKey = tile.subKey || ['chinese', 'math', 'english', 'science'][Math.floor(Math.random() * 4)];
-    var pool = [];
-    try {
-      if (window.QB && QB.homework) {
-        pool = QB.homework(subKey, 10) || [];
+    var seen = (game && game.seenQ) ? game.seenQ : {};
+    if (window.QB && QB.monopolyQuestion) {
+      var mq = QB.monopolyQuestion(subKey, seen);
+      if (mq) {
+        var subLabel = subKey === 'chinese' ? '语文同步' : (subKey === 'math' ? '数学同步' : (subKey === 'english' ? '英语同步' : '科学同步'));
+        var pubBadge = mq.pubLabel ? (' · 【' + mq.pubLabel + '】') : '';
+        var tag = tile.shortcut
+          ? (tile.shortcut.ico + ' 捷径守关 · ' + tile.shortcut.verb + pubBadge)
+          : (tile.type === 'boss' ? ('🐉 生态 Boss 守卫战' + pubBadge) : (tile.ico + ' ' + tile.name + ' · ' + subLabel + pubBadge));
+        return {
+          tag: tag, q: mq.q, o: mq.o, a: mq.a, exp: mq.e,
+          reward: tile.type === 'boss' ? 460 : (tile.shortcut ? 300 : 240),
+          isBoss: tile.type === 'boss',
+          shortcut: tile.shortcut || null
+        };
       }
-    } catch (e) {}
-    var valid = pool.filter(function (x) {
-      return x && x.t === 'c' && x.q && Array.isArray(x.o) && x.o.length >= 2 && !x.listen;
-    });
-    if (valid.length) {
-      var pick = valid[Math.floor(Math.random() * valid.length)];
-      var ansStr = (window.QB && QB.answerText) ? QB.answerText(pick) : pick.a;
-      var ansIdx = pick.o.indexOf(ansStr);
-      if (ansIdx < 0) {
-        var normAns = (window.QB && QB.normalize) ? QB.normalize(ansStr) : String(ansStr || '').trim();
-        for (var oi = 0; oi < pick.o.length; oi++) {
-          var no = (window.QB && QB.normalize) ? QB.normalize(pick.o[oi]) : String(pick.o[oi] || '').trim();
-          if (no === normAns) { ansIdx = oi; break; }
-        }
-      }
-      if (ansIdx < 0) ansIdx = 0;
-      var subLabel = subKey === 'chinese' ? '语文同步' : (subKey === 'math' ? '数学同步' : (subKey === 'english' ? '英语同步' : '科学同步'));
-      var tag = tile.shortcut ? (tile.shortcut.ico + ' 捷径守关 · ' + tile.shortcut.verb) : (tile.type === 'boss' ? '🐉 生态 Boss 守卫战' : (tile.ico + ' ' + tile.name + ' · ' + subLabel));
-      return {
-        tag: tag, q: pick.q, o: pick.o.slice(), a: ansIdx,
-        exp: pick.e || pick.exp || '掌握本单元核心知识点即可轻松拿下！',
-        reward: tile.type === 'boss' ? 460 : (tile.shortcut ? 300 : 240),
-        isBoss: tile.type === 'boss',
-        shortcut: tile.shortcut || null
-      };
     }
     return pickQuestion({ type: 'oral' });
   }
@@ -342,6 +328,7 @@
       floatTip: '',
       pendingEvent: null, // 福利格/宝箱格停顿确认卡
       pendingQ: null,
+      seenQ: {},
       armedItem: '',
       rewardSummary: null
     };

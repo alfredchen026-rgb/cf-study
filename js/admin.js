@@ -423,14 +423,25 @@
             <div style="font-size:12.5px;color:var(--p-muted);line-height:1.5">
               对着课本目录页可<b>连拍多张</b>（如目录第 1~3 页），全部拍好后点「拍好了，开始校准」统一上传识别，自动云同步给孩子。
             </div>
-            <label class="p-field">选择要校准的科目
-              <select class="p-select" id="tocSubSel">
-                ${Object.keys(C.semesters.up.subjects).map(k => {
-                  const sj = Course.subject(k);
-                  return `<option value="${k}">${subName(k)}${sj && sj.customCalibrated ? '（✅ 已校准）' : '（默认目录）'}</option>`;
-                }).join('')}
-              </select>
-            </label>
+            <div class="p-grid-2">
+              <label class="p-field">选择要校准的科目
+                <select class="p-select" id="tocSubSel">
+                  ${Object.keys(C.semesters.up.subjects).map(k => {
+                    const sj = Course.subject(k);
+                    const pb = Course.publisherFor ? Course.publisherFor(k) : { name: '人教版' };
+                    return `<option value="${k}">${subName(k)}（${sj && sj.customCalibrated ? '✅ ' : ''}${pb.name}）</option>`;
+                  }).join('')}
+                </select>
+              </label>
+              <label class="p-field">对应教材出版社（出题自动匹配）
+                <select class="p-select" id="tocPubSel">
+                  ${[['pep','人教版 / 统编版'],['bsd','北师大版'],['sjb','苏教版'],['wys','外研社版'],['es','教科版'],['jj','冀教版'],['general','全国通用考纲']].map(p => {
+                    const curP = Course.publisherFor ? Course.publisherFor('chinese').code : 'pep';
+                    return `<option value="${p[0]}" ${p[0] === curP ? 'selected' : ''}>${p[1]}</option>`;
+                  }).join('')}
+                </select>
+              </label>
+            </div>
             <div class="p-grid-2">
               <label class="p-btn sm soft-blue" style="cursor:pointer;width:100%">📷 拍一张目录页<input type="file" id="tocPhotoIn" accept="image/*" capture="environment" class="hidden"></label>
               <label class="p-btn sm soft-blue" style="cursor:pointer;width:100%">🖼️ 从相册多选<input type="file" id="tocAlbumIn" accept="image/*" multiple class="hidden"></label>
@@ -829,25 +840,53 @@
     };
     if ($('#tocPhotoIn')) $('#tocPhotoIn').onchange = e => { addTocFiles(e.target.files); e.target.value = ''; };
     if ($('#tocAlbumIn')) $('#tocAlbumIn').onchange = e => { addTocFiles(e.target.files); e.target.value = ''; };
+    if ($('#tocSubSel') && $('#tocPubSel')) {
+      const syncPubSel = () => {
+        const sub = $('#tocSubSel').value;
+        const pb = Course.publisherFor ? Course.publisherFor(sub) : { code: 'pep' };
+        $('#tocPubSel').value = pb.code;
+      };
+      syncPubSel();
+      $('#tocSubSel').onchange = syncPubSel;
+      $('#tocPubSel').onchange = () => {
+        const sub = $('#tocSubSel').value;
+        const pCode = $('#tocPubSel').value;
+        st.publishers = st.publishers || {};
+        st.publishers[sub] = pCode;
+        const key = Course.unitOverrideKey(sub);
+        if (s.customCurriculum && s.customCurriculum[key]) {
+          s.customCurriculum[key].publisherCode = pCode;
+          s.customCurriculum[key].publisherName = (window.MULTI_PUB_BANK && MULTI_PUB_BANK.pubShort) ? MULTI_PUB_BANK.pubShort(pCode) : pCode;
+        }
+        Store.save();
+        UI.toast('✅ 已将' + subName(sub) + '题库切换为【' + (MULTI_PUB_BANK ? MULTI_PUB_BANK.pubShort(pCode) : pCode) + '】');
+      };
+    }
     if ($('#tocSubmitBtn')) $('#tocSubmitBtn').onclick = async () => {
       if (!tocImages.length) return UI.toast('请先拍至少 1 张课本目录页');
       const sub = $('#tocSubSel') ? $('#tocSubSel').value : 'chinese';
       const stEl = $('#tocStatusTxt'), subBtn = $('#tocSubmitBtn');
       subBtn.disabled = true;
-      if (stEl) stEl.textContent = '🤖 正在识别 ' + tocImages.length + ' 张目录页照片，请稍等 6~12 秒…';
+      if (stEl) stEl.textContent = '🤖 正在识别 ' + tocImages.length + ' 张目录页与出版社信息，请稍等 6~12 秒…';
       try {
         const parsed = await AIHelper.parseTextbookToc(tocImages.slice(0, 5), subName(sub));
         s.customCurriculum = s.customCurriculum || {};
         const key = Course.unitOverrideKey(sub);
+        const pubCode = parsed.publisherCode || ($('#tocPubSel') ? $('#tocPubSel').value : 'pep');
+        const pubName = parsed.publisherName || (window.MULTI_PUB_BANK ? MULTI_PUB_BANK.pubShort(pubCode) : '人教版');
         s.customCurriculum[key] = {
-          edition: parsed.edition || (subName(sub) + ' 实拍校准版'),
+          edition: parsed.edition || (pubName + ' 实拍校准版'),
+          publisherCode: pubCode,
+          publisherName: pubName,
           units: parsed.units,
           updatedAt: Date.now()
         };
+        st.publishers = st.publishers || {};
+        st.publishers[sub] = pubCode;
         tocImages = [];
         Store.save();
         const totalL = parsed.units.reduce((a, u) => a + (Array.isArray(u.lessons) ? u.lessons.length : 0), 0);
-        UI.toast('✅ ' + subName(sub) + '目录校准成功！共 ' + parsed.units.length + ' 个单元 / ' + totalL + ' 课，已云同步给孩子！');
+        UI.toast('✅ ' + subName(sub) + '【' + pubName + '】目录校准成功！共 ' + parsed.units.length + ' 个单元 / ' + totalL + ' 课，出题已自动匹配该出版社！');
         render();
       } catch (err) {
         subBtn.disabled = false;
