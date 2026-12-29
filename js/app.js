@@ -1251,6 +1251,7 @@
       <div class="q-card">
         <div class="q-head"><span>${subTag(q.subject)}${q.isOlympiad ? '<span class="pill orange" style="margin-left:4px">🧠 奥数思维</span>' : (q.isAhead ? '<span class="pill" style="margin-left:4px">🚀 超前侦察</span>' : '')}</span><span class="muted">第 ${session.idx + 1} / ${n} 题</span></div>
         ${q.hint ? `<div class="q-hint-box">${esc(q.hint)}</div>` : ''}
+        ${q.passage ? `<div class="q-passage" style="background:#f8fafc;border-left:4px solid #2563eb;border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:15px;line-height:1.8;color:#1e293b;white-space:pre-wrap"><b>📖 阅读短文：</b>\n${esc(q.passage)}</div>` : ''}
         <div class="q-stem">${esc(q.q)}</div>
         ${q.isOlympiad ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small purple" id="qChalkHint">💡 不会做？看教官黑板思路提示</button></div>` : (curWeapon().id === 'awm' && !Store.day().flags.awmHintUsed ? `<div class="row" style="margin-bottom:14px"><button type="button" class="btn small orange" id="qAwmHint">🎯 AWM 狙击提示（今日剩 1 次）</button></div>` : '')}
         ${q.listen ? `<div class="row" style="margin-bottom:16px"><button type="button" class="btn green" id="listenBtn">🔊 听一听</button><button type="button" class="btn ghost small" id="listenSlow">🐢 慢速</button></div>` : ''}
@@ -1264,7 +1265,7 @@
       </div>
       ${session.idx < n - 1 ? '<div style="text-align:right;margin-top:12px"><button class="btn small ghost" id="submitEarly">提前交卷</button></div>' : ''}
     </div>`;
-    if (q.listen) { $('#listenBtn').onclick = () => Speech.speak(q.listen, 'en-US', 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, 'en-US', 0.5); }
+    if (q.listen) { const lg = q.listenLang || 'en-US'; $('#listenBtn').onclick = () => Speech.speak(q.listen, lg, 1.0); $('#listenSlow').onclick = () => Speech.speak(q.listen, lg, 0.55); }
     if ($('#qChalkHint')) $('#qChalkHint').onclick = () => UI.playChalkboard(q, true);
     if ($('#qAwmHint')) $('#qAwmHint').onclick = () => {
       Store.day().flags.awmHintUsed = true;
@@ -1407,7 +1408,8 @@
       <div id="reviewList">${results.map((r, i) => `
         <div class="review-item ${r.ok ? '' : 'bad'}" data-ok="${r.ok}">
           <div class="row space"><b>${i + 1}. ${r.ok ? '✅ 命中' : '❌ 脱靶'}</b>${subTag(r.q.subject)}</div>
-          <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力：' + esc(r.q.listen) + '）' : ''}</div>
+          ${r.q.passage ? `<div style="margin:6px 0;padding:8px 10px;border-radius:8px;background:#f8fafc;border-left:3px solid #2563eb;font-size:13px;line-height:1.6;color:#334155;white-space:pre-wrap">📖 ${esc(r.q.passage)}</div>` : ''}
+          <div style="margin:8px 0;font-size:17px;white-space:pre-wrap">${esc(r.q.q)}${r.q.listen ? '　（听力原文：' + esc(r.q.listen) + '）' : ''}</div>
           <div>你的答案：<b style="color:${r.ok ? 'var(--green)' : 'var(--red)'}">${esc(r.ans === undefined || r.ans === '' ? '（未作答）' : r.ans)}</b>　正确答案：<b style="color:var(--green)">${esc(QB.answerText(r.q))}</b></div>
           <div class="explain">💡 讲解：${esc(r.q.e)}</div>
           <div class="row" style="margin-top:8px"><button class="btn small purple" data-chalk="${i}">🎬 召唤小队互动课堂</button><button class="btn small ghost" data-say="${i}">🔊 听教官讲</button>${r.q.tts ? `<button class="btn small ghost" data-en="${i}">🔤 读英语</button>` : ''}${!r.ok ? `<button class="btn small ghost" data-override="${i}" style="color:#d97706">🛠️ 判错了？家长改判</button>` : ''}</div>

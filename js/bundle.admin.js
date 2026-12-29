@@ -2698,6 +2698,242 @@ BANK.science = {
 })();
 
 ;
+/* === js\bank\exam_fill_bank.js === */
+/*
+ * 小学 1~6 年级全科【填空题】大题库（对标黄冈小状元 / 53天天练 / 实验班提优 / 名校期末考卷）
+ * 覆盖 7 大出版社标签，严格标注年级区间 minG ~ maxG
+ */
+(function () {
+  window.MEGA_EXAM_ITEMS = window.MEGA_EXAM_ITEMS || [];
+  function addFill(sub, pub, minG, maxG, q, a, e, source) {
+    window.MEGA_EXAM_ITEMS.push({
+      sub: sub, pub: pub, minG: minG, maxG: maxG,
+      t: 'i', kind: 'fill', q: q, a: Array.isArray(a) ? a : [a], e: e, source: source || '期末填空专练'
+    });
+  }
+
+  // ==================== 语文填空题（古诗默写 / 成语 / 课文 / 常识） ====================
+  addFill('chinese','pep',1,1,'古诗默写：床前明月光，疑是地上（  ）。','霜','出自李白《静夜思》：床前明月光，疑是地上霜。','53天天练');
+  addFill('chinese','pep',1,1,'古诗默写：白毛浮绿水，红掌拨清（  ）。','波','出自骆宾王《咏鹅》：白毛浮绿水，红掌拨清波。','同步期末卷');
+  addFill('chinese','pep',1,1,'按课文填空：小鸡画竹叶，小狗画梅花，小鸭画枫叶，小马画（  ）。','月牙','出自《雪地里的小画家》。','黄冈小状元');
+  addFill('chinese','pep',1,2,'写出反义词：大对小，多对少，高对（  ）。',['矮','低'],'“高”的反义词可以是“矮”或“低”。','53天天练');
+  addFill('chinese','pep',1,2,'古诗默写：春眠不觉晓，处处闻啼（  ）。','鸟','出自孟浩然《春晓》。','同步期末卷');
+  addFill('chinese','pep',2,2,'古诗默写：飞流直下三千尺，疑是银河落（  ）。','九天','出自李白《望庐山瀑布》。','黄冈小状元');
+  addFill('chinese','pep',2,2,'古诗默写：欲穷千里目，更上一层（  ）。','楼','出自王之涣《登鹳雀楼》。','53天天练');
+  addFill('chinese','pep',2,2,'古诗默写：野火烧不尽，春风吹又（  ）。','生','出自白居易《赋得古原草送别》。','名校期末真题');
+  addFill('chinese','pep',2,3,'成语补全：井底之（  ）、坐井观天。','蛙','“井底之蛙”比喻见识短浅的人。','53天天练');
+  addFill('chinese','pep',2,3,'成语补全：画蛇添（  ）、自相矛盾。','足','“画蛇添足”比喻做了多余的事反而不恰当。','黄冈小状元');
+  addFill('chinese','pep',3,3,'古诗默写：停车坐爱枫林晚，（  ）红于二月花。','霜叶','出自杜牧《山行》。','黄冈小状元');
+  addFill('chinese','pep',3,3,'古诗默写：一年好景君须记，最是（  ）橘绿时。','橙黄','出自苏轼《赠刘景文》。','53天天练');
+  addFill('chinese','pep',3,3,'古诗默写：水光潋滟晴方好，山色空蒙（  ）。','雨亦奇','出自苏轼《饮湖上初晴后雨》。','名校期末真题');
+  addFill('chinese','pep',3,3,'古诗默写：两岸青山相对出，孤帆一片（  ）。','日边来','出自李白《望天门山》。','同步期末卷');
+  addFill('chinese','pep',3,3,'古诗默写：朝辞白帝彩云间，千里江陵（  ）。','一日还','出自李白《早发白帝城》。','黄冈名卷');
+  addFill('chinese','pep',3,4,'古诗默写：知有儿童挑促织，夜深篱落（  ）。','一灯明','出自叶绍翁《夜书所见》。','53天天练');
+  addFill('chinese','pep',3,4,'谚语补全：人心齐，（  ）。','泰山移','比喻团结力量大。','同步期末卷');
+  addFill('chinese','pep',3,4,'谚语补全：灯不拨不亮，（  ）。','理不辩不明','道理要经过辩论才会更清楚。','黄冈小状元');
+  addFill('chinese','pep',3,4,'文言文填空：群儿戏于庭，一儿登瓮，足跌（  ）水中。','没','出自《司马光》，“没”读 mò，沉没、淹没的意思。','实验班提优');
+  addFill('chinese','pep',4,4,'古诗默写：不识庐山真面目，只缘身在（  ）。','此山中','出自苏轼《题西林壁》，蕴含当局者迷的哲理。','黄冈小状元');
+  addFill('chinese','pep',4,4,'古诗默写：梅须逊雪三分白，雪却输梅（  ）。','一段香','出自卢钺《雪梅》，说明事物各有所长。','53天天练');
+  addFill('chinese','pep',4,4,'古诗默写：可怜九月初三夜，露似真珠月似（  ）。','弓','出自白居易《暮江吟》。','名校期末真题');
+  addFill('chinese','pep',4,4,'古诗默写：但使龙城飞将在，不教胡马度（  ）。','阴山','出自王昌龄《出塞》。','黄冈名卷');
+  addFill('chinese','pep',4,5,'古诗默写：莫愁前路无知己，天下谁人不识（  ）。','君','出自高适《别董大》。','53天天练');
+  addFill('chinese','pep',5,5,'古诗默写：明月松间照，清泉石上（  ）。','流','出自王维《山居秋暝》。','黄冈小状元');
+  addFill('chinese','pep',5,5,'古诗默写：月落乌啼霜满天，江枫渔火对（  ）。','愁眠','出自张继《枫桥夜泊》。','名校期末真题');
+  addFill('chinese','pep',5,5,'词句默写：风一更，雪一更，（  ）乡心梦不成。','聒碎','出自纳兰性德《长相思》。','实验班提优');
+  addFill('chinese','pep',5,5,'古诗默写：王师北定中原日，家祭无忘告（  ）。','乃翁','出自陆游《示儿》。','黄冈名卷');
+  addFill('chinese','pep',5,6,'名言补全：少年智则国智，少年强则（  ）。','国强','出自梁启超《少年中国说》。','53天天练');
+  addFill('chinese','pep',6,6,'古诗默写：红军不怕远征难，万水千山只（  ）。','等闲','出自毛泽东《七律·长征》。','黄冈小状元');
+  addFill('chinese','pep',6,6,'古诗默写：粉骨碎身浑不怕，要留（  ）在人间。','清白','出自于谦《石灰吟》。','名校期末真题');
+  addFill('chinese','pep',6,6,'文言文填空：善哉乎鼓琴，汤汤乎若（  ）。','流水','出自《伯牙鼓琴》，赞美琴声像奔腾的江河一样气势磅礴。','实验班提优');
+  addFill('chinese','bsd',2,3,'古诗默写：不知细叶谁裁出，二月春风似（  ）。','剪刀','出自贺知章《咏柳》。','北师大同步卷');
+  addFill('chinese','bsd',3,4,'名言填空：三人行，必有（  ）焉。','我师','出自《论语》。','北师大期末卷');
+  addFill('chinese','bsd',4,6,'古诗默写：千磨万击还坚劲，任尔东西（  ）风。','南北','出自郑燮《竹石》。','北师大期末卷');
+  addFill('chinese','sjb',2,3,'古诗默写：小荷才露尖尖角，早有（  ）立上头。','蜻蜓','出自杨万里《小池》。','苏教同步卷');
+  addFill('chinese','sjb',3,4,'古诗默写：独在异乡为异客，每逢佳节倍（  ）。','思亲','出自王维《九月九日忆山东兄弟》。','苏教期末卷');
+  addFill('chinese','sjb',5,6,'词句默写：但愿人长久，千里共（  ）。','婵娟','出自苏轼《水调歌头》。','苏教期末卷');
+  addFill('chinese','jj',2,3,'古诗默写：儿童散学归来早，忙趁东风放（  ）。','纸鸢','出自高鼎《村居》。','冀教同步卷');
+  addFill('chinese','jj',3,5,'古诗默写：海内存知己，天涯若（  ）。','比邻','出自王勃《送杜少府之任蜀州》。','冀教期末卷');
+  addFill('chinese','general',2,4,'成语补全：亡羊补（  ）、守株待兔。','牢','“亡羊补牢”比喻出了问题及时补救还不算晚。','黄冈小状元');
+  addFill('chinese','general',3,5,'成语补全：掩耳盗（  ）、刻舟求剑。','铃','“掩耳盗铃”比喻自己欺骗自己。','53天天练');
+  addFill('chinese','general',4,6,'名言补全：读书破万卷，下笔如（  ）。','有神','出自杜甫诗句，说明博览群书有助于写作。','名校期末真题');
+
+  // ==================== 数学填空题（概念 / 单位 / 易错计算 / 几何） ====================
+  addFill('math','pep',1,1,'在计数器上用 5 颗珠子拨出最大的两位数是（  ）。','50','5 颗珠子全放在十位上，组成最大两位数 50。','黄冈小状元');
+  addFill('math','pep',1,1,'在计数器上用 5 颗珠子拨出最小的两位数是（  ）。','14','十位至少放 1 颗珠子，其余 4 颗放个位，组成 14。','黄冈小状元');
+  addFill('math','pep',1,1,'17 里面有 1 个十和（  ）个一。','7','17 = 10 + 7，个位上是 7。','53天天练');
+  addFill('math','pep',1,2,'一根绳子长 15 米，第一次剪去 3 米，第二次剪去 4 米，绳子比原来短了（  ）米。','7','短了的长度就是剪去的总长度：3 + 4 = 7 米。','名校期末真题');
+  addFill('math','pep',2,2,'1 米 = （  ）厘米。','100','长度单位进率：1 米 = 100 厘米。','同步期末卷');
+  addFill('math','pep',2,2,'把 24 个苹果平均分给 6 个小朋友，每人分到（  ）个。','4','24 ÷ 6 = 4 个。','53天天练');
+  addFill('math','pep',2,3,'一个数除以 8，余数最大是（  ）。','7','余数必须严格小于除数，除数是 8，余数最大是 7。','黄冈小状元');
+  addFill('math','pep',3,3,'一个长方形的周长是 28 厘米，如果长和宽都增加 2 厘米，新周长增加（  ）厘米。','8','2 条长各增 2、2 条宽各增 2，共增加 2×2 + 2×2 = 8 厘米。','黄冈名卷');
+  addFill('math','pep',3,3,'3 千米 400 米 = （  ）米。','3400','3 千米 = 3000 米，3000 + 400 = 3400 米。','53天天练');
+  addFill('math','pep',3,3,'5 吨 = （  ）千克。','5000','1 吨 = 1000 千克，5 吨 = 5000 千克。','同步期末卷');
+  addFill('math','pep',3,4,'250 × 4 的积的末尾一共有（  ）个 0。','3','250 × 4 = 1000，末尾有 3 个 0。','黄冈小状元');
+  addFill('math','pep',3,4,'把一个正方形边长扩大到原来的 3 倍，它的周长扩大到原来的（  ）倍。','3','正方形周长 = 边长 × 4，边长扩大 3 倍，周长也扩大 3 倍。','实验班提优');
+  addFill('math','pep',4,4,'1 周角 = （  ）直角。','4','周角 360°，直角 90°，360 ÷ 90 = 4。','53天天练');
+  addFill('math','pep',4,4,'一个等腰三角形的顶角是 80°，它的一个底角是（  ）度。','50','(180° - 80°) ÷ 2 = 50°。','黄冈小状元');
+  addFill('math','pep',4,4,'把 3.05 的小数点向右移动两位，得到的数是（  ）。','305','小数点右移两位相当于乘 100，得 305。','名校期末真题');
+  addFill('math','pep',5,5,'一个三角形的底是 12 厘米，高是 5 厘米，它的面积是（  ）平方厘米。','30','三角形面积 = 底 × 高 ÷ 2 = 12 × 5 ÷ 2 = 30。','53天天练');
+  addFill('math','pep',5,5,'最小的质数是（  ），最小的合数是 4。','2','2 是最小的质数，也是唯一的偶质数。','黄冈名卷');
+  addFill('math','pep',5,6,'一根绳子第一次用去全长的 1/3，第二次用去余下的 1/3，两次共用去全长的（  ）。','5/9','第一次 1/3，余下 2/3，第二次 2/3 × 1/3 = 2/9，共 1/3 + 2/9 = 5/9。','实验班提优');
+  addFill('math','pep',6,6,'用圆规画一个直径是 10 厘米的圆，圆规两脚间的距离应是（  ）厘米。','5','圆规两脚间的距离是半径：10 ÷ 2 = 5 厘米。','黄冈小状元');
+  addFill('math','pep',6,6,'3/4 化成百分数是（  ）%。','75','3 ÷ 4 = 0.75 = 75%。','名校期末真题');
+  addFill('math','bsd',2,3,'计算 50 - 6 × 7 的结果是（  ）。','8','先算乘法 6 × 7 = 42，再算 50 - 42 = 8。','北师大同步卷');
+  addFill('math','bsd',3,4,'平年全年有（  ）天，闰年全年有 366 天。','365','平年 2 月 28 天，全年 365 天。','北师大期末卷');
+  addFill('math','bsd',4,5,'4 和 6 的最小公倍数是（  ）。','12','4 的倍数：4,8,12；6 的倍数：6,12，最小公倍数是 12。','北师大期末卷');
+  addFill('math','sjb',3,4,'4 千克 = （  ）克。','4000','1 千克 = 1000 克。','苏教同步卷');
+  addFill('math','sjb',4,5,'2 升 = （  ）毫升。','2000','1 升 = 1000 毫升。','苏教期末卷');
+  addFill('math','jj',3,4,'一个正方形周长是 32 厘米，它的边长是（  ）厘米。','8','32 ÷ 4 = 8 厘米。','冀教同步卷');
+  addFill('math','jj',5,6,'把 25 克糖放入 75 克水中，糖水的含糖率是（  ）%。','25','25 ÷ (25 + 75) = 25%。','冀教期末卷');
+  addFill('math','general',3,5,'一根木头锯成 6 段，每锯一次要 4 分钟，一共要（  ）分钟。','20','锯成 6 段需锯 5 次，5 × 4 = 20 分钟。','黄冈小状元');
+  addFill('math','general',4,6,'鸡兔同笼，共 12 个头、34 条腿，兔有（  ）只。','5','(34 - 12×2) ÷ 2 = 5 只兔。','实验班提优');
+
+  // ==================== 英语填空题（语法 / 时态 / 单词拼写 / 介词） ====================
+  addFill('english','pep',3,3,'用 a 或 an 填空：I have (  ) apple.','an','apple 以元音音素开头，前面用 an。','53天天练');
+  addFill('english','pep',3,4,'用 am / is / are 填空：She (  ) my good friend.','is','主语 She 是第三人称单数，配 is。','黄冈小状元');
+  addFill('english','pep',3,4,'用 am / is / are 填空：They (  ) in the classroom.','are','主语 They 是复数，配 are。','同步期末卷');
+  addFill('english','pep',4,5,'用所给词正确形式填空：Look! The children are (  ) (play) games on the playground.','playing','Look! 提示现在进行时，be + 动词-ing：playing。','名校期末真题');
+  addFill('english','pep',4,5,'用 be 动词填空：There (  ) a clock and two books on the desk.','is','There be 句型遵循就近原则，靠近单数 a clock 用 is。','黄冈小状元');
+  addFill('english','pep',5,6,'用形容词最高级填空：Winter is the (  ) (cold) season of a year.','coldest','the + 形容词最高级：cold → coldest。','实验班提优');
+  addFill('english','pep',5,6,'用过去式填空：We (  ) (go) to the zoo yesterday.','went','yesterday 提示一般过去时，go 的过去式是 went。','名校期末真题');
+  addFill('english','wys',3,4,'写出英文数字：five + four = (  ).','nine','5 + 4 = 9 (nine)。','外研社同步卷');
+  addFill('english','wys',4,5,'用所给词填空：Daming (  ) (like) playing football very much.','likes','一般现在时，主语 Daming 是三单，动词加 s：likes。','外研社期末卷');
+  addFill('english','wys',5,6,'用介词填空：I usually go to school (  ) foot.','on','步行固定搭配 on foot。','外研社期末卷');
+  addFill('english','sjb',3,4,'用介词填空：It is seven o\'clock. It is time (  ) breakfast.','for','It\'s time for + 名词（breakfast）。','译林同步卷');
+  addFill('english','sjb',4,5,'用复数填空：There are three (  ) (child) under the tree.','children','child 的不规则复数形式是 children。','译林期末卷');
+  addFill('english','sjb',5,6,'用比较级填空：My bag is (  ) (heavy) than yours.','heavier','heavy 变 y 为 i 加 er：heavier。','译林期末卷');
+  addFill('english','jj',3,4,'根据中文写单词：一周有七天，星期一是 (  )。',['Monday','monday'],'星期一 Monday（首字母大写）。','冀教同步卷');
+  addFill('english','jj',4,5,'用动词三单填空：Danny (  ) (get) up at 7:00 every morning.','gets','every morning 是一般现在时，三单配 gets。','冀教期末卷');
+  addFill('english','general',3,5,'用介词填空：Look (  ) the blackboard, please!','at','固定搭配 look at（看……）。','53天天练');
+  addFill('english','general',4,6,'用动词原形填空：Don\'t (  ) (talk) in the library.','talk','祈使句 Don\'t 后接动词原形 talk。','黄冈名卷');
+
+  // ==================== 科学填空题（实验现象 / 核心概念） ====================
+  addFill('science','es',2,3,'水在标准大气压下，加热到（  ）摄氏度时会沸腾。',['100','100℃'],'水沸腾的温度是 100℃，结冰温度是 0℃。','教科版期末卷');
+  addFill('science','es',3,4,'风向是指风吹来的方向。红旗向东飘，此时刮的是（  ）风。',['西','西风'],'风从西边吹来，红旗向东飘，所以是西风。','教科版期末卷');
+  addFill('science','es',3,4,'声音是由物体的（  ）产生的。','振动','一切发声体都在振动，振动停止发声停止。','黄冈小状元');
+  addFill('science','es',4,5,'像电灯这样自己能发光且正在发光的物体叫做（  ）。','光源','月亮和镜子只是反射光，不是光源。','教科版同步卷');
+  addFill('science','es',4,6,'昼夜交替现象主要是由于地球自西向东（  ）形成的。','自转','地球自转产生昼夜交替，公转产生四季变化。','名校期末真题');
+  addFill('science','es',5,6,'铁钉生锈生成了新物质铁锈，这种变化属于（  ）变化。',['化学','化学变化'],'有新物质生成的变化是化学变化。','实验班提优');
+  addFill('science','sjb',3,5,'植物叶片利用阳光、水和二氧化碳制造养料的过程叫（  ）作用。',['光合','光合作用'],'绿色植物通过光合作用制造有机物并释放氧气。','苏教期末卷');
+  addFill('science','pep',3,5,'磁铁磁力最强的两端叫做（  ）。','磁极','磁铁有南极(S)和北极(N)两个磁极。','人教科学卷');
+  addFill('science','jj',4,6,'太阳系八大行星中，距离太阳最近的行星是（  ）。','水星','顺序：水星、金星、地球、火星、木星、土星、天王星、海王星。','冀教期末卷');
+  addFill('science','general',3,5,'昆虫的身体分为头、胸、腹三部分，胸部一般长有（  ）对足。',['3','三'],'昆虫有 3 对足（6 条腿），蜘蛛有 8 条腿不是昆虫。','53天天练');
+})();
+
+;
+/* === js\bank\exam_reading_bank.js === */
+/*
+ * 小学 1~6 年级【阅读理解】专项大题库（语文短文阅读 + 英语短文阅读）
+ * 每道题自带完整 passage 短文 + 严格年级区间 minG~maxG + 出版社标签 + 教辅来源
+ */
+(function () {
+  window.MEGA_EXAM_ITEMS = window.MEGA_EXAM_ITEMS || [];
+  function addRead(sub, pub, minG, maxG, passage, q, opts, ansIdx, e, source) {
+    window.MEGA_EXAM_ITEMS.push({
+      sub: sub, pub: pub, minG: minG, maxG: maxG,
+      t: 'c', kind: 'reading', passage: passage, q: q, o: opts, a: opts[ansIdx], e: e, source: source || '阅读理解专练'
+    });
+  }
+
+  // ==================== 语文阅读理解（1~6 年级） ====================
+  var pCh1 = '春天来了，冰雪融化了，小草从泥土里探出嫩绿的小脑袋。柳树垂下长长的绿丝绦，在微风中轻轻摇摆。小燕子从南方飞回来了，叽叽喳喳地唱着欢快的歌，好像在说：“春天真美呀！”';
+  addRead('chinese','pep',1,2,pCh1,'短文中“小草从泥土里探出嫩绿的小脑袋”运用了什么修辞手法？',['拟人','比喻','夸张','反问'],0,'“探出小脑袋”赋予小草人的动作，是拟人手法。','53天天练');
+  addRead('chinese','pep',1,2,pCh1,'根据短文内容，是谁从南方飞回来唱歌了？',['小燕子','小黄鹂','布谷鸟','大雁'],0,'短文明确写道“小燕子从南方飞回来了”。','53天天练');
+
+  var pCh2 = '秋天的雨，有一盒五彩缤纷的颜料。你看，它把黄色给了银杏树，黄黄的叶子像一把把小扇子，扇哪扇哪，扇走了夏天的炎热。它把红色给了枫树，红红的枫叶像一枚枚邮票，飘哇飘哇，邮来了秋天的凉爽。';
+  addRead('chinese','pep',3,3,pCh2,'选段是围绕哪一句话（中心句）来写的？',['秋天的雨，有一盒五彩缤纷的颜料。','黄黄的叶子像一把把小扇子。','红红的枫叶像一枚枚邮票。','它把黄色给了银杏树。'],0,'第一句总起全段，后面用银杏叶和枫叶的颜色具体印证“五彩缤纷”。','黄冈小状元');
+  addRead('chinese','pep',3,3,pCh2,'作者把银杏树的叶子和枫树的叶子分别比作什么？',['小扇子和邮票','小船和蝴蝶','棉花和星星','钥匙和灯笼'],0,'文中清晰写出：银杏叶像“小扇子”，枫叶像“邮票”。','黄冈小状元');
+  addRead('chinese','pep',3,3,pCh2,'结合选段内容，“五彩缤纷”的意思最接近哪一项？',['颜色非常繁多而艳丽','只有五种颜色','颜色非常暗淡','味道很香甜'],0,'从黄色银杏、红色枫叶等可知，“五彩缤纷”形容色彩绚丽繁多。','名校期末真题');
+
+  var pCh3 = '西沙群岛一带海水五光十色，瑰丽无比：有深蓝的，淡青的，浅绿的，杏黄的。一块块，一条条，相互交错着。因为海底高低不平，有山崖，有峡谷，海水有深有浅，从海面看，色彩就不同了。';
+  addRead('chinese','pep',3,4,pCh3,'西沙群岛一带的海水为什么会呈现不同的颜色？',['因为海底高低不平，海水有深有浅','因为水里有很多彩色颜料','因为天空颜色一直在变','因为海里有很多鱼'],0,'文末用“因为……”直接交代了因果关系：海底高低不平，海水深浅不一。','53天天练');
+  addRead('chinese','pep',3,4,pCh3,'选段主要写出了西沙群岛海水的什么特点？',['五光十色、瑰丽无比','风平浪静','十分冰冷','非常浑浊'],0,'开头第一句直接点明海水“五光十色，瑰丽无比”的特点。','同步期末卷');
+
+  var pCh4 = '午后一点左右，从远处传来隆隆的响声，好像闷雷滚动。顿时人声鼎沸，有人告诉我们，潮来了！过了一会儿，响声越来越大，只见东边水天相接的地方出现了一条白线，人群又沸腾起来。那条白线很快地向我们移来，逐渐拉长，变粗，横贯江面。';
+  addRead('chinese','pep',4,4,pCh4,'选段是按照什么顺序来描写钱塘江大潮的？',['由远及近的时间与空间顺序','从上到下的顺序','从里到外的顺序','总分总顺序'],0,'从“远处闷雷”→“水天相接一条白线”→“很快移来、拉长变粗”，是典型的由远及近。','黄冈小状元');
+  addRead('chinese','pep',4,4,pCh4,'“顿时人声鼎沸”一句写出了观潮人群怎样的场面？',['人群喧闹沸腾、非常激动','人群鸦雀无声','人群全都散开了','人群感到害怕'],0,'“人声鼎沸”形容人声喧闹嘈杂，像锅里烧开的水一样沸腾。','名校期末真题');
+
+  var pCh5 = '父亲说：“花生的好处很多，有一样最可贵。它的果实埋在地里，不像桃子、石榴、苹果那样，把鲜红嫩绿的果实高高地挂在枝上，使人一见就生爱慕之心。你们看它矮矮地长在地上，等到成熟了，也不能立刻分辨出来它有没有果实，必须挖起来才知道。”';
+  addRead('chinese','pep',5,5,pCh5,'父亲把花生和桃子、石榴、苹果作对比，是为了突出花生的什么品质？',['朴实无华、默默奉献、不炫耀自己','味道比水果更甜','价格更便宜','长得更高大'],0,'通过对比，赞美花生把果实埋在土里、不图虚名、默默奉献的可贵品格。','实验班提优');
+  addRead('chinese','pep',5,5,pCh5,'《落花生》一文运用了哪种经典的写作手法？',['借物喻人','首尾倒叙','夸张讽刺','纯景物描写'],0,'借花生的特点比喻要做“有用的人，不要做只讲体面而对别人没有好处的人”。','黄冈名卷');
+
+  var pCh6 = '燕子去了，有再来的时候；杨柳枯了，有再青的时候；桃花谢了，有再开的时候。但是，聪明的，你告诉我，我们的日子为什么一去不复返呢？——是有人偷了他们吧：那是谁？又藏在何处呢？';
+  addRead('chinese','pep',6,6,pCh6,'选段开头连用三个结构相似的句子（燕子、杨柳、桃花），运用了什么修辞手法，有何作用？',['排比与对比，反衬时间一去不复返','比喻，描写春天美景','拟人，表达对春天的喜爱','夸张，形容植物生长快'],0,'用自然界周而复始的景物，反衬人类时光一去不复返的紧迫与惋惜。','实验班提优');
+  addRead('chinese','pep',6,6,pCh6,'这段文字出自现代著名散文家朱自清的哪篇名作？',['《匆匆》','《背影》','《春》','《荷塘月色》'],0,'出自朱自清散文《匆匆》，抒发对时光飞逝的感叹。','名校期末真题');
+
+  var pCh7 = '松鼠是一种漂亮的小动物，乖巧，驯良，很讨人喜欢。它们面容清秀，眼睛闪闪发光，身体矫健，四肢轻快。玲珑的小面孔，衬上一条帽缨形的美丽尾巴，显得格外漂亮。';
+  addRead('chinese','bsd',3,5,pCh7,'选段从哪几个方面描写了松鼠的外形特点？',['面容、眼睛、身体、四肢和尾巴','叫声和食物','冬眠和筑巢','奔跑速度和体重'],0,'文中依次描写了面容、眼睛、身体、四肢以及帽缨形的尾巴。','北师大期末卷');
+  addRead('chinese','sjb',3,5,pCh7,'选段第一句在全文或本段中起到了什么作用？',['总起全段，概括松鼠漂亮、乖巧、驯良的特点','承上启下','总结全文','设置悬念'],0,'首句总领全段，后面的具体描写都围绕“漂亮、讨人喜欢”展开。','苏教期末卷');
+
+  var pCh8 = '竹子虽然没有牡丹那样雍容华贵，也没有桂花那样十里飘香，但它四季常青，中空有节，宁折不弯。不管狂风暴雨怎样吹打，它始终挺直腰杆，傲然挺立。';
+  addRead('chinese','jj',4,6,pCh8,'短文赞美了竹子怎样的精神品格？',['虚心有节、刚正不阿、不畏艰难','色彩艳丽、香气扑鼻','娇嫩柔弱','只怕风雨'],0,'“中空有节”象征虚心有气节，“宁折不弯”象征坚韧刚直。','冀教期末卷');
+  addRead('chinese','general',3,5,pCh8,'文中提到牡丹和桂花，主要是为了运用什么手法来衬托竹子？',['对比衬托，突出竹子朴实坚韧的内在美','说明竹子不如牡丹好看','介绍三种植物的价格','说明作者不喜欢桂花'],0,'用牡丹的华贵、桂花的香气作对比，反衬竹子不慕虚华、坚贞不屈的高尚品格。','黄冈名卷');
+
+  // ==================== 英语短文阅读理解（3~6 年级） ====================
+  var pEn1 = 'Hello! My name is Lucy. I am nine years old. I have a cute cat. Its name is Mimi. Mimi is white and yellow. It has two big green eyes and a long tail. It likes fish very much. We often play together after school.';
+  addRead('english','pep',3,4,pEn1,'How old is Lucy?',['Nine years old.','Eight years old.','Ten years old.','Seven years old.'],0,'文中原句：I am nine years old.','53天天练');
+  addRead('english','pep',3,4,pEn1,'What colour is Mimi the cat?',['White and yellow.','Black and white.','Brown and red.','Only green.'],0,'文中原句：Mimi is white and yellow.','53天天练');
+  addRead('english','wys',3,4,pEn1,'What does Mimi like to eat?',['Fish.','Apples.','Bread.','Noodles.'],0,'文中原句：It likes fish very much.','外研社期末卷');
+
+  var pEn2 = 'Today is Sunday. It is sunny and warm. Mike and his family go to the zoo. They see many animals there. Look! The elephants are drinking water near the river. Two monkeys are climbing the tree. A cute panda is eating bamboo. Mike takes many photos. Everyone is very happy.';
+  addRead('english','pep',4,5,pEn2,'What is the weather like today?',['Sunny and warm.','Rainy and cold.','Windy and cool.','Snowy.'],0,'文中原句：It is sunny and warm.','黄冈小状元');
+  addRead('english','sjb',4,5,pEn2,'What are the monkeys doing?',['They are climbing the tree.','They are drinking water.','They are eating bamboo.','They are sleeping.'],0,'文中原句：Two monkeys are climbing the tree.','译林期末卷');
+  addRead('english','jj',4,5,pEn2,'Where do Mike and his family go on Sunday?',['To the zoo.','To the school.','To the library.','To the cinema.'],0,'文中原句：Mike and his family go to the zoo.','冀教期末卷');
+
+  var pEn3 = 'Tom is a 12-year-old boy. He is an English boy, but now he lives in Beijing with his parents because his father works here. Tom studies in a primary school from Monday to Friday. He likes sports very much. He can play football, basketball and ping-pong. Tomorrow is Saturday. In the morning, he is going to visit the Great Wall with his family. In the afternoon, he is going to read books in the library.';
+  addRead('english','pep',5,6,pEn3,'Why does Tom live in Beijing now?',['Because his father works here.','Because he was born in Beijing.','Because he likes Beijing food only.','Because he doesn\'t like England.'],0,'文中原句：because his father works here.','名校期末真题');
+  addRead('english','wys',5,6,pEn3,'What is Tom going to do on Saturday afternoon?',['Read books in the library.','Visit the Great Wall.','Go to school.','Play football at home.'],0,'文中原句：In the afternoon, he is going to read books in the library.','外研社期末卷');
+  addRead('english','sjb',5,6,pEn3,'Which statement is TRUE (正确的) according to the passage?',['Tom is from England and loves sports.','Tom is an American boy.','Tom goes to school on Saturday.','Tom can\'t play ping-pong.'],0,'Tom 是英国男孩（English boy），喜欢运动，周六不上学。','实验班提优');
+
+  var pEn4 = 'Hello, I am Sarah. I live in a new house. There is a big living room, a nice kitchen and three bedrooms. My bedroom is small, but it is clean and tidy. There is a desk, a bed and a clock in my room. On the desk, there are some storybooks and a computer. I love reading in my room.';
+  addRead('english','general',4,6,pEn4,'How many bedrooms are there in Sarah\'s new house?',['Three.','Two.','One.','Four.'],0,'文中原句：three bedrooms.','黄冈名卷');
+  addRead('english','general',4,6,pEn4,'What is on Sarah\'s desk?',['Some storybooks and a computer.','A bed and a clock.','A TV and a sofa.','Some apples and milk.'],0,'文中原句：On the desk, there are some storybooks and a computer.','53天天练');
+})();
+
+;
+/* === js\bank\exam_listening_bank.js === */
+/*
+ * 小学 1~6 年级【听力理解】专项大题库（英语听力对话/独白/听选答语 + 语文古诗/字词听辨）
+ * 每道题自带 listen 朗读文本 + listenLang ('en-US' / 'zh-CN')，学生端点击「🔊 听一听 / 🐢 慢速」直接播放！
+ */
+(function () {
+  window.MEGA_EXAM_ITEMS = window.MEGA_EXAM_ITEMS || [];
+  function addListen(sub, pub, minG, maxG, listenText, lang, q, opts, ansIdx, e, source) {
+    window.MEGA_EXAM_ITEMS.push({
+      sub: sub, pub: pub, minG: minG, maxG: maxG,
+      t: 'c', kind: 'listening', listen: listenText, listenLang: lang, tts: lang === 'en-US' ? listenText : null,
+      q: q, o: opts, a: opts[ansIdx], e: e, source: source || '期末听力专练'
+    });
+  }
+
+  // ==================== 英语听力理解（3~6 年级，全出版社） ====================
+  addListen('english','pep',3,3,'Good morning, Sarah! How are you?','en-US','🔊 听录音，选出最恰当的答语：',['Fine, thank you!','Goodbye!','My name is John.','I am nine.'],0,'录音问“早上好，你好吗？”，应回答 Fine, thank you!','53天天练');
+  addListen('english','pep',3,3,'Show me your red ruler and blue pencil.','en-US','🔊 听录音，小朋友需要拿出哪两样文具？',['红色尺子和蓝色铅笔','蓝色尺子和红色橡皮','绿色书包和黄色蜡笔','红色铅笔和白色纸'],0,'录音原文：red ruler（红色尺子）and blue pencil（蓝色铅笔）。','黄冈小状元');
+  addListen('english','pep',3,4,'Look at that panda! It is black and white. It is so cute.','en-US','🔊 听录音，录音中描述的是哪种动物？',['熊猫 (panda)','大象 (elephant)','老虎 (tiger)','猴子 (monkey)'],0,'录音原文提到了 panda，颜色是 black and white（黑白相间）。','同步期末卷');
+  addListen('english','wys',3,4,'Hello, I am Daming. I am ten years old. I have a yellow dog.','en-US','🔊 听录音，Daming 今年几岁了？',['10 岁','8 岁','9 岁','12 岁'],0,'录音原文：I am ten years old.（我十岁了）。','外研社期末卷');
+  addListen('english','wys',3,4,'Point to the door, please! Now open the window.','en-US','🔊 听录音，指令最后要求打开什么？',['窗户 (window)','门 (door)','书本 (book)','文具盒 (pencil box)'],0,'录音原文最后一句：Now open the window.（现在打开窗户）。','外研社同步卷');
+  addListen('english','sjb',3,4,'Would you like a hot dog? No, thank you. I would like an ice cream.','en-US','🔊 听录音，说话人想要吃什么？',['冰淇淋 (ice cream)','热狗 (hot dog)','蛋糕 (cake)','苹果派 (pie)'],0,'录音回答：No, thank you. I would like an ice cream.','译林同步卷');
+  addListen('english','jj',3,4,'My favourite colour is green. I like apples and bananas.','en-US','🔊 听录音，说话人最喜欢的颜色是什么？',['绿色 (green)','红色 (red)','黄色 (yellow)','蓝色 (blue)'],0,'录音原文：My favourite colour is green.','冀教同步卷');
+
+  addListen('english','pep',4,5,'What day is it today, Mike? It is Wednesday. We have PE and computer class.','en-US','🔊 听对话，今天是星期几？',['星期三 (Wednesday)','星期二 (Tuesday)','星期四 (Thursday)','星期五 (Friday)'],0,'对话原文：It is Wednesday.（今天是星期三）。','黄冈名卷');
+  addListen('english','pep',4,5,'What can you do, Amy? I can play the pipa. John can play basketball.','en-US','🔊 听对话，John 会做什么运动？',['打篮球 (play basketball)','弹琵琶 (play the pipa)','游泳 (swim)','踢足球 (play football)'],0,'录音原文：John can play basketball.','名校期末真题');
+  addListen('english','pep',4,5,'Where are my keys? Are they on the table? No, they are near the phone.','en-US','🔊 听对话，钥匙现在在哪里？',['在电话旁边 (near the phone)','在桌子上 (on the table)','在书包里 (in the bag)','在门后面 (behind the door)'],0,'录音原文：No, they are near the phone.','53天天练');
+  addListen('english','wys',4,6,'Tomorrow is Sunday. Sam is going to visit the zoo with his sister by bus.','en-US','🔊 听录音，Sam 明天打算乘什么交通工具去动物园？',['公交车 (by bus)','自行车 (by bike)','步行 (on foot)','火车 (by train)'],0,'录音原文：visit the zoo with his sister by bus.','外研社期末卷');
+  addListen('english','sjb',4,6,'What time do you get up, Liu Tao? I usually get up at six thirty in the morning.','en-US','🔊 听对话，刘涛通常早上几点起床？',['6:30','6:00','7:00','7:30'],0,'录音原文：at six thirty in the morning（早上六点半）。','译林期末卷');
+  addListen('english','jj',4,6,'How is the weather in Shijiazhuang today? It is windy and cool. Put on your coat.','en-US','🔊 听对话，今天石家庄的天气怎么样？',['多风且凉爽 (windy and cool)','晴朗炎热 (sunny and hot)','下雪寒冷 (snowy and cold)','下大雨 (rainy)'],0,'录音原文：It is windy and cool.','冀教期末卷');
+
+  addListen('english','pep',5,6,'Excuse me, where is the science museum? Go straight and turn left at the bookstore.','en-US','🔊 听指路对话，去科学博物馆应该在书店怎么转弯？',['向左转 (turn left)','向右转 (turn right)','直走不转弯','往回走'],0,'录音原文：Go straight and turn left at the bookstore.','实验班提优');
+  addListen('english','pep',5,6,'What did you do last weekend, Wu Binbin? I stayed at home and washed my clothes.','en-US','🔊 听对话，吴彬彬上周末做了什么？',['待在家里洗衣服','去公园放风筝','去图书馆看书','去爬山'],0,'录音原文：I stayed at home and washed my clothes.','名校期末真题');
+  addListen('english','general',5,6,'My mother is a teacher. She goes to work by subway every day because her school is far.','en-US','🔊 听独白，妈妈的职业和上班方式分别是？',['老师，乘地铁上班','医生，开车上班','护士，步行上班','警察，骑车上班'],0,'录音原文：a teacher ... goes to work by subway.','黄冈名卷');
+
+  // ==================== 语文听力 / 听辨专项（1~6 年级） ====================
+  addListen('chinese','pep',1,2,'鹅，鹅，鹅，曲项向天歌。白毛浮绿水，红掌拨清波。','zh-CN','🔊 听古诗朗读，这首诗的题目是哪一首？',['《咏鹅》','《画》','《静夜思》','《春晓》'],0,'这是唐代骆宾王七岁时写下的名作《咏鹅》。','同步听力卷');
+  addListen('chinese','pep',2,3,'听写词语：穿戴整齐、引人注目、一本正经。','zh-CN','🔊 听词语朗读，下面哪一组书写完全没有错别字？',['穿戴整齐、引人注目、一本正经','穿带整齐、引人注目、一本正经','穿戴整齐、引人住目、一本正经','穿戴整齐、引人注目、一本政经'],0,'“穿戴”用“戴”，“注目”是目光专注，“正经”是“正”。','黄冈小状元');
+  addListen('chinese','pep',3,4,'听古诗：远上寒山石径斜，白云生处有人家。','zh-CN','🔊 听这句古诗，它的后两句是什么？',['停车坐爱枫林晚，霜叶红于二月花。','一年好景君须记，最是橙黄橘绿时。','萧萧梧叶送寒声，江上秋风动客情。','两岸青山相对出，孤帆一片日边来。'],0,'出自唐代杜牧《山行》。','53天天练');
+  addListen('chinese','general',4,6,'听成语故事线索：战国时期，有个人在船上掉了宝剑，他在船舷上刻了一个记号，等船靠岸后再下水找剑。','zh-CN','🔊 听故事描述，这说的是哪个成语？',['刻舟求剑','画蛇添足','掩耳盗铃','守株待兔'],0,'“刻舟求剑”比喻拘泥成法、不知变通。','名校期末真题');
+})();
+
+;
 /* === js\bank\multi_pub_bank.js === */
 /*
  * 多出版社教材标签大题库（含人教/统编、北师大、苏教、外研社、教科版及全国名校通用考纲）
@@ -2947,22 +3183,50 @@ BANK.science = {
     var arr = mergedRaw(sub);
     grade = Number(grade) || 3;
     var exact = [], general = [], others = [];
+    var pushByPub = function (pCode, qObj) {
+      if (pCode === pubCode) exact.push(qObj);
+      else if (pCode === 'general') general.push(qObj);
+      else others.push(qObj);
+    };
     for (var i = 0; i < arr.length; i++) {
       var it = arr[i];
-      // 严格按孩子当前年级区间过滤，绝不出现跨年级过难或过易的题！
       if (grade < it[1] || grade > it[2]) continue;
-      var qObj = {
+      pushByPub(it[0], {
         pub: it[0],
         pubLabel: pubShort(it[0]),
         minG: it[1],
         maxG: it[2],
         gradeLabel: it[1] === it[2] ? (it[1] + '年级') : (it[1] + '~' + it[2] + '年级'),
         source: it[7] || '多版本教辅库',
+        kind: 'mcq',
         t: 'c', q: it[3], o: it[4].slice(), a: it[4][it[5]], aIdx: it[5], e: it[6]
+      });
+    }
+    // 合并填空题、阅读理解、听力理解等全考卷题型
+    var extras = window.MEGA_EXAM_ITEMS || [];
+    for (var j = 0; j < extras.length; j++) {
+      var ex = extras[j];
+      if (!ex || ex.sub !== sub) continue;
+      if (grade < ex.minG || grade > ex.maxG) continue;
+      var qObj2 = {
+        pub: ex.pub,
+        pubLabel: pubShort(ex.pub),
+        minG: ex.minG,
+        maxG: ex.maxG,
+        gradeLabel: ex.minG === ex.maxG ? (ex.minG + '年级') : (ex.minG + '~' + ex.maxG + '年级'),
+        source: ex.source || '期末真题',
+        kind: ex.kind || (ex.t === 'i' ? 'fill' : 'mcq'),
+        t: ex.t || 'c',
+        q: ex.q,
+        o: Array.isArray(ex.o) ? ex.o.slice() : undefined,
+        a: Array.isArray(ex.a) ? ex.a.slice() : ex.a,
+        e: ex.e || '',
+        passage: ex.passage || '',
+        listen: ex.listen || '',
+        listenLang: ex.listenLang || '',
+        tts: ex.tts || null
       };
-      if (it[0] === pubCode) exact.push(qObj);
-      else if (it[0] === 'general') general.push(qObj);
-      else others.push(qObj);
+      pushByPub(ex.pub, qObj2);
     }
     return { exact: exact, general: general, others: others };
   }
@@ -2992,6 +3256,7 @@ BANK.science = {
           grade: it[1] === it[2] ? (it[1] + '年级') : (it[1] + '~' + it[2] + '年级'),
           source: it[7] || '多版本拓展库',
           unit: (it[7] || '多版本拓展库') + ' · ' + (it[1] === it[2] ? (it[1] + '年级') : (it[1] + '~' + it[2] + '年级')),
+          kind: 'mcq',
           t: 'c',
           q: it[3],
           o: it[4].slice(),
@@ -2999,6 +3264,32 @@ BANK.science = {
           e: it[6] || ''
         });
       }
+    }
+    // 1.5 全考卷专项题型（填空 / 阅读理解 / 听力理解）
+    var examExtras = window.MEGA_EXAM_ITEMS || [];
+    for (var ei = 0; ei < examExtras.length; ei++) {
+      var ex = examExtras[ei];
+      if (!ex || !ex.q) continue;
+      var ansText = Array.isArray(ex.a) ? ex.a.join(' / ') : String(ex.a !== undefined ? ex.a : '');
+      out.push({
+        pub: ex.pub,
+        pubLabel: pubShort(ex.pub),
+        sub: ex.sub,
+        subLabel: subLabels[ex.sub] || ex.sub,
+        minG: ex.minG,
+        maxG: ex.maxG,
+        grade: ex.minG === ex.maxG ? (ex.minG + '年级') : (ex.minG + '~' + ex.maxG + '年级'),
+        source: ex.source || '期末真题',
+        unit: ex.source || '期末真题',
+        kind: ex.kind || (ex.t === 'i' ? 'fill' : 'mcq'),
+        t: ex.t || 'c',
+        q: ex.q,
+        o: Array.isArray(ex.o) ? ex.o.slice() : [],
+        a: ansText,
+        e: ex.e || '',
+        passage: ex.passage || '',
+        listen: ex.listen || ''
+      });
     }
     // 2. 内置各学科教材同步单元题库
     if (window.BANK) {
@@ -3408,6 +3699,7 @@ BANK.science = {
       const candidates = [];
       const pushUnique = (item, pubLabelOverride) => {
         if (!item || !item.q || !Array.isArray(item.o) || item.o.length < 2) return;
+        if (item.passage || item.listen) return; // 大富翁仅用轻快单选题，长篇阅读/听力用于作业与考卷
         const k = String(item.q).trim();
         if (seenSet[k]) return;
         const ansVal = typeof item.a === 'number' ? item.a : (() => {
@@ -4822,6 +5114,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
   let bankPub = 'all';
   let bankSub = 'all';
   let bankGrade = 'all';
+  let bankKind = 'all';
   let bankKw = '';
   let bankLimit = 30;
 
@@ -5344,7 +5637,11 @@ ${lessonHint ? lessonHint + '\n' : ''}
                 const gn = Number(bankGrade);
                 if (gn < (q.minG || 1) || gn > (q.maxG || 6)) return false;
               }
-              if (kw && !((q.q || '').toLowerCase().includes(kw) || (q.a || '').toLowerCase().includes(kw) || (q.e || '').toLowerCase().includes(kw) || (q.unit || '').toLowerCase().includes(kw) || (q.source || '').toLowerCase().includes(kw))) return false;
+              if (bankKind !== 'all') {
+                const k = q.kind || (q.t === 'i' ? 'fill' : (q.t === 'j' ? 'judge' : 'mcq'));
+                if (k !== bankKind) return false;
+              }
+              if (kw && !((q.q || '').toLowerCase().includes(kw) || (q.a || '').toLowerCase().includes(kw) || (q.e || '').toLowerCase().includes(kw) || (q.unit || '').toLowerCase().includes(kw) || (q.source || '').toLowerCase().includes(kw) || (q.passage || '').toLowerCase().includes(kw) || (q.listen || '').toLowerCase().includes(kw))) return false;
               return true;
             });
             const shown = filtered.slice(0, bankLimit);
@@ -5365,35 +5662,46 @@ ${lessonHint ? lessonHint + '\n' : ''}
                   }).join('')}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                  <select id="bankGradeSel" class="p-select" style="width:112px;height:40px;flex-shrink:0">
+                  <select id="bankGradeSel" class="p-select" style="width:104px;height:40px;flex-shrink:0">
                     <option value="all" ${bankGrade === 'all' ? 'selected' : ''}>全部年级</option>
                     ${[1,2,3,4,5,6].map(g => `<option value="${g}" ${String(bankGrade) === String(g) ? 'selected' : ''}>${g}年级</option>`).join('')}
                   </select>
-                  <select id="bankSubSel" class="p-select" style="width:112px;height:40px;flex-shrink:0">
+                  <select id="bankSubSel" class="p-select" style="width:104px;height:40px;flex-shrink:0">
                     <option value="all" ${bankSub === 'all' ? 'selected' : ''}>全部学科</option>
                     <option value="chinese" ${bankSub === 'chinese' ? 'selected' : ''}>语文</option>
                     <option value="math" ${bankSub === 'math' ? 'selected' : ''}>数学</option>
                     <option value="english" ${bankSub === 'english' ? 'selected' : ''}>英语</option>
                     <option value="science" ${bankSub === 'science' ? 'selected' : ''}>科学</option>
                   </select>
-                  <input type="text" id="bankSearchIn" class="p-input" style="flex:1;min-width:140px;height:40px" placeholder="搜索题干 / 黄冈 / 53 / 解析..." value="${esc(bankKw)}">
+                  <select id="bankKindSel" class="p-select" style="width:108px;height:40px;flex-shrink:0">
+                    <option value="all" ${bankKind === 'all' ? 'selected' : ''}>全部题型</option>
+                    <option value="mcq" ${bankKind === 'mcq' ? 'selected' : ''}>选择题</option>
+                    <option value="fill" ${bankKind === 'fill' ? 'selected' : ''}>填空题</option>
+                    <option value="reading" ${bankKind === 'reading' ? 'selected' : ''}>阅读理解</option>
+                    <option value="listening" ${bankKind === 'listening' ? 'selected' : ''}>听力题</option>
+                    <option value="judge" ${bankKind === 'judge' ? 'selected' : ''}>判断题</option>
+                  </select>
+                  <input type="text" id="bankSearchIn" class="p-input" style="flex:1;min-width:140px;height:40px" placeholder="搜索题干 / 短文 / 黄冈 / 53..." value="${esc(bankKw)}">
                 </div>
                 <div style="font-size:12px;color:#64748b">当前筛选命中 <b>${filtered.length}</b> 道题（显示前 ${shown.length} 道）</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:10px">
                 ${shown.length ? shown.map((q, idx) => {
                   const pc = pubColor[q.pub] || '#2563eb';
-                  const tMap = { c: '单选', j: '判断', i: '填空' };
+                  const kMap = { mcq: '选择题', fill: '填空题', reading: '📖 阅读理解', listening: '🔊 听力题', judge: '判断题' };
+                  const kKey = q.kind || (q.t === 'i' ? 'fill' : (q.t === 'j' ? 'judge' : 'mcq'));
                   return `<div class="p-card" style="padding:13px 14px;display:flex;flex-direction:column;gap:7px">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                         <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${pc}">${esc(q.pubLabel)}</span>
                         <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#b45309;background:#fef3c7">${esc(q.grade || '同步')}</span>
-                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#334155;background:#f1f5f9">${esc(q.subLabel)} · ${tMap[q.t] || '单选'}</span>
+                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#334155;background:#f1f5f9">${esc(q.subLabel)} · ${kMap[kKey] || '选择题'}</span>
                         ${q.source ? `<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;color:#1d4ed8;background:#eff6ff">${esc(q.source)}</span>` : ''}
                       </div>
                       <span style="font-size:11px;color:#94a3b8">#${idx + 1}</span>
                     </div>
+                    ${q.passage ? `<div style="font-size:12.5px;color:#334155;background:#f8fafc;border-left:3px solid #2563eb;padding:7px 10px;border-radius:8px;line-height:1.6;white-space:pre-wrap"><b>📖 阅读短文：</b>${esc(q.passage)}</div>` : ''}
+                    ${q.listen ? `<div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border-left:3px solid #0d9488;padding:7px 10px;border-radius:8px;line-height:1.5"><b>🔊 听力原文：</b>${esc(q.listen)}</div>` : ''}
                     <div style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.5">${esc(q.q)}</div>
                     ${q.o && q.o.length ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:2px">
                       ${q.o.map((opt, oi) => {
@@ -5479,6 +5787,11 @@ ${lessonHint ? lessonHint + '\n' : ''}
     };
     if ($('#bankSubSel')) $('#bankSubSel').onchange = () => {
       bankSub = $('#bankSubSel').value;
+      bankLimit = 30;
+      renderPanel();
+    };
+    if ($('#bankKindSel')) $('#bankKindSel').onchange = () => {
+      bankKind = $('#bankKindSel').value;
       bankLimit = 30;
       renderPanel();
     };

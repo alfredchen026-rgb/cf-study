@@ -304,6 +304,7 @@
       const candidates = [];
       const pushUnique = (item, pubLabelOverride) => {
         if (!item || !item.q || !Array.isArray(item.o) || item.o.length < 2) return;
+        if (item.passage || item.listen) return; // 大富翁仅用轻快单选题，长篇阅读/听力用于作业与考卷
         const k = String(item.q).trim();
         if (seenSet[k]) return;
         const ansVal = typeof item.a === 'number' ? item.a : (() => {

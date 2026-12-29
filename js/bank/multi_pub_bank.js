@@ -246,22 +246,50 @@
     var arr = mergedRaw(sub);
     grade = Number(grade) || 3;
     var exact = [], general = [], others = [];
+    var pushByPub = function (pCode, qObj) {
+      if (pCode === pubCode) exact.push(qObj);
+      else if (pCode === 'general') general.push(qObj);
+      else others.push(qObj);
+    };
     for (var i = 0; i < arr.length; i++) {
       var it = arr[i];
-      // 严格按孩子当前年级区间过滤，绝不出现跨年级过难或过易的题！
       if (grade < it[1] || grade > it[2]) continue;
-      var qObj = {
+      pushByPub(it[0], {
         pub: it[0],
         pubLabel: pubShort(it[0]),
         minG: it[1],
         maxG: it[2],
         gradeLabel: it[1] === it[2] ? (it[1] + '年级') : (it[1] + '~' + it[2] + '年级'),
         source: it[7] || '多版本教辅库',
+        kind: 'mcq',
         t: 'c', q: it[3], o: it[4].slice(), a: it[4][it[5]], aIdx: it[5], e: it[6]
+      });
+    }
+    // 合并填空题、阅读理解、听力理解等全考卷题型
+    var extras = window.MEGA_EXAM_ITEMS || [];
+    for (var j = 0; j < extras.length; j++) {
+      var ex = extras[j];
+      if (!ex || ex.sub !== sub) continue;
+      if (grade < ex.minG || grade > ex.maxG) continue;
+      var qObj2 = {
+        pub: ex.pub,
+        pubLabel: pubShort(ex.pub),
+        minG: ex.minG,
+        maxG: ex.maxG,
+        gradeLabel: ex.minG === ex.maxG ? (ex.minG + '年级') : (ex.minG + '~' + ex.maxG + '年级'),
+        source: ex.source || '期末真题',
+        kind: ex.kind || (ex.t === 'i' ? 'fill' : 'mcq'),
+        t: ex.t || 'c',
+        q: ex.q,
+        o: Array.isArray(ex.o) ? ex.o.slice() : undefined,
+        a: Array.isArray(ex.a) ? ex.a.slice() : ex.a,
+        e: ex.e || '',
+        passage: ex.passage || '',
+        listen: ex.listen || '',
+        listenLang: ex.listenLang || '',
+        tts: ex.tts || null
       };
-      if (it[0] === pubCode) exact.push(qObj);
-      else if (it[0] === 'general') general.push(qObj);
-      else others.push(qObj);
+      pushByPub(ex.pub, qObj2);
     }
     return { exact: exact, general: general, others: others };
   }
@@ -291,6 +319,7 @@
           grade: it[1] === it[2] ? (it[1] + '年级') : (it[1] + '~' + it[2] + '年级'),
           source: it[7] || '多版本拓展库',
           unit: (it[7] || '多版本拓展库') + ' · ' + (it[1] === it[2] ? (it[1] + '年级') : (it[1] + '~' + it[2] + '年级')),
+          kind: 'mcq',
           t: 'c',
           q: it[3],
           o: it[4].slice(),
@@ -298,6 +327,32 @@
           e: it[6] || ''
         });
       }
+    }
+    // 1.5 全考卷专项题型（填空 / 阅读理解 / 听力理解）
+    var examExtras = window.MEGA_EXAM_ITEMS || [];
+    for (var ei = 0; ei < examExtras.length; ei++) {
+      var ex = examExtras[ei];
+      if (!ex || !ex.q) continue;
+      var ansText = Array.isArray(ex.a) ? ex.a.join(' / ') : String(ex.a !== undefined ? ex.a : '');
+      out.push({
+        pub: ex.pub,
+        pubLabel: pubShort(ex.pub),
+        sub: ex.sub,
+        subLabel: subLabels[ex.sub] || ex.sub,
+        minG: ex.minG,
+        maxG: ex.maxG,
+        grade: ex.minG === ex.maxG ? (ex.minG + '年级') : (ex.minG + '~' + ex.maxG + '年级'),
+        source: ex.source || '期末真题',
+        unit: ex.source || '期末真题',
+        kind: ex.kind || (ex.t === 'i' ? 'fill' : 'mcq'),
+        t: ex.t || 'c',
+        q: ex.q,
+        o: Array.isArray(ex.o) ? ex.o.slice() : [],
+        a: ansText,
+        e: ex.e || '',
+        passage: ex.passage || '',
+        listen: ex.listen || ''
+      });
     }
     // 2. 内置各学科教材同步单元题库
     if (window.BANK) {

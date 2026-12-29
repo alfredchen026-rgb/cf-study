@@ -14,6 +14,7 @@
   let bankPub = 'all';
   let bankSub = 'all';
   let bankGrade = 'all';
+  let bankKind = 'all';
   let bankKw = '';
   let bankLimit = 30;
 
@@ -536,7 +537,11 @@
                 const gn = Number(bankGrade);
                 if (gn < (q.minG || 1) || gn > (q.maxG || 6)) return false;
               }
-              if (kw && !((q.q || '').toLowerCase().includes(kw) || (q.a || '').toLowerCase().includes(kw) || (q.e || '').toLowerCase().includes(kw) || (q.unit || '').toLowerCase().includes(kw) || (q.source || '').toLowerCase().includes(kw))) return false;
+              if (bankKind !== 'all') {
+                const k = q.kind || (q.t === 'i' ? 'fill' : (q.t === 'j' ? 'judge' : 'mcq'));
+                if (k !== bankKind) return false;
+              }
+              if (kw && !((q.q || '').toLowerCase().includes(kw) || (q.a || '').toLowerCase().includes(kw) || (q.e || '').toLowerCase().includes(kw) || (q.unit || '').toLowerCase().includes(kw) || (q.source || '').toLowerCase().includes(kw) || (q.passage || '').toLowerCase().includes(kw) || (q.listen || '').toLowerCase().includes(kw))) return false;
               return true;
             });
             const shown = filtered.slice(0, bankLimit);
@@ -557,35 +562,46 @@
                   }).join('')}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-                  <select id="bankGradeSel" class="p-select" style="width:112px;height:40px;flex-shrink:0">
+                  <select id="bankGradeSel" class="p-select" style="width:104px;height:40px;flex-shrink:0">
                     <option value="all" ${bankGrade === 'all' ? 'selected' : ''}>全部年级</option>
                     ${[1,2,3,4,5,6].map(g => `<option value="${g}" ${String(bankGrade) === String(g) ? 'selected' : ''}>${g}年级</option>`).join('')}
                   </select>
-                  <select id="bankSubSel" class="p-select" style="width:112px;height:40px;flex-shrink:0">
+                  <select id="bankSubSel" class="p-select" style="width:104px;height:40px;flex-shrink:0">
                     <option value="all" ${bankSub === 'all' ? 'selected' : ''}>全部学科</option>
                     <option value="chinese" ${bankSub === 'chinese' ? 'selected' : ''}>语文</option>
                     <option value="math" ${bankSub === 'math' ? 'selected' : ''}>数学</option>
                     <option value="english" ${bankSub === 'english' ? 'selected' : ''}>英语</option>
                     <option value="science" ${bankSub === 'science' ? 'selected' : ''}>科学</option>
                   </select>
-                  <input type="text" id="bankSearchIn" class="p-input" style="flex:1;min-width:140px;height:40px" placeholder="搜索题干 / 黄冈 / 53 / 解析..." value="${esc(bankKw)}">
+                  <select id="bankKindSel" class="p-select" style="width:108px;height:40px;flex-shrink:0">
+                    <option value="all" ${bankKind === 'all' ? 'selected' : ''}>全部题型</option>
+                    <option value="mcq" ${bankKind === 'mcq' ? 'selected' : ''}>选择题</option>
+                    <option value="fill" ${bankKind === 'fill' ? 'selected' : ''}>填空题</option>
+                    <option value="reading" ${bankKind === 'reading' ? 'selected' : ''}>阅读理解</option>
+                    <option value="listening" ${bankKind === 'listening' ? 'selected' : ''}>听力题</option>
+                    <option value="judge" ${bankKind === 'judge' ? 'selected' : ''}>判断题</option>
+                  </select>
+                  <input type="text" id="bankSearchIn" class="p-input" style="flex:1;min-width:140px;height:40px" placeholder="搜索题干 / 短文 / 黄冈 / 53..." value="${esc(bankKw)}">
                 </div>
                 <div style="font-size:12px;color:#64748b">当前筛选命中 <b>${filtered.length}</b> 道题（显示前 ${shown.length} 道）</div>
               </div>
               <div style="display:flex;flex-direction:column;gap:10px">
                 ${shown.length ? shown.map((q, idx) => {
                   const pc = pubColor[q.pub] || '#2563eb';
-                  const tMap = { c: '单选', j: '判断', i: '填空' };
+                  const kMap = { mcq: '选择题', fill: '填空题', reading: '📖 阅读理解', listening: '🔊 听力题', judge: '判断题' };
+                  const kKey = q.kind || (q.t === 'i' ? 'fill' : (q.t === 'j' ? 'judge' : 'mcq'));
                   return `<div class="p-card" style="padding:13px 14px;display:flex;flex-direction:column;gap:7px">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                         <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${pc}">${esc(q.pubLabel)}</span>
                         <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#b45309;background:#fef3c7">${esc(q.grade || '同步')}</span>
-                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#334155;background:#f1f5f9">${esc(q.subLabel)} · ${tMap[q.t] || '单选'}</span>
+                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#334155;background:#f1f5f9">${esc(q.subLabel)} · ${kMap[kKey] || '选择题'}</span>
                         ${q.source ? `<span style="display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;color:#1d4ed8;background:#eff6ff">${esc(q.source)}</span>` : ''}
                       </div>
                       <span style="font-size:11px;color:#94a3b8">#${idx + 1}</span>
                     </div>
+                    ${q.passage ? `<div style="font-size:12.5px;color:#334155;background:#f8fafc;border-left:3px solid #2563eb;padding:7px 10px;border-radius:8px;line-height:1.6;white-space:pre-wrap"><b>📖 阅读短文：</b>${esc(q.passage)}</div>` : ''}
+                    ${q.listen ? `<div style="font-size:12.5px;color:#0f766e;background:#f0fdfa;border-left:3px solid #0d9488;padding:7px 10px;border-radius:8px;line-height:1.5"><b>🔊 听力原文：</b>${esc(q.listen)}</div>` : ''}
                     <div style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.5">${esc(q.q)}</div>
                     ${q.o && q.o.length ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:2px">
                       ${q.o.map((opt, oi) => {
@@ -671,6 +687,11 @@
     };
     if ($('#bankSubSel')) $('#bankSubSel').onchange = () => {
       bankSub = $('#bankSubSel').value;
+      bankLimit = 30;
+      renderPanel();
+    };
+    if ($('#bankKindSel')) $('#bankKindSel').onchange = () => {
+      bankKind = $('#bankKindSel').value;
       bankLimit = 30;
       renderPanel();
     };
