@@ -639,7 +639,8 @@
       <div class="card" style="margin-top:12px">
         <div class="row space"><b>🎖️ ${Course.semester().label}军衔：${lv.name}（本学期战功 ${fmt(lv.seasonPts)} 分）</b><span class="muted">${lv.next ? '距离晋升 ' + lv.next[1] + ' 还差 ' + fmt(lv.next[0] - lv.seasonPts) + ' 分' : '已晋升本学期最高军衔！'}</span></div>
         <div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div>
-      </div>`;
+      </div>
+      ${window.WeekendMonopoly ? WeekendMonopoly.renderBannerHtml() : ''}`;
     v.querySelectorAll('[data-pick-child]').forEach(b => b.onclick = async () => {
       UI.toast('🔄 正在切换孩子档案...');
       await Store.switchChild(b.dataset.pickChild);
@@ -657,6 +658,7 @@
         }, '扫家长二维码绑定');
       };
     }
+    if ($('#openWeekendMonoBtn')) $('#openWeekendMonoBtn').onclick = () => go('monopoly');
     $('#heroSwitch').onclick = () => UI.chooseAvatar();
 
     const pinMeta = {
@@ -1720,6 +1722,11 @@
       const qs = list.filter(m => s === 'all' || m.subject === s).map(m => Object.assign({}, m, { id: Store.uid(), o: m.o ? shuffle(m.o) : m.o }));
       startQuiz({ mode: 'mistake', subject: s === 'all' ? qs[0].subject : s, title: '错题排雷行动', questions: qs });
     });
+  };
+
+  routes.monopoly = v => {
+    if (window.WeekendMonopoly) WeekendMonopoly.render(v);
+    else v.innerHTML = '<div class="card">周末大富翁副本加载中…</div>';
   };
 
   /* ================= 赏金与军衔（积分中心） ================= */

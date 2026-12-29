@@ -976,3 +976,44 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 }
 /* 隐藏免费托管平台注入的悬浮广告角标（老 iPad 上点不掉会遮挡底部导航） */
 #nl-badge-frame, #nl-hud-frame, iframe[id^="nl-"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }
+
+
+/* ===== 周末专属副本：动物王国大富翁（纯 Flex 布局，100% 兼容 iPad 4 iOS 10.3.4） ===== */
+.mono-banner { margin-top: 12px; border: 1px solid #cbd5e1; background: linear-gradient(135deg, #f8fafc, #eff6ff); }
+.mono-banner.open { border: 1px solid #f59e0b; background: linear-gradient(135deg, #fffdf5, #fef3c7); }
+.mono-hero { background: linear-gradient(135deg, #1e293b, #1d4ed8); color: #fff; border-radius: 16px; padding: 18px 16px; box-shadow: 0 8px 22px rgba(29, 78, 216, 0.22); }
+.mono-hero h1 { margin: 8px 0 6px; font-size: 22px; color: #fff; }
+.mono-hero-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.18); color: #fef08a; }
+.mono-hero-sub { font-size: 13px; color: rgba(255, 255, 255, 0.88); line-height: 1.5; }
+.mono-hero-timer { margin-top: 10px; display: inline-block; padding: 5px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.42); font-size: 12.5px; font-weight: 700; color: #fde68a; }
+.mono-pieces { display: flex; flex-wrap: wrap; margin: -4px; }
+.mono-piece { width: 92px; padding: 8px 6px; margin: 4px; border-radius: 12px; border: 1px solid #cbd5e1; background: #f8fafc; text-align: center; cursor: pointer; font-family: inherit; }
+.mono-piece.on { border: 2px solid #2563eb; background: #eff6ff; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.18); }
+.mono-piece img { width: 46px; height: 46px; object-fit: contain; display: block; margin: 0 auto 4px; }
+.mono-piece .mp-name { font-size: 11.5px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mono-piece .mp-atk { font-size: 10.5px; color: #2563eb; font-weight: 600; margin-top: 2px; }
+.mono-players { display: flex; flex-wrap: wrap; margin: -4px -4px 10px -4px; }
+.mono-pcard { flex: 1; min-width: 130px; margin: 4px; padding: 8px 10px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
+.mono-pcard.active { background: #eff6ff; border-color: #2563eb; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16); }
+.mono-pname { font-size: 13px; font-weight: 700; color: #0f172a; display: flex; align-items: center; }
+.mono-pava { width: 22px; height: 22px; object-fit: contain; margin-right: 4px; }
+.mono-pcoins { font-size: 12px; color: #64748b; margin-top: 3px; font-weight: 600; }
+.mono-board { background: linear-gradient(160deg, #e0f2fe, #dcfce7); border: 2px solid #93c5fd; border-radius: 16px; padding: 6px; }
+.mono-row { display: flex; }
+.mono-slot { width: 20%; padding: 3px; box-sizing: border-box; }
+.mono-mid { display: flex; align-items: stretch; }
+.mono-side-col { width: 20%; display: flex; flex-direction: column; padding: 0 3px; box-sizing: border-box; }
+.mono-side-col .mono-cell { margin: 3px 0; }
+.mono-cell { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 4px; min-height: 66px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box; }
+.mono-c-ico { font-size: 18px; line-height: 1.1; }
+.mono-c-name { font-size: 11px; font-weight: 700; color: #1e293b; line-height: 1.2; margin: 2px 0; }
+.mono-c-toks { display: flex; justify-content: center; flex-wrap: wrap; min-height: 20px; }
+.mono-tok-img { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #2563eb; background: #fff; object-fit: contain; margin: 1px; }
+.mono-tok-ico { width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 12px; line-height: 20px; text-align: center; margin: 1px; display: inline-block; }
+.mono-center { width: 60%; padding: 10px 8px; margin: 3px; border-radius: 14px; background: rgba(255, 255, 255, 0.92); border: 1px solid #bfdbfe; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
+.mono-round { font-size: 12px; font-weight: 700; color: #2563eb; background: #eff6ff; padding: 2px 10px; border-radius: 999px; margin-bottom: 6px; }
+.mono-dice-box { font-size: 24px; font-weight: 900; color: #0f172a; margin-bottom: 6px; }
+.mono-log { font-size: 12.5px; color: #334155; line-height: 1.45; margin-bottom: 10px; min-height: 36px; }
+.mono-act { display: flex; justify-content: center; flex-wrap: wrap; }
+.mono-opts { display: flex; flex-wrap: wrap; margin: -4px; }
+.mono-opt-btn { flex: 1; min-width: 45%; margin: 4px; text-align: left; }
