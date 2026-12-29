@@ -170,27 +170,42 @@
   }
 
   const QB = {
-    /** 生成某单元 n 道题（严格不重复！） */
+    /** 生成某单元 n 道题（全局融合多出版社+黄冈/53大题库，严格按当前年级+出版社匹配，绝不重复！） */
     make(subject, unitId, n, globalSeen) {
       const seen = globalSeen || new Set();
       const out = [];
+      const curGrade = Course.grade();
+      const curPub = Course.publisherFor(subject);
 
-      // 静态题库（语文、科学）：先从本单元不重复抽取，不足时从同学期其他已学单元及公共经典题库补足，绝不重复！
+      // 从多出版社/黄冈/53大题库提取严格符合【当前年级】+【当前出版社/全国通用】的优质题池
+      const pubExact = [];
+      const pubGeneral = [];
+      if (window.MULTI_PUB_BANK && MULTI_PUB_BANK.getPool) {
+        const mp = MULTI_PUB_BANK.getPool(subject, curPub.code, curGrade);
+        shuffle(mp.exact || []).forEach(r => pubExact.push({ raw: r, uid: unitId }));
+        shuffle(mp.general || []).forEach(r => pubGeneral.push({ raw: r, uid: unitId }));
+      }
+      const pubPool = pubExact.concat(pubGeneral);
+
+      // 静态题库（语文、科学）：本单元同步题 + 同出版社/当前年级黄冈53真题库混合出题，绝不跨年级！
       if (subject === 'chinese' || subject === 'science') {
         const curPool = shuffle((BANK[subject][unitId] || []).map(r => ({ raw: r, uid: unitId })));
         const units = Course.subject(subject).units;
         const curIdx = units.findIndex(u => u.id === unitId);
         const fallbackUnits = shuffle(units.filter((u, i) => u.id !== unitId && i <= Math.max(curIdx, 0)));
         const extraPool = [];
+        // 优先混入同出版社 + 当前年级的黄冈/53/名校期末真题
+        pubPool.forEach(item => extraPool.push(item));
         fallbackUnits.forEach(u => (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })));
-        if (subject === 'chinese') (BANK.chineseCommon || []).forEach(r => extraPool.push({ raw: r, uid: unitId }));
-        // 如果还不够，从全册其余单元及同科综合题库补足，确保考卷题量充足不重复
-        units.forEach(u => { if (u.id !== unitId) (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })); });
-        if (subject === 'science') {
-          Object.keys(BANK.science).forEach(k => { if (k !== unitId) (BANK.science[k] || []).forEach(r => extraPool.push({ raw: r, uid: k })); });
+        if (subject === 'chinese' && curGrade >= 3 && curGrade <= 4) {
+          (BANK.chineseCommon || []).forEach(r => extraPool.push({ raw: r, uid: unitId }));
         }
+        // 只从本年级同册其余单元补足，绝不跨年级抓取其他年级的科学/语文题！
+        units.forEach(u => { if (u.id !== unitId) (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })); });
 
-        const combined = curPool.concat(shuffle(extraPool));
+        // 本单元约占 60%，同出版社同年级大题库约占 40%，让日常作业与考卷也能刷到黄冈/53/名校真题！
+        const unitQuota = Math.max(1, Math.ceil(n * 0.6));
+        const combined = curPool.slice(0, unitQuota).concat(pubPool.slice(0, Math.max(2, n - unitQuota)), curPool.slice(unitQuota), shuffle(extraPool));
         for (const item of combined) {
           if (out.length >= n) break;
           const key = item.raw.q + '|' + (item.raw.listen || '');
@@ -201,7 +216,16 @@
         return out;
       }
 
-      // 动态题库（数学、英语）：严格去重，绝不强行塞入重复题
+      // 动态题库（数学、英语）：约 35% 混入同年级同出版社的黄冈/53概念与语法单选，其余为动态同步题，严格去重！
+      const mpTarget = Math.min(pubPool.length, Math.max(1, Math.floor(n * 0.35)));
+      for (let i = 0; i < pubPool.length && out.length < mpTarget; i++) {
+        const r = pubPool[i].raw;
+        const key = r.q + '|' + (r.listen || '');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(finalize(r, subject, unitId));
+      }
+
       let tries = 0;
       const maxTries = Math.max(80, n * 25);
       while (out.length < n && tries < maxTries) {
@@ -213,7 +237,15 @@
         seen.add(key);
         out.push(finalize(r, subject, unitId));
       }
-      return out;
+      // 若仍不足 n 题，用剩余的同年级多版本大题库或年级定制动态数学题补齐
+      for (let j = mpTarget; j < pubPool.length && out.length < n; j++) {
+        const r2 = pubPool[j].raw;
+        const key2 = r2.q + '|' + (r2.listen || '');
+        if (seen.has(key2)) continue;
+        seen.add(key2);
+        out.push(finalize(r2, subject, unitId));
+      }
+      return shuffle(out);
     },
     /** 每日作业：当前单元为主，约 1/5 复习之前单元，严格不重复 */
     homework(subject, n) {
@@ -320,10 +352,10 @@
         if (candidates.length < 2) shuffle(mp2.others).forEach(x => pushUnique(x, x.pubLabel));
       }
 
-      // 4. 数学动态应用题保底（永不重复）
+      // 4. 严格按当前年级的数学动态应用题保底（永不重复）
       if (candidates.length === 0 && sub === 'math' && window.MULTI_PUB_BANK && MULTI_PUB_BANK.genDynamicMath) {
         for (let tries = 0; tries < 5; tries++) {
-          const dm = MULTI_PUB_BANK.genDynamicMath(pub.code);
+          const dm = MULTI_PUB_BANK.genDynamicMath(pub.code, grade);
           if (!seenSet[dm.q]) { pushUnique(dm, pub.name); break; }
         }
       }
