@@ -268,8 +268,8 @@
     var subKey = tile.subKey || ['chinese', 'math', 'english', 'science'][Math.floor(Math.random() * 4)];
     var pool = [];
     try {
-      if (window.Questions && Questions.homework) {
-        pool = Questions.homework(subKey, 10) || [];
+      if (window.QB && QB.homework) {
+        pool = QB.homework(subKey, 10) || [];
       }
     } catch (e) {}
     var valid = pool.filter(function (x) {
@@ -277,12 +277,12 @@
     });
     if (valid.length) {
       var pick = valid[Math.floor(Math.random() * valid.length)];
-      var ansStr = (window.Questions && Questions.answerText) ? Questions.answerText(pick) : pick.a;
+      var ansStr = (window.QB && QB.answerText) ? QB.answerText(pick) : pick.a;
       var ansIdx = pick.o.indexOf(ansStr);
       if (ansIdx < 0) {
-        var normAns = (window.Questions && Questions.normalize) ? Questions.normalize(ansStr) : String(ansStr || '').trim();
+        var normAns = (window.QB && QB.normalize) ? QB.normalize(ansStr) : String(ansStr || '').trim();
         for (var oi = 0; oi < pick.o.length; oi++) {
-          var no = (window.Questions && Questions.normalize) ? Questions.normalize(pick.o[oi]) : String(pick.o[oi] || '').trim();
+          var no = (window.QB && QB.normalize) ? QB.normalize(pick.o[oi]) : String(pick.o[oi] || '').trim();
           if (no === normAns) { ansIdx = oi; break; }
         }
       }
@@ -428,12 +428,12 @@
         game.dicePopup.rolling = false;
         game.dicePopup.sub = '🎉 掷出了 ' + finalRoll + ' 点！准备起跳前进！';
         renderArena();
-        // 停顿 550ms 让孩子看清点数，再开始逐格跳跃动画
+        // 停顿 800ms 让孩子看清点数，再开始舒缓的逐格跳跃动画
         setTimeout(function () {
           if (!game) return;
           game.dicePopup = null;
           runHoppingAnimation(rolls);
-        }, 550);
+        }, 800);
       }
     }, 95);
   }
@@ -509,11 +509,11 @@
         if (!game) return;
         for (var j2 = 0; j2 < game.players.length; j2++) game.players[j2].hopping = false;
         if (stepDone >= maxSteps || someoneFinished) {
-          setTimeout(resolveLanding, 280);
+          setTimeout(resolveLanding, 520);
         } else {
           doOneHop();
         }
-      }, 340);
+      }, 580);
     };
     doOneHop();
   }
@@ -888,6 +888,11 @@
       '</div>' +
     '</div>';
 
+    // 记录重绘前的地图视口滚动位置，重绘后立刻原地恢复，彻底杜绝闪回左上角找原点！
+    var oldVp = document.getElementById('monoViewport');
+    var savedL = oldVp ? oldVp.scrollLeft : -1;
+    var savedT = oldVp ? oldVp.scrollTop : -1;
+
     container.innerHTML =
       '<div class="mono-arena">' +
         '<div class="mono-topbar">' +
@@ -905,6 +910,11 @@
         dockHtml +
         modalHtml +
       '</div>';
+
+    if (!overviewMode && savedL >= 0 && savedT >= 0) {
+      var newVp = document.getElementById('monoViewport');
+      if (newVp) { newVp.scrollLeft = savedL; newVp.scrollTop = savedT; }
+    }
 
     if (overviewMode) {
       var vp = document.getElementById('monoViewport');
