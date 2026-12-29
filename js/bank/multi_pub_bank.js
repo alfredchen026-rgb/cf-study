@@ -181,10 +181,119 @@
     return { exact: exact, general: general, others: others };
   }
 
+  function listAll() {
+    var out = [];
+    var subs = ['chinese', 'math', 'english', 'science'];
+    var subLabels = { chinese: '语文', math: '数学', english: '英语', science: '科学' };
+    // 1. 多出版社标签大题库
+    for (var s = 0; s < subs.length; s++) {
+      var sk = subs[s];
+      var arr = RAW[sk] || [];
+      for (var i = 0; i < arr.length; i++) {
+        var it = arr[i];
+        out.push({
+          pub: it[0],
+          pubLabel: pubShort(it[0]),
+          sub: sk,
+          subLabel: subLabels[sk],
+          grade: it[1] + '~' + it[2] + '年级',
+          unit: '多版本拓展库',
+          t: 'c',
+          q: it[3],
+          o: it[4].slice(),
+          a: it[4][it[5]],
+          e: it[6] || ''
+        });
+      }
+    }
+    // 2. 内置各学科教材同步单元题库
+    if (window.BANK) {
+      var defaultPub = { chinese: 'pep', math: 'pep', english: 'pep', science: 'es' };
+      var unitTitleMap = {};
+      if (window.CURRICULUM && CURRICULUM.grades) {
+        Object.keys(CURRICULUM.grades).forEach(function (gk) {
+          var gObj = CURRICULUM.grades[gk];
+          ['up', 'down'].forEach(function (sem) {
+            var sm = gObj && gObj.semesters && gObj.semesters[sem];
+            if (!sm || !sm.subjects) return;
+            subs.forEach(function (sk) {
+              var sj = sm.subjects[sk];
+              if (!sj || !sj.units) return;
+              sj.units.forEach(function (u) {
+                unitTitleMap[u.id] = (sm.label || (gk + '年级')) + ' · ' + u.title;
+              });
+            });
+          });
+        });
+      }
+      subs.forEach(function (sk) {
+        var bk = BANK[sk];
+        if (!bk || typeof bk !== 'object') return;
+        var pCode = defaultPub[sk] || 'pep';
+        Object.keys(bk).forEach(function (uid) {
+          var entry = bk[uid];
+          var list = [];
+          if (Array.isArray(entry)) {
+            list = entry;
+          } else if (typeof entry === 'function') {
+            try {
+              var sample = entry(2);
+              if (Array.isArray(sample)) list = sample;
+            } catch (e) {}
+          }
+          var uLabel = unitTitleMap[uid] || ('同步单元 ' + uid);
+          for (var j = 0; j < list.length; j++) {
+            var q = list[j];
+            if (!q || !q.q) continue;
+            var ansTxt = '';
+            if (q.t === 'j') ansTxt = q.a ? '正确（✓）' : '错误（✗）';
+            else if (Array.isArray(q.a)) ansTxt = q.a.join(' / ');
+            else if (typeof q.a === 'number' && Array.isArray(q.o)) ansTxt = q.o[q.a] || String(q.a);
+            else ansTxt = String(q.a !== undefined ? q.a : '');
+            out.push({
+              pub: pCode,
+              pubLabel: pubShort(pCode),
+              sub: sk,
+              subLabel: subLabels[sk],
+              grade: uLabel.split(' · ')[0] || '同步',
+              unit: uLabel,
+              t: q.t || 'c',
+              q: q.q,
+              o: Array.isArray(q.o) ? q.o.slice() : [],
+              a: ansTxt,
+              e: q.e || ''
+            });
+          }
+        });
+      });
+      if (Array.isArray(BANK.chineseCommon)) {
+        for (var ci = 0; ci < BANK.chineseCommon.length; ci++) {
+          var cq = BANK.chineseCommon[ci];
+          if (!cq || !cq.q) continue;
+          out.push({
+            pub: 'pep',
+            pubLabel: pubShort('pep'),
+            sub: 'chinese',
+            subLabel: '语文',
+            grade: '通用同步',
+            unit: '语文高频基础库',
+            t: cq.t || 'c',
+            q: cq.q,
+            o: Array.isArray(cq.o) ? cq.o.slice() : [],
+            a: Array.isArray(cq.a) ? cq.a.join(' / ') : String(cq.a !== undefined ? cq.a : ''),
+            e: cq.e || ''
+          });
+        }
+      }
+    }
+    return out;
+  }
+
   window.MULTI_PUB_BANK = {
     PUBLISHERS: PUBLISHERS,
     pubShort: pubShort,
     getPool: getPool,
-    genDynamicMath: genDynamicMath
+    genDynamicMath: genDynamicMath,
+    listAll: listAll
   };
 })();

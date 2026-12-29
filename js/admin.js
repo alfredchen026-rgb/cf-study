@@ -10,7 +10,11 @@
   let idleTimer = null;
   let ddImages = [];
   let tocImages = [];
-  let activeTab = 'hw'; // 'hw' | 'set' | 'pts'
+  let activeTab = 'hw'; // 'hw' | 'set' | 'bank' | 'pts'
+  let bankPub = 'all';
+  let bankSub = 'all';
+  let bankKw = '';
+  let bankLimit = 30;
 
   const ICO = {
     home: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
@@ -22,6 +26,7 @@
     spark:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>',
     navHw:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect width="6" height="4" x="9" y="3" rx="1"/><path d="m9 14 2 2 4-4"/></svg>',
     navSet:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+    navBank:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h6"/><path d="M8 11h8"/></svg>',
     navPts:'<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M9.5 9.5 12 12l2.5-2.5"/><path d="M9.5 13.5h5"/><path d="M12 12v4.5"/></svg>'
   };
 
@@ -505,7 +510,89 @@
           </details>
         </section>
 
-        <!-- ===== TAB 3: 赏金账 ===== -->
+        <!-- ===== TAB 3: 总题库（按出版社分类） ===== -->
+        <section id="tab-bank" class="${activeTab === 'bank' ? '' : 'hidden'}" style="display:flex;flex-direction:column;gap:14px">
+          ${(() => {
+            if (activeTab !== 'bank') return '';
+            const allQs = (window.MULTI_PUB_BANK && MULTI_PUB_BANK.listAll) ? MULTI_PUB_BANK.listAll() : [];
+            const pubs = [
+              { code: 'all', name: '全部出版社' },
+              { code: 'pep', name: '人教 / 统编版' },
+              { code: 'bsd', name: '北师大版' },
+              { code: 'sjb', name: '苏教版' },
+              { code: 'wys', name: '外研社版' },
+              { code: 'es',  name: '教科版' },
+              { code: 'jj',  name: '冀教版' },
+              { code: 'general', name: '全国通用考纲' }
+            ];
+            const pubCounts = { all: allQs.length };
+            allQs.forEach(q => { pubCounts[q.pub] = (pubCounts[q.pub] || 0) + 1; });
+            const kw = bankKw.trim().toLowerCase();
+            const filtered = allQs.filter(q => {
+              if (bankPub !== 'all' && q.pub !== bankPub) return false;
+              if (bankSub !== 'all' && q.sub !== bankSub) return false;
+              if (kw && !((q.q || '').toLowerCase().includes(kw) || (q.a || '').toLowerCase().includes(kw) || (q.e || '').toLowerCase().includes(kw) || (q.unit || '').toLowerCase().includes(kw))) return false;
+              return true;
+            });
+            const shown = filtered.slice(0, bankLimit);
+            const pubColor = { pep:'#2563eb', bsd:'#059669', sjb:'#d97706', wys:'#7c3aed', es:'#0284c7', jj:'#db2777', general:'#475569' };
+            return `
+              <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                  <div>
+                    <div style="font-size:15.5px;font-weight:700">📚 系统总题库（按教材出版社分类）</div>
+                    <div style="font-size:12px;color:#64748b;margin-top:2px">已收录全科静态题 <b>${allQs.length}</b> 道 + 数学参数化无限动态题生成器</div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:6px">
+                  ${pubs.map(p => {
+                    const cnt = pubCounts[p.code] || 0;
+                    const on = bankPub === p.code;
+                    return `<button type="button" class="p-btn sm ${on ? 'dark' : 'soft'}" data-bpub="${p.code}" style="height:34px;padding:0 11px;font-size:12px">${p.name} (${cnt})</button>`;
+                  }).join('')}
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  <select id="bankSubSel" class="p-select" style="width:128px;height:40px;flex-shrink:0">
+                    <option value="all" ${bankSub === 'all' ? 'selected' : ''}>全部学科</option>
+                    <option value="chinese" ${bankSub === 'chinese' ? 'selected' : ''}>语文</option>
+                    <option value="math" ${bankSub === 'math' ? 'selected' : ''}>数学</option>
+                    <option value="english" ${bankSub === 'english' ? 'selected' : ''}>英语</option>
+                    <option value="science" ${bankSub === 'science' ? 'selected' : ''}>科学</option>
+                  </select>
+                  <input type="text" id="bankSearchIn" class="p-input" style="flex:1;min-width:140px;height:40px" placeholder="搜索题目关键词 / 单元 / 解析..." value="${esc(bankKw)}">
+                </div>
+                <div style="font-size:12px;color:#64748b">当前筛选命中 <b>${filtered.length}</b> 道题（显示前 ${shown.length} 道）</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                ${shown.length ? shown.map((q, idx) => {
+                  const pc = pubColor[q.pub] || '#2563eb';
+                  const tMap = { c: '单选', j: '判断', i: '填空' };
+                  return `<div class="p-card" style="padding:13px 14px;display:flex;flex-direction:column;gap:7px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:${pc}">${esc(q.pubLabel)}</span>
+                        <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;color:#334155;background:#f1f5f9">${esc(q.subLabel)} · ${tMap[q.t] || '单选'}</span>
+                        <span style="font-size:11.5px;color:#64748b">${esc(q.unit || q.grade)}</span>
+                      </div>
+                      <span style="font-size:11px;color:#94a3b8">#${idx + 1}</span>
+                    </div>
+                    <div style="font-size:14px;font-weight:600;color:#0f172a;line-height:1.5">${esc(q.q)}</div>
+                    ${q.o && q.o.length ? `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:2px">
+                      ${q.o.map((opt, oi) => {
+                        const isAns = String(opt) === String(q.a);
+                        return `<div style="font-size:12.5px;padding:5px 8px;border-radius:9px;border:1px solid ${isAns ? '#10b981' : '#e2e8f0'};background:${isAns ? '#ecfdf5' : '#f8fafc'};color:${isAns ? '#047857' : '#334155'};font-weight:${isAns ? '700' : '400'}">${['A','B','C','D'][oi] || ''}. ${esc(opt)}${isAns ? ' ✓' : ''}</div>`;
+                      }).join('')}
+                    </div>` : `<div style="font-size:12.5px;color:#047857;font-weight:700">标准答案：${esc(q.a)}</div>`}
+                    ${q.e ? `<div style="font-size:12px;color:#64748b;background:#f8fafc;padding:6px 9px;border-radius:9px;line-height:1.5">💡 解析：${esc(q.e)}</div>` : ''}
+                  </div>`;
+                }).join('') : `<div class="p-card" style="text-align:center;color:#94a3b8;padding:28px 16px">当前筛选条件下暂无题目，请切换出版社或清空搜索词。</div>`}
+                ${filtered.length > shown.length ? `<button type="button" class="p-btn soft-blue" id="bankLoadMoreBtn" style="width:100%">加载更多题目（剩余 ${filtered.length - shown.length} 道）</button>` : ''}
+              </div>
+            `;
+          })()}
+        </section>
+
+        <!-- ===== TAB 4: 赏金账 ===== -->
         <section id="tab-pts" class="${activeTab === 'pts' ? '' : 'hidden'}" style="display:flex;flex-direction:column;gap:14px">
           <div class="p-card" style="display:flex;flex-direction:column;gap:12px">
             <div style="font-size:15.5px;font-weight:700">赏金奖惩与背诵验收</div>
@@ -543,22 +630,52 @@
         </section>
       </main>
 
-      <!-- 底部磨砂 3 栏导航 -->
+      <!-- 底部磨砂 4 栏导航 -->
       <nav class="p-bottom-nav">
         <div class="p-bottom-inner">
           <button type="button" class="p-nav-btn ${activeTab === 'hw' ? 'active' : ''}" data-ptab="hw">${ICO.navHw}<span>发作业</span></button>
           <button type="button" class="p-nav-btn ${activeTab === 'set' ? 'active' : ''}" data-ptab="set">${ICO.navSet}<span>设进度</span></button>
+          <button type="button" class="p-nav-btn ${activeTab === 'bank' ? 'active' : ''}" data-ptab="bank">${ICO.navBank}<span>总题库</span></button>
           <button type="button" class="p-nav-btn ${activeTab === 'pts' ? 'active' : ''}" data-ptab="pts">${ICO.navPts}<span>赏金账</span></button>
         </div>
       </nav>
     </div>`;
 
-    // 底部 3 栏切换
+    // 底部 4 栏切换
     document.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => {
       activeTab = b.dataset.ptab;
       renderPanel();
       window.scrollTo(0, 0);
     });
+
+    // 总题库筛选与加载更多
+    document.querySelectorAll('[data-bpub]').forEach(b => b.onclick = () => {
+      bankPub = b.dataset.bpub;
+      bankLimit = 30;
+      renderPanel();
+    });
+    if ($('#bankSubSel')) $('#bankSubSel').onchange = () => {
+      bankSub = $('#bankSubSel').value;
+      bankLimit = 30;
+      renderPanel();
+    };
+    if ($('#bankSearchIn')) {
+      let tmr = null;
+      $('#bankSearchIn').oninput = () => {
+        clearTimeout(tmr);
+        tmr = setTimeout(() => {
+          bankKw = $('#bankSearchIn').value;
+          bankLimit = 30;
+          renderPanel();
+          const inp = $('#bankSearchIn');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        }, 280);
+      };
+    }
+    if ($('#bankLoadMoreBtn')) $('#bankLoadMoreBtn').onclick = () => {
+      bankLimit += 40;
+      renderPanel();
+    };
 
     $('#lockBtn').onclick = () => { unlocked = false; render(); };
     if ($('#toStudentBtn')) $('#toStudentBtn').onclick = () => AndroidBridge.openRole('student');

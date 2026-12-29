@@ -8,6 +8,132 @@
  * - 100% 兼容老款 iPad 4 (iOS 10.3.4)
  */
 (function () {
+  // ===== 大富翁专属强力 WebAudio 音效引擎（绝无背景音，支持一键静音开关，100% 兼容 iPad 4 iOS 10.3.4）=====
+  var MonoSFX = (function () {
+    var ctx = null;
+    function isOn() { return localStorage.getItem('cf_mono_sfx') !== '0'; }
+    function setOn(v) { localStorage.setItem('cf_mono_sfx', v ? '1' : '0'); }
+    function getCtx() {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) ctx = new AC();
+      if (ctx.state === 'suspended' && ctx.resume) { try { ctx.resume(); } catch (e) {} }
+      return ctx;
+    }
+    function unlock() { if (isOn()) getCtx(); }
+    function tone(c, type, f1, f2, startOff, dur, vol) {
+      var t0 = c.currentTime + (startOff || 0);
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = type || 'triangle';
+      osc.frequency.setValueAtTime(f1, t0);
+      if (f2 && f2 !== f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(vol || 0.35, t0 + Math.min(0.015, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(c.destination);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+    }
+    function noiseHit(c, startOff, dur, freq, vol) {
+      var t0 = c.currentTime + (startOff || 0);
+      var len = Math.max(1, Math.floor(c.sampleRate * dur));
+      var buf = c.createBuffer(1, len, c.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+      var src = c.createBufferSource();
+      src.buffer = buf;
+      var filt = c.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(freq || 1200, t0);
+      var g = c.createGain();
+      g.gain.setValueAtTime(vol || 0.45, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      src.connect(filt); filt.connect(g); g.connect(c.destination);
+      src.start(t0);
+    }
+    return {
+      isOn: isOn,
+      toggle: function () {
+        var next = !isOn();
+        setOn(next);
+        if (next) {
+          var c = getCtx();
+          if (c) { tone(c, 'triangle', 587, 880, 0, 0.12, 0.38); tone(c, 'sine', 880, 1175, 0.08, 0.14, 0.32); }
+        }
+        return next;
+      },
+      unlock: unlock,
+      // 投掷骰子翻滚咔哒声
+      diceTick: function () {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        var base = 680 + Math.random() * 480;
+        noiseHit(c, 0, 0.055, base * 1.4, 0.52);
+        tone(c, 'triangle', base, base * 0.55, 0, 0.05, 0.36);
+      },
+      // 骰子落地重击 + 亮音
+      diceLand: function () {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        tone(c, 'sine', 170, 48, 0, 0.18, 0.65);
+        noiseHit(c, 0, 0.09, 650, 0.55);
+        tone(c, 'triangle', 523.25, 783.99, 0.07, 0.18, 0.42);
+        tone(c, 'sine', 1046.5, 1046.5, 0.15, 0.22, 0.36);
+      },
+      // 棋子弹性跳跃（每跳一步音调逐级升高，弹性十足！）
+      hop: function (stepIdx) {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        var boost = Math.min(6, Number(stepIdx) || 1) * 38;
+        tone(c, 'sine', 240 + boost, 660 + boost * 1.2, 0, 0.16, 0.52);
+        tone(c, 'triangle', 480 + boost, 880 + boost, 0.03, 0.11, 0.28);
+        // 落地轻咚
+        tone(c, 'sine', 145, 75, 0.17, 0.07, 0.30);
+      },
+      // 答对强力胜利号角 + 金币叮铃
+      correct: function () {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        var notes = [523.25, 659.25, 783.99, 1046.5];
+        for (var i = 0; i < notes.length; i++) {
+          tone(c, 'triangle', notes[i], notes[i], i * 0.08, 0.24, 0.48);
+          tone(c, 'sine', notes[i] * 2, notes[i] * 2, i * 0.08 + 0.02, 0.16, 0.22);
+        }
+        // 金币叮铃尾音
+        tone(c, 'sine', 1567.98, 2093, 0.34, 0.28, 0.36);
+      },
+      // 答错强烈警示低沉双响
+      wrong: function () {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        tone(c, 'sawtooth', 300, 210, 0, 0.19, 0.34);
+        tone(c, 'square', 150, 105, 0, 0.19, 0.24);
+        tone(c, 'sawtooth', 210, 115, 0.20, 0.34, 0.38);
+        tone(c, 'square', 105, 62, 0.20, 0.34, 0.26);
+      },
+      // 宝箱 / 捷径飞跃魔法琶音
+      chest: function () {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        var arr = [523.25, 659.25, 783.99, 987.77, 1318.5, 1567.98];
+        for (var i = 0; i < arr.length; i++) tone(c, 'triangle', arr[i], arr[i] * 1.04, i * 0.055, 0.18, 0.40);
+      },
+      // 环岛冲线大胜利号角
+      victory: function () {
+        if (!isOn()) return;
+        var c = getCtx(); if (!c) return;
+        var seq = [
+          [523.25, 0, 0.16], [659.25, 0.12, 0.16], [783.99, 0.24, 0.16],
+          [1046.5, 0.36, 0.30], [783.99, 0.56, 0.16], [1046.5, 0.70, 0.55]
+        ];
+        for (var i = 0; i < seq.length; i++) {
+          tone(c, 'triangle', seq[i][0], seq[i][0], seq[i][1], seq[i][2], 0.52);
+          tone(c, 'sine', seq[i][0] * 1.5, seq[i][0] * 1.5, seq[i][1], seq[i][2] * 0.8, 0.20);
+        }
+      }
+    };
+  })();
+
   var OPEN_SLOTS = [
     { startH: 9, startM: 0, endH: 11, endM: 30, label: '上午 09:00 - 11:30' },
     { startH: 14, startM: 30, endH: 17, endM: 30, label: '下午 14:30 - 17:30' }
@@ -356,6 +482,7 @@
 
   function triggerSimultaneousRoll() {
     if (!game || game.phase !== 'roll') return;
+    MonoSFX.unlock();
     game.phase = 'dice';
     game.floatTip = '';
     var p1 = game.players[0];
@@ -402,15 +529,18 @@
 
     // 1. 真正的 3D 屏幕中央大骰子翻滚特效（840ms，每 90ms 切换一次点数！）
     var ticks = 0;
+    MonoSFX.diceTick();
     var rollAnim = setInterval(function () {
       if (!game) { clearInterval(rollAnim); return; }
       ticks++;
       if (ticks < 9) {
+        MonoSFX.diceTick();
         game.dicePopup.val = 1 + Math.floor(Math.random() * 6);
         var faceBox = document.getElementById('monoBigDieFace');
         if (faceBox) faceBox.innerHTML = diceFaceHtml(game.dicePopup.val);
       } else {
         clearInterval(rollAnim);
+        MonoSFX.diceLand();
         game.dicePopup.val = finalRoll;
         game.dicePopup.rolling = false;
         game.dicePopup.sub = '🎉 掷出了 ' + finalRoll + ' 点！准备起跳前进！';
@@ -478,6 +608,7 @@
     var doOneHop = function () {
       if (!game) return;
       stepDone++;
+      MonoSFX.hop(stepDone);
       var someoneFinished = false;
       for (var j = 0; j < game.players.length; j++) {
         var p = game.players[j];
@@ -580,6 +711,7 @@
       var botLines = resolveBotsForTurn();
       game.phase = 'event';
       game.pendingEvent = { title: title, detail: detail, botLines: botLines };
+      MonoSFX.chest();
       renderArena();
       return;
     }
@@ -625,6 +757,9 @@
         p1.pos = q.shortcut.to;
         p1.flying = true;
         pq.shortcutMsg = q.shortcut.ico + ' 成功触发捷径【' + q.shortcut.verb + '】！你的棋子直接飞跃至【' + BOARD[q.shortcut.to].name + '】！';
+        MonoSFX.chest();
+      } else {
+        MonoSFX.correct();
       }
       if (window.Store && Store.state && Store.state.stats) {
         Store.state.stats.correct = (Store.state.stats.correct || 0) + 1;
@@ -634,8 +769,8 @@
         }
         Store.save();
       }
-      if (window.SoundFX && SoundFX.success) SoundFX.success();
     } else {
+      MonoSFX.wrong();
       if (pq.tollOwner) {
         var toll = Math.min(150, p1.coins);
         p1.coins -= toll;
@@ -688,15 +823,22 @@
     for (var i = 0; i < sorted.length; i++) if (sorted[i].id === 'p1') { myRank = i + 1; break; }
     var p1 = game.players[0];
     var day = window.Store ? Store.day() : null;
+    var isMulti = game.players.length > 1;
+    var rankTable = [0.40, 0.30, 0.20, 0.10];
+    var rankPts = isMulti ? (rankTable[myRank - 1] !== undefined ? rankTable[myRank - 1] : 0.10) : 0.40;
+    var coinPts = Math.round(((p1.coins || 0) / 2000) * 100) / 100;
+    var totalPts = Math.round((rankPts + coinPts) * 100) / 100;
     var gotPts = 0, gotBalls = 0, capMsg = '';
     if (day) {
       day.flags = day.flags || {};
       var played = Number(day.flags.weekendMonoCount || 0);
       if (played < 2) {
         day.flags.weekendMonoCount = played + 1;
-        gotPts = myRank === 1 ? 0.50 : (myRank === 2 ? 0.35 : 0.20);
+        gotPts = totalPts;
         gotBalls = myRank === 1 ? 10 : (myRank === 2 ? 7 : 5);
-        if (window.Points && Points.award) Points.award('mapOp', gotPts, '🎲 周末动物王国大富翁（第 ' + myRank + ' 名）');
+        if (window.Points && Points.award) {
+          Points.award('mapOp', gotPts, '🎲 动物王国大富翁（名次+' + rankPts.toFixed(2) + ' + 战币' + p1.coins + '÷2000=+' + coinPts.toFixed(2) + '）');
+        }
         if (Store.state && Store.state.pet) Store.state.pet.snacks = (Number(Store.state.pet.snacks) || 0) + gotBalls;
         Store.save();
       } else {
@@ -704,11 +846,13 @@
       }
     }
     game.rewardSummary = {
-      rank: myRank, sorted: sorted, pts: gotPts, balls: gotBalls, capMsg: capMsg,
+      rank: myRank, isMulti: isMulti, sorted: sorted,
+      rankPts: rankPts, coinPts: coinPts, coins: p1.coins || 0,
+      pts: gotPts, balls: gotBalls, capMsg: capMsg,
       reason: finishReason || '跑完一圈抵达终点！',
       acc: p1.total ? Math.round((p1.correct / p1.total) * 100) : 100
     };
-    if (window.SoundFX && SoundFX.success) SoundFX.success();
+    MonoSFX.victory();
     renderArena();
   }
 
@@ -840,10 +984,14 @@
         '<div style="font-size:13px;color:#64748b;margin-bottom:12px">' + esc(rs.reason) + '</div>' +
         '<div class="mono-reward-box">' +
           (rs.pts > 0
-            ? '<div class="mono-rw-big">⭐ 实发特战积分：<b>+' + rs.pts.toFixed(2) + ' 分</b></div>' +
-              '<div class="mono-rw-big" style="color:#7c3aed;margin-top:4px">🔮 实发能量球：<b>+' + rs.balls + ' 颗</b></div>' +
+            ? '<div class="mono-rw-big">⭐ 本局实发特战积分：<b>+' + rs.pts.toFixed(2) + ' 分</b></div>' +
+              '<div style="font-size:13px;color:#78350f;margin-top:6px;line-height:1.6">' +
+                '🏅 固定名次奖励：<b>+' + rs.rankPts.toFixed(2) + ' 分</b><br>' +
+                '💰 局内战币折算（' + rs.coins + ' ÷ 2000）：<b>+' + rs.coinPts.toFixed(2) + ' 分</b>' +
+              '</div>' +
+              '<div class="mono-rw-big" style="color:#7c3aed;margin-top:6px">🔮 实发能量球：<b>+' + rs.balls + ' 颗</b></div>' +
               '<div style="font-size:12px;color:#92400e;margin-top:6px">已自动存入你的特战积分与卡库（本局答题正确率 ' + rs.acc + '%）</div>'
-            : '<div style="font-size:14px;font-weight:700;color:#475569">' + esc(rs.capMsg) + '（答题正确率 ' + rs.acc + '%）</div>') +
+            : '<div style="font-size:14px;font-weight:700;color:#475569">' + esc(rs.capMsg) + '（本局战币 ' + rs.coins + ' · 正确率 ' + rs.acc + '%）</div>') +
         '</div>' +
         '<div style="text-align:left;background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:14px">' +
           rs.sorted.map(function (p, idx) {
@@ -884,7 +1032,10 @@
       '<div class="mono-arena">' +
         '<div class="mono-topbar">' +
           '<div class="mono-hud-wrap">' + hudHtml + '</div>' +
-          '<button type="button" class="mono-exit-btn" id="monoQuitTopBtn">退出</button>' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">' +
+            '<button type="button" class="mono-exit-btn" id="monoSfxBtn" style="background:' + (MonoSFX.isOn() ? '#1d4ed8' : '#475569') + '">' + (MonoSFX.isOn() ? '🔊 音效开' : '🔇 静音') + '</button>' +
+            '<button type="button" class="mono-exit-btn" id="monoQuitTopBtn">退出</button>' +
+          '</div>' +
         '</div>' +
         '<div class="mono-viewport ' + (overviewMode ? 'overview' : '') + '" id="monoViewport">' +
           '<div class="mono-world" id="monoWorld" style="width:' + WORLD_W + 'px;height:' + WORLD_H + 'px">' +
@@ -915,6 +1066,8 @@
 
     var rollBtn = document.getElementById('monoRollBtn');
     if (rollBtn) rollBtn.onclick = triggerSimultaneousRoll;
+    var sfxBtn = document.getElementById('monoSfxBtn');
+    if (sfxBtn) sfxBtn.onclick = function () { MonoSFX.toggle(); renderArena(); };
     var quitTop = document.getElementById('monoQuitTopBtn');
     if (quitTop) quitTop.onclick = exitArena;
     var exitBtn = document.getElementById('monoExitArenaBtn');
@@ -972,11 +1125,18 @@
         '<div class="mono-hero-timer">' + esc(sched.statusText) + (sched.nextText ? ' · ' + esc(sched.nextText) : '') + '</div>' +
       '</div>' +
       '<div class="card" style="margin-top:14px;background:linear-gradient(180deg,#fffdf5,#fef3c7);border:1px solid #f59e0b66">' +
-        '<div style="font-size:14.5px;font-weight:800;color:#92400e;margin-bottom:6px">🏆 环岛完赛高额赏金（每周末每天前 2 局发奖）</div>' +
-        '<div style="font-size:13px;color:#78350f;line-height:1.7">🥇 <b>第 1 名（冠军）</b>：<b>+0.50 特战积分</b> + <b>10 颗能量球</b><br>🥈 <b>第 2 名（亚军）</b>：<b>+0.35 特战积分</b> + <b>7 颗能量球</b><br>🏅 <b>第 3~4 名（完赛）</b>：<b>+0.20 特战积分</b> + <b>5 颗能量球</b></div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">' +
+          '<div style="font-size:14.5px;font-weight:800;color:#92400e">🏆 环岛带出积分规则（每周末每天前 2 局发奖）</div>' +
+          '<button type="button" class="btn small ' + (MonoSFX.isOn() ? '' : 'ghost') + '" id="monoLobbySfxBtn">' + (MonoSFX.isOn() ? '🔊 音效已开' : '🔇 音效已关') + '</button>' +
+        '</div>' +
+        '<div style="font-size:13px;color:#78350f;line-height:1.75">' +
+          '🏅 <b>固定名次奖</b>：多人模式 第 1~4 名分别为 <b>+0.40 / +0.30 / +0.20 / +0.10 分</b>（单人完赛 +0.40 分）<br>' +
+          '💰 <b>局内战币折算</b>：本局最终 <b>总局内战币 ÷ 2000</b> 折算成特战积分，两项相加即为本局总积分收入！<br>' +
+          '🔮 <b>能量球奖励</b>：第 1 名 +10 颗、第 2 名 +7 颗、第 3~4 名 +5 颗' +
+        '</div>' +
       '</div>' +
       '<div class="card" style="margin-top:14px">' +
-        '<h3 style="margin-top:0">🐾 选择出战动物卡（同选一卡自动配 1P~4P 阵营光环与姓名铭牌）</h3>' +
+        '<h3 style="margin-top:0">🐾 选择出战动物卡 <span class="muted" style="font-size:12px;font-weight:400">（战力越高，答对 Boss 格额外多拿 战力×1.5 局内战币）</span></h3>' +
         '<div class="mono-pieces">' +
           pieces.slice(0, 16).map(function (p) {
             var on = p.id === selectedPiece;
@@ -1022,6 +1182,8 @@
         renderLobby(container);
       };
     });
+    var lobbySfx = document.getElementById('monoLobbySfxBtn');
+    if (lobbySfx) lobbySfx.onclick = function () { MonoSFX.toggle(); renderLobby(container); };
     var multiBtn = document.getElementById('monoStartMulti');
     if (multiBtn) multiBtn.onclick = function () { startMatch('multi', multiCount, selectedPiece); };
     var soloBtn = document.getElementById('monoStartSolo');
@@ -1049,7 +1211,7 @@
       '<div class="row space" style="flex-wrap:wrap">' +
         '<div style="margin:4px 0">' +
           '<div style="font-size:15.5px;font-weight:800;color:#1e293b">🏝️ 周末专属副本 · 动物王国大富翁（64格环岛竞速） ' + (sched.open ? '<span class="pill" style="background:#2563eb;color:#fff">正在开放</span>' : '<span class="pill">周六日限时</span>') + '</div>' +
-          '<div class="muted" style="font-size:12.5px;margin-top:3px">' + esc(sched.statusText) + ' · 冠军奖 +0.50 积分 & 10 能量球</div>' +
+          '<div class="muted" style="font-size:12.5px;margin-top:3px">' + esc(sched.statusText) + ' · 名次奖(0.4~0.1) + 局内战币÷2000 折算带出积分</div>' +
         '</div>' +
         '<button type="button" class="btn ' + (sched.open ? '' : 'ghost') + ' small" id="openWeekendMonoBtn" style="margin:4px 0">' + (sched.open ? '🎲 立即开黑' : '👀 查看预告') + '</button>' +
       '</div>' +
