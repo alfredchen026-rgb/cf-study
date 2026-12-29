@@ -333,7 +333,9 @@
     for (var ei = 0; ei < examExtras.length; ei++) {
       var ex = examExtras[ei];
       if (!ex || !ex.q) continue;
-      var ansText = Array.isArray(ex.a) ? ex.a.join(' / ') : String(ex.a !== undefined ? ex.a : '');
+      var ansText = ex.t === 'j'
+        ? (ex.a ? '正确（✓）' : '错误（✗）')
+        : (Array.isArray(ex.a) ? ex.a.join(' / ') : String(ex.a !== undefined ? ex.a : ''));
       out.push({
         pub: ex.pub,
         pubLabel: pubShort(ex.pub),
