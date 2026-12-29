@@ -1,12 +1,13 @@
 {
-  "version": 56,
-  "versionName": "v2.0.56",
-  "summary": "1. 新增周末专属副本「🎲 动物王国大富翁」（每周六日 09:00-11:30 & 14:30-17:30 限时开放）\n2. 支持选用已收集的 3D 动物卡出战、4 人 AI 开黑与亲子双人同屏 PK\n3. 完赛即领高额积分与能量球，平时展示周末开黑倒计时",
+  "version": 57,
+  "versionName": "v2.0.57",
+  "summary": "1. 动物王国大富翁全面升级为游戏级 64 格 3D 奇幻海岛大地图（含 6 条渡海/滑索/攀岩/传送捷径）\n2. 仅保留单人闯关与 2~4 人同步开黑模式，全员同步 20 秒答题 0 干等\n3. 同选一张卡自动配 1P~4P 阵营光环与铭牌，全屏沉浸不遮挡",
   "files": [
     "index.html",
     "admin.html",
     "css/style.css",
     "js/bundle.student.js",
-    "js/bundle.admin.js"
+    "js/bundle.admin.js",
+    "assets/monopoly/island_map.jpg"
   ]
 }

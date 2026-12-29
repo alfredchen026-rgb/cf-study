@@ -978,42 +978,95 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 #nl-badge-frame, #nl-hud-frame, iframe[id^="nl-"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }
 
 
-/* ===== 周末专属副本：动物王国大富翁（纯 Flex 布局，100% 兼容 iPad 4 iOS 10.3.4） ===== */
+/* ===== 周末专属副本：64 格奇幻动物海岛大富翁（全屏沉浸游戏战场，iOS 10.3.4 兼容） ===== */
+body.mono-fullscreen .sidebar,
+body.mono-fullscreen #mobileNav,
+body.mono-fullscreen #dailyDock,
+body.mono-fullscreen .pet-dock { display: none !important; }
+body.mono-fullscreen main { padding: 0 !important; margin: 0 !important; overflow: hidden !important; }
 .mono-banner { margin-top: 12px; border: 1px solid #cbd5e1; background: linear-gradient(135deg, #f8fafc, #eff6ff); }
 .mono-banner.open { border: 1px solid #f59e0b; background: linear-gradient(135deg, #fffdf5, #fef3c7); }
-.mono-hero { background: linear-gradient(135deg, #1e293b, #1d4ed8); color: #fff; border-radius: 16px; padding: 18px 16px; box-shadow: 0 8px 22px rgba(29, 78, 216, 0.22); }
-.mono-hero h1 { margin: 8px 0 6px; font-size: 22px; color: #fff; }
-.mono-hero-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.18); color: #fef08a; }
-.mono-hero-sub { font-size: 13px; color: rgba(255, 255, 255, 0.88); line-height: 1.5; }
-.mono-hero-timer { margin-top: 10px; display: inline-block; padding: 5px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.42); font-size: 12.5px; font-weight: 700; color: #fde68a; }
+.mono-hero { color: #fff; border-radius: 16px; padding: 20px 18px; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28); }
+.mono-hero h1 { margin: 8px 0 6px; font-size: 21px; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.4); }
+.mono-hero-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.2); color: #fef08a; }
+.mono-hero-sub { font-size: 13px; color: rgba(255, 255, 255, 0.92); line-height: 1.55; }
+.mono-hero-timer { margin-top: 10px; display: inline-block; padding: 5px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.55); font-size: 12.5px; font-weight: 700; color: #fde68a; }
 .mono-pieces { display: flex; flex-wrap: wrap; margin: -4px; }
 .mono-piece { width: 92px; padding: 8px 6px; margin: 4px; border-radius: 12px; border: 1px solid #cbd5e1; background: #f8fafc; text-align: center; cursor: pointer; font-family: inherit; }
-.mono-piece.on { border: 2px solid #2563eb; background: #eff6ff; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.18); }
+.mono-piece.on { border: 2px solid #2563eb; background: #eff6ff; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.2); }
 .mono-piece img { width: 46px; height: 46px; object-fit: contain; display: block; margin: 0 auto 4px; }
 .mono-piece .mp-name { font-size: 11.5px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mono-piece .mp-atk { font-size: 10.5px; color: #2563eb; font-weight: 600; margin-top: 2px; }
-.mono-players { display: flex; flex-wrap: wrap; margin: -4px -4px 10px -4px; }
-.mono-pcard { flex: 1; min-width: 130px; margin: 4px; padding: 8px 10px; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
-.mono-pcard.active { background: #eff6ff; border-color: #2563eb; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.16); }
-.mono-pname { font-size: 13px; font-weight: 700; color: #0f172a; display: flex; align-items: center; }
-.mono-pava { width: 22px; height: 22px; object-fit: contain; margin-right: 4px; }
-.mono-pcoins { font-size: 12px; color: #64748b; margin-top: 3px; font-weight: 600; }
-.mono-board { background: linear-gradient(160deg, #e0f2fe, #dcfce7); border: 2px solid #93c5fd; border-radius: 16px; padding: 6px; }
-.mono-row { display: flex; }
-.mono-slot { width: 20%; padding: 3px; box-sizing: border-box; }
-.mono-mid { display: flex; align-items: stretch; }
-.mono-side-col { width: 20%; display: flex; flex-direction: column; padding: 0 3px; box-sizing: border-box; }
-.mono-side-col .mono-cell { margin: 3px 0; }
-.mono-cell { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 4px; min-height: 66px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-sizing: border-box; }
-.mono-c-ico { font-size: 18px; line-height: 1.1; }
-.mono-c-name { font-size: 11px; font-weight: 700; color: #1e293b; line-height: 1.2; margin: 2px 0; }
-.mono-c-toks { display: flex; justify-content: center; flex-wrap: wrap; min-height: 20px; }
-.mono-tok-img { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #2563eb; background: #fff; object-fit: contain; margin: 1px; }
-.mono-tok-ico { width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 12px; line-height: 20px; text-align: center; margin: 1px; display: inline-block; }
-.mono-center { width: 60%; padding: 10px 8px; margin: 3px; border-radius: 14px; background: rgba(255, 255, 255, 0.92); border: 1px solid #bfdbfe; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
-.mono-round { font-size: 12px; font-weight: 700; color: #2563eb; background: #eff6ff; padding: 2px 10px; border-radius: 999px; margin-bottom: 6px; }
-.mono-dice-box { font-size: 24px; font-weight: 900; color: #0f172a; margin-bottom: 6px; }
-.mono-log { font-size: 12.5px; color: #334155; line-height: 1.45; margin-bottom: 10px; min-height: 36px; }
-.mono-act { display: flex; justify-content: center; flex-wrap: wrap; }
+
+/* 全屏游戏战场 */
+.mono-arena { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 200; background: #0b1629; display: flex; flex-direction: column; overflow: hidden; }
+.mono-topbar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: rgba(15, 23, 42, 0.92); border-bottom: 1px solid rgba(148, 163, 184, 0.22); z-index: 40; }
+.mono-hud-wrap { display: flex; flex-wrap: nowrap; overflow-x: auto; flex: 1; margin-right: 8px; }
+.mono-hud-card { display: flex; align-items: center; background: rgba(30, 41, 59, 0.9); border: 1.5px solid #2563eb; border-radius: 12px; padding: 4px 8px 4px 5px; margin-right: 6px; flex-shrink: 0; }
+.mono-hud-ava { position: relative; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #2563eb; margin-right: 6px; overflow: visible; flex-shrink: 0; }
+.mono-hud-ava img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
+.mono-hud-tag { position: absolute; bottom: -3px; right: -4px; font-size: 9px; font-weight: 800; color: #fff; padding: 0 4px; border-radius: 6px; line-height: 13px; }
+.mono-hud-name { font-size: 11.5px; font-weight: 700; color: #f8fafc; white-space: nowrap; }
+.mono-hud-stat { font-size: 10.5px; color: #fde68a; font-weight: 600; white-space: nowrap; }
+.mono-exit-btn { flex-shrink: 0; border: 1px solid rgba(255,255,255,.25); background: rgba(30,41,59,.85); color: #e2e8f0; border-radius: 9px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+
+/* 64 格可拖动大世界视口 */
+.mono-viewport { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; position: relative; background: #0c4a6e; }
+.mono-viewport.overview { overflow: hidden; }
+.mono-world { position: relative; background: #0c4a6e; }
+.mono-bg-img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.94; pointer-events: none; }
+.mono-svg { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 2; }
+
+/* 发光立体路点（64 格） */
+.mono-node {
+  position: absolute; z-index: 10; width: 66px; min-height: 54px;
+  transform: translate(-50%, -50%);
+  background: rgba(15, 23, 42, 0.86); color: #f8fafc;
+  border: 2.5px solid #38bdf8; border-radius: 14px;
+  padding: 4px 3px 3px; text-align: center;
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255,255,255,.25);
+  box-sizing: border-box;
+}
+.mono-node.is-sc { background: linear-gradient(160deg, #1e1b4b, #312e81); border-width: 3px; box-shadow: 0 0 14px rgba(251, 191, 36, 0.65), 0 6px 14px rgba(0,0,0,.5); }
+.mono-node.is-boss { background: linear-gradient(160deg, #4c1d95, #7c3aed); border-color: #fde047 !important; box-shadow: 0 0 16px rgba(168, 85, 247, 0.75); }
+.mono-node.is-start { background: linear-gradient(160deg, #0369a1, #0ea5e9); border-color: #fef08a !important; }
+.mono-n-num { position: absolute; top: -8px; left: -6px; min-width: 18px; height: 18px; line-height: 18px; border-radius: 999px; background: #0f172a; border: 1px solid rgba(255,255,255,.35); color: #cbd5e1; font-size: 9.5px; font-weight: 800; padding: 0 3px; }
+.mono-n-ico { display: block; font-size: 18px; line-height: 1.15; }
+.mono-n-lbl { display: block; font-size: 10px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.mono-n-flag { position: absolute; top: -8px; right: -6px; padding: 1px 5px; border-radius: 8px; font-size: 9px; font-weight: 800; color: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.4); }
+
+/* 3D 棋子 + 4 重同卡身份区分 */
+.mono-pawn { position: absolute; transform: translate(-50%, -80%); text-align: center; pointer-events: none; transition: left .16s linear, top .16s linear; }
+.mono-me-arrow { font-size: 11px; font-weight: 900; color: #fde047; text-shadow: 0 1px 4px #000; animation: monoBounce 0.9s infinite alternate; margin-bottom: 1px; }
+@keyframes monoBounce { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+.mono-pawn-name { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 800; color: #fff; white-space: nowrap; border: 1.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.5); margin-bottom: 2px; }
+.mono-pawn-ring { width: 42px; height: 42px; margin: 0 auto; border-radius: 50%; border: 3px solid #2563eb; background: rgba(255,255,255,.94); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.mono-pawn-ring img { width: 38px; height: 38px; object-fit: contain; }
+
+/* 底部游戏控制台 + 3D 骰子 */
+.mono-dock { flex-shrink: 0; background: rgba(15, 23, 42, 0.96); border-top: 1px solid rgba(148, 163, 184, 0.25); padding: 8px 12px 10px; z-index: 40; }
+.mono-dock-msg { font-size: 12px; color: #e2e8f0; margin-bottom: 8px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mono-rd-pill { display: inline-block; background: #2563eb; color: #fff; padding: 1px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; margin-right: 4px; }
+.mono-dock-ctrl { display: flex; align-items: center; justify-content: space-between; max-width: 540px; margin: 0 auto; }
+.mono-item-btn { border: 1px solid rgba(148,163,184,.35); background: rgba(30,41,59,.9); color: #e2e8f0; border-radius: 12px; padding: 8px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.mono-item-btn.on { border-color: #fde047; background: rgba(234, 179, 8, 0.25); color: #fef08a; }
+.mono-item-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.mono-dice-btn { display: flex; align-items: center; border: 2px solid #93c5fd; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; border-radius: 16px; padding: 8px 20px; font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.5); }
+.mono-dice-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.mono-dice-cube { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: #fff; color: #1e293b; font-size: 17px; font-weight: 900; margin-right: 8px; box-shadow: inset 0 -2px 0 #cbd5e1; }
+.mono-dice-btn.spin .mono-dice-cube { animation: monoSpin 0.25s linear infinite; }
+@keyframes monoSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+/* 同步答题对战浮层 */
+.mono-overlay { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 260; background: rgba(15, 23, 42, 0.72); display: flex; align-items: center; justify-content: center; padding: 14px; }
+.mono-qbox { width: 100%; max-width: 480px; background: #ffffff; color: #0f172a; border-radius: 20px; padding: 18px 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); border: 2px solid #2563eb; max-height: 88vh; overflow-y: auto; }
+.mono-qtag { font-size: 13px; font-weight: 800; color: #2563eb; }
+.mono-qcd { font-size: 15px; font-weight: 900; color: #dc2626; background: #fef2f2; padding: 2px 10px; border-radius: 999px; }
+.mono-qbar-wrap { height: 7px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-bottom: 10px; }
+.mono-qbar { height: 100%; background: linear-gradient(90deg, #2563eb, #38bdf8); transition: width 0.9s linear; }
+.mono-bot-live { display: flex; flex-wrap: wrap; margin: 0 0 10px 0; }
+.mono-live-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; margin: 0 6px 4px 0; }
+.mono-qtext { font-size: 16.5px; font-weight: 800; line-height: 1.5; color: #0f172a; margin-bottom: 12px; }
 .mono-opts { display: flex; flex-wrap: wrap; margin: -4px; }
 .mono-opt-btn { flex: 1; min-width: 45%; margin: 4px; text-align: left; }
+.mono-qres { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #f8fafc; border: 1px solid #cbd5e1; font-size: 13.5px; font-weight: 700; color: #1e293b; }
