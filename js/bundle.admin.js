@@ -5428,6 +5428,18 @@ ${lessonHint ? lessonHint + '\n' : ''}
     reader.readAsDataURL(file);
   }
 
+  function requestCameraStream(preferRear) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject(new Error('no_getUserMedia'));
+    }
+    var primary = preferRear
+      ? { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }
+      : { video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+    return navigator.mediaDevices.getUserMedia(primary).catch(function () {
+      return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    });
+  }
+
   function open(onSuccess, title) {
     stopCamera();
     var hasLiveCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -5490,7 +5502,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
     if (hasLiveCam) {
       var video = document.getElementById('qrVideo');
       var canvas = document.createElement('canvas');
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      requestCameraStream(true)
         .then(function (stream) {
           if (!document.getElementById('qrVideo')) {
             stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
@@ -5502,7 +5514,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
           scanTimer = setInterval(function () {
             if (!document.getElementById('qrVideo')) { stopCamera(); return; }
             if (video.readyState < 2 || !video.videoWidth) return;
-            var w = Math.min(480, video.videoWidth);
+            var w = Math.min(640, video.videoWidth);
             var h = Math.round(video.videoHeight * (w / video.videoWidth));
             canvas.width = w; canvas.height = h;
             canvas.getContext('2d').drawImage(video, 0, 0, w, h);
@@ -5519,7 +5531,63 @@ ${lessonHint ? lessonHint + '\n' : ''}
     }
   }
 
-  window.QRScan = { open: open, stop: stopCamera, extractFamilyCode: extractFamilyCode };
+  // 笔记本电脑 / 平板实时摄像头拍作业（支持连续拍正反面多张，自动降级兼容前置摄像头）
+  function capturePhoto(onCaptured, title) {
+    stopCamera();
+    var shotCount = 0;
+    UI.modal(
+      '<h3 style="margin-top:0">📸 ' + (title || '电脑摄像头拍作业') + '</h3>' +
+      '<div id="camCapWrap" style="position:relative;width:100%;max-width:480px;height:310px;margin:0 auto 10px;border-radius:14px;overflow:hidden;background:#0f172a">' +
+        '<video id="camCapVideo" playsinline muted autoplay style="width:100%;height:100%;object-fit:contain;display:block"></video>' +
+      '</div>' +
+      '<div id="camCapTip" style="font-size:12.5px;color:#64748b;text-align:center;margin-bottom:12px">正在启动摄像头…请把作业本对准镜头，光线充足更清晰</div>' +
+      '<div style="display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">' +
+        '<button type="button" class="btn green" id="camSnapBtn" disabled>📸 咔嚓拍一张</button>' +
+        '<button type="button" class="btn ghost" id="camDoneBtn">✅ 拍好了，关闭</button>' +
+      '</div>'
+    );
+    var closeAll = function () { stopCamera(); UI.close(); };
+    var doneBtn = document.getElementById('camDoneBtn');
+    if (doneBtn) doneBtn.onclick = closeAll;
+    var snapBtn = document.getElementById('camSnapBtn');
+    var tipEl = document.getElementById('camCapTip');
+    var video = document.getElementById('camCapVideo');
+
+    requestCameraStream(true).then(function (stream) {
+      if (!document.getElementById('camCapVideo')) {
+        stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+        return;
+      }
+      activeStream = stream;
+      video.srcObject = stream;
+      video.play().catch(function () {});
+      if (snapBtn) snapBtn.disabled = false;
+      if (tipEl) tipEl.textContent = '✅ 摄像头已就绪！把作业本正对镜头，点击「📸 咔嚓拍一张」（支持连拍多页）';
+    }).catch(function () {
+      if (tipEl) tipEl.textContent = '⚠️ 无法打开摄像头（请检查浏览器地址栏是否允许摄像头权限，或改用「本地选图」）';
+    });
+
+    if (snapBtn) {
+      snapBtn.onclick = function () {
+        if (!video || !video.videoWidth) return;
+        var maxSide = 1280;
+        var w = video.videoWidth, h = video.videoHeight;
+        if (w > maxSide || h > maxSide) {
+          var r = Math.min(maxSide / w, maxSide / h);
+          w = Math.round(w * r); h = Math.round(h * r);
+        }
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(video, 0, 0, w, h);
+        var dataUrl = c.toDataURL('image/jpeg', 0.85);
+        shotCount++;
+        if (onCaptured) onCaptured(dataUrl);
+        if (tipEl) tipEl.textContent = '🎉 已成功拍摄第 ' + shotCount + ' 张！可继续拍下一页，或点「✅ 拍好了，关闭」去一键审核';
+      };
+    }
+  }
+
+  window.QRScan = { open: open, capturePhoto: capturePhoto, stop: stopCamera, extractFamilyCode: extractFamilyCode };
 })();
 
 ;
@@ -5531,7 +5599,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.66';
+  var APP_VER = 'v2.0.67';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 

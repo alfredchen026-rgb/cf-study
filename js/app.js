@@ -986,6 +986,7 @@
       </details>`;
     };
 
+    const isDesktopCam = !/Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent || '') && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     const renderQueueBox = (itemId, isExtra) => {
       const q = hwPhotoQueue[itemId];
       if (!q || !q.length) return '';
@@ -1014,8 +1015,10 @@
           <div class="row space" style="flex-wrap:wrap">
             <div style="font-size:15.5px;margin-bottom:4px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${item.fromDate ? `<span class="pill orange" style="margin-right:4px">📌 补做 ${esc(item.fromDate.slice(5))}</span>` : ''}<b>${idx + 1}. ${esc(item.text)}</b></div>
             <div class="row" style="flex-wrap:wrap">
-              <label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>
-              <label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ 相册多选<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
+              ${isDesktopCam
+                ? `<button type="button" class="btn small green" style="margin:0 6px 4px 0" data-cam-school="${item.id}">📸 摄像头拍一张</button>`
+                : `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>`}
+              <label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ ${isDesktopCam ? '本地选图' : '相册多选'}<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
               ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}" style="margin:0 0 4px 0">✔ 家长验收</button>`}
             </div>
           </div>
@@ -1040,7 +1043,9 @@
             <div style="margin-bottom:4px">${item.done ? '✅' : '⬜'} ${tagFor(item.subject)} ${idx + 1}. ${esc(item.text)}</div>
             <div class="row" style="flex-wrap:wrap">
               ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}" style="margin:0 6px 4px 0">⚡ 去练习</button>` : ''}
-              ${schoolAllDone && !item.done ? `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label><label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ 相册选图<input type="file" accept="image/*" multiple class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}" style="margin:0 0 4px 0">✔ 验收领赏金</button>` : ''}
+              ${schoolAllDone && !item.done ? `${isDesktopCam
+                ? `<button type="button" class="btn small green" style="margin:0 6px 4px 0" data-cam-extra="${item.id}">📸 摄像头拍一张</button>`
+                : `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label>`}<label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ ${isDesktopCam ? '本地选图' : '相册选图'}<input type="file" accept="image/*" multiple class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}" style="margin:0 0 4px 0">✔ 验收领赏金</button>` : ''}
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
@@ -1164,6 +1169,21 @@
       const it = plan.extra.find(x => x.id === inp.dataset.photoExtra);
       if (it) stagePhotos(e.target.files, it);
       e.target.value = '';
+    });
+    const stageDataUrl = (dataUrl, item) => {
+      if (!dataUrl || !item) return;
+      const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
+      if (cur.length >= 6) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      cur.push(dataUrl);
+      go('homework');
+    };
+    v.querySelectorAll('[data-cam-school]').forEach(b => b.onclick = () => {
+      const item = plan.school.find(x => x.id === b.dataset.camSchool);
+      if (item && window.QRScan && QRScan.capturePhoto) QRScan.capturePhoto(url => stageDataUrl(url, item), '电脑摄像头拍作业：' + item.text.slice(0, 16));
+    });
+    v.querySelectorAll('[data-cam-extra]').forEach(b => b.onclick = () => {
+      const item = plan.extra.find(x => x.id === b.dataset.camExtra);
+      if (item && window.QRScan && QRScan.capturePhoto) QRScan.capturePhoto(url => stageDataUrl(url, item), '电脑摄像头拍作业：' + item.text.slice(0, 16));
     });
     v.querySelectorAll('[data-del-q]').forEach(b => b.onclick = () => {
       const id = b.dataset.delQ, qi = Number(b.dataset.delQi);
