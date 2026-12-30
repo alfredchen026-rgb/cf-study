@@ -105,6 +105,50 @@
     }
   };
 
+  /* ---------------- 3 层铁壁去重引擎（语义指纹 + 英语单次防撞词 + 跨轮次历史记忆） ---------------- */
+  const RECENT_KEY = 'cf_recent_q_v1';
+  function loadRecentList() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function saveRecentKeys(keys) {
+    try {
+      const list = loadRecentList();
+      keys.forEach(k => {
+        if (!k) return;
+        const idx = list.indexOf(k);
+        if (idx >= 0) list.splice(idx, 1);
+        list.push(k);
+      });
+      while (list.length > 200) list.shift();
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    } catch (e) {}
+  }
+  function normStemKey(r) {
+    if (!r) return '';
+    const base = String(r.q || '')
+      .replace(/^【[^】]{1,10}】\s*/, '')
+      .replace(/^(古诗默写|补全诗句|名言默写|成语补全|按课文填空|写出反义词|量词填空|文言文填空)[：:]\s*/, '')
+      .replace(/[“”"'‘’`·，。？！、：；（）()\[\]\s_—\-…]/g, '')
+      .toLowerCase();
+    const lsn = String(r.listen || '').replace(/\s+/g, '').toLowerCase();
+    return base + (lsn ? ('|' + lsn) : '');
+  }
+  function coreTopicKey(r, subject) {
+    if (!r) return '';
+    // 英语同一套卷子内，同一个单词/句子（tts 或 listen）只考 1 次，绝不反复考同一单词！
+    if (subject === 'english') {
+      const t = String(r.tts || r.listen || '').trim().toLowerCase();
+      if (t) return 'en:' + t;
+    }
+    // 语文/科学：去除标点后取前 14 个核心字（防止引号/“字”差异导致同题撞车）
+    const s = normStemKey(r);
+    if (s.length >= 10) return subject + ':' + s.slice(0, 14);
+    return '';
+  }
+
   /* ---------------- 题目生成 ---------------- */
   function finalize(raw, subject, unitId) {
     const q = Object.assign({ subject, unitId }, raw);
@@ -114,17 +158,22 @@
     return q;
   }
 
-  function englishQuestion(unitId) {
+  function englishQuestion(unitId, usedTopics) {
     const bank = BANK.english;
     let data = bank[unitId];
+    if (!data) return null;
     const srcIds = data.reviewOf || [unitId];
-    const words = [].concat(...srcIds.map(id => bank[id].words));
-    const sents = [].concat(...srcIds.map(id => bank[id].sentences));
-    const dialogs = [].concat(...srcIds.map(id => bank[id].dialogs || []));
-    const pool = words.length >= 4 ? words : words.concat(...Object.values(bank).map(x => x.words));
+    const words = [].concat(...srcIds.map(id => (bank[id] && bank[id].words) || []));
+    const sents = [].concat(...srcIds.map(id => (bank[id] && bank[id].sentences) || []));
+    const dialogs = [].concat(...srcIds.map(id => (bank[id] && bank[id].dialogs) || []));
+    const pool = words.length >= 4 ? words : words.concat(...Object.values(bank).map(x => (x && x.words) || []));
     const others = (w, idx) => shuffle(pool.filter(x => x[idx] !== w[idx])).slice(0, 3).map(x => x[idx]);
-    const type = pick(['cn2en', 'en2cn', 'listen', 'sent', 'dialog', 'spell', 'spell', 'judge_word']);
-    const w = pick(words);
+    // 优先抽取本套测验还没考过的单词，彻底杜绝 6 题里反复考同一个单词！
+    const freshWords = usedTopics ? words.filter(w => !usedTopics.has('en:' + String(w[0] || '').trim().toLowerCase())) : words;
+    const freshSents = usedTopics ? sents.filter(s => !usedTopics.has('en:' + String(s[0] || '').trim().toLowerCase())) : sents;
+    const type = pick(['cn2en', 'en2cn', 'listen', 'sent', 'dialog', 'spell', 'judge_word']);
+    const w = pick(freshWords.length ? freshWords : words);
+    if (!w) return null;
     if (type === 'cn2en') return { t: 'c', q: `"${w[1]}" 用英语怎么说？`, o: others(w, 0), a: w[0], e: `"${w[1]}" 的英语是 ${w[0]}。跟读三遍：${w[0]}, ${w[0]}, ${w[0]}！`, tts: w[0] };
     if (type === 'en2cn') return { t: 'c', q: `${w[0]} 是什么意思？`, o: others(w, 1), a: w[1], e: `${w[0]} 的意思是"${w[1]}"。`, tts: w[0] };
     if (type === 'listen') return { t: 'c', listen: w[0], q: '🔊 点击喇叭听一听，选出你听到的单词', o: others(w, 0), a: w[0], e: `你听到的单词是 ${w[0]}，意思是"${w[1]}"。`, tts: w[0] };
@@ -133,21 +182,22 @@
       const shownCn = right ? w[1] : (others(w, 1)[0] || w[1]);
       return { t: 'j', q: `【判断】英语单词 "${w[0]}" 的中文意思是"${shownCn}"。`, a: shownCn === w[1], e: `${w[0]} 的正确意思是"${w[1]}"。`, tts: w[0] };
     }
-    if (type === 'sent' && sents.length >= 2) {
-      const s = pick(sents);
+    if (type === 'sent' && (freshSents.length ? freshSents : sents).length >= 2) {
+      const s = pick(freshSents.length ? freshSents : sents);
       return { t: 'c', q: `"${s[0]}" 的中文意思是？`, o: shuffle(sents.filter(x => x !== s)).slice(0, 3).map(x => x[1]), a: s[1], e: `${s[0]} —— ${s[1]}`, tts: s[0] };
     }
     if (type === 'dialog' && dialogs.length) {
       const d = pick(dialogs);
       return { t: 'c', q: d[0], o: d[2], a: d[1], e: `正确答案：${d[1]}`, tts: /[a-z]/i.test(d[1]) ? d[1] : null };
     }
-    const sw = shuffle(words.filter(x => /^[a-z]+$/i.test(x[0]) && x[0].length >= 3))[0] || w;
+    const candSpell = (freshWords.length ? freshWords : words).filter(x => /^[a-z]+$/i.test(x[0]) && x[0].length >= 3);
+    const sw = shuffle(candSpell)[0] || w;
     return { t: 'i', q: `【拼写填空】根据中文写出英语单词：${sw[1]}（首字母 ${sw[0][0]}，共 ${sw[0].length} 个字母）`, a: [sw[0]], e: `${sw[1]} = ${sw[0].split('').join(' - ')}，拼写：${sw[0]}`, tts: sw[0] };
   }
 
-  function rawQuestion(subject, unitId) {
-    if (subject === 'math') return BANK.math[unitId]();
-    if (subject === 'english') return englishQuestion(unitId);
+  function rawQuestion(subject, unitId, usedTopics) {
+    if (subject === 'math') return BANK.math[unitId] ? BANK.math[unitId]() : null;
+    if (subject === 'english') return englishQuestion(unitId, usedTopics);
     if (subject === 'chinese') {
       const arr = BANK.chinese[unitId] || [];
       return (arr.length && Math.random() < 0.8) ? pick(arr) : pick(BANK.chineseCommon);
@@ -170,12 +220,30 @@
   }
 
   const QB = {
-    /** 生成某单元 n 道题（全局融合多出版社+黄冈/53大题库，严格按当前年级+出版社匹配，绝不重复！） */
+    /** 生成某单元 n 道题（3 层铁壁防重：语义指纹去重 + 英语防同词 + 跨轮次历史记忆，绝不 6 题重复 3 题！） */
     make(subject, unitId, n, globalSeen) {
       const seen = globalSeen || new Set();
+      const usedTopics = new Set();
+      const recentList = loadRecentList();
+      const recentSet = new Set(recentList);
+      const pickedKeys = [];
       const out = [];
       const curGrade = Course.grade();
       const curPub = Course.publisherFor(subject);
+
+      const tryPush = (r, uid, allowRecent) => {
+        if (!r || !r.q) return false;
+        const nk = normStemKey(r);
+        if (!nk || seen.has(nk)) return false;
+        const tk = coreTopicKey(r, subject);
+        if (tk && usedTopics.has(tk)) return false;
+        if (!allowRecent && recentSet.has(nk)) return false;
+        seen.add(nk);
+        if (tk) usedTopics.add(tk);
+        pickedKeys.push(nk);
+        out.push(finalize(r, subject, uid));
+        return true;
+      };
 
       // 从多出版社/黄冈/53大题库提取严格符合【当前年级】+【当前出版社/全国通用】的优质题池
       const pubExact = [];
@@ -187,64 +255,65 @@
       }
       const pubPool = pubExact.concat(pubGeneral);
 
-      // 静态题库（语文、科学）：本单元同步题 + 同出版社/当前年级黄冈53真题库混合出题，绝不跨年级！
+      // 静态题库（语文、科学）：先严格只抽“未做过的新题”，全刷完后才按最久远顺序复用！
       if (subject === 'chinese' || subject === 'science') {
         const curPool = shuffle((BANK[subject][unitId] || []).map(r => ({ raw: r, uid: unitId })));
         const units = Course.subject(subject).units;
         const curIdx = units.findIndex(u => u.id === unitId);
         const fallbackUnits = shuffle(units.filter((u, i) => u.id !== unitId && i <= Math.max(curIdx, 0)));
         const extraPool = [];
-        // 优先混入同出版社 + 当前年级的黄冈/53/名校期末真题
         pubPool.forEach(item => extraPool.push(item));
         fallbackUnits.forEach(u => (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })));
         if (subject === 'chinese' && curGrade >= 3 && curGrade <= 4) {
           (BANK.chineseCommon || []).forEach(r => extraPool.push({ raw: r, uid: unitId }));
         }
-        // 只从本年级同册其余单元补足，绝不跨年级抓取其他年级的科学/语文题！
         units.forEach(u => { if (u.id !== unitId) (BANK[subject][u.id] || []).forEach(r => extraPool.push({ raw: r, uid: u.id })); });
 
-        // 本单元约占 60%，同出版社同年级大题库约占 40%，让日常作业与考卷也能刷到黄冈/53/名校真题！
-        const unitQuota = Math.max(1, Math.ceil(n * 0.6));
+        const unitQuota = Math.max(1, Math.ceil(n * 0.55));
         const combined = curPool.slice(0, unitQuota).concat(pubPool.slice(0, Math.max(2, n - unitQuota)), curPool.slice(unitQuota), shuffle(extraPool));
+        // 第一轮：绝对优先全新未刷过的题
         for (const item of combined) {
           if (out.length >= n) break;
-          const key = item.raw.q + '|' + (item.raw.listen || '');
-          if (seen.has(key)) continue;
-          seen.add(key);
-          out.push(finalize(item.raw, subject, item.uid));
+          tryPush(item.raw, item.uid, false);
         }
+        // 第二轮（仅当全新题库全部刷空时）：放开历史记录，按最久远优先补齐，且本套卷内仍绝不重复！
+        if (out.length < n) {
+          const byAge = combined.slice().sort((a, b) => recentList.indexOf(normStemKey(a.raw)) - recentList.indexOf(normStemKey(b.raw)));
+          for (const item of byAge) {
+            if (out.length >= n) break;
+            tryPush(item.raw, item.uid, true);
+          }
+        }
+        saveRecentKeys(pickedKeys);
         return out;
       }
 
-      // 动态题库（数学、英语）：约 35% 混入同年级同出版社的黄冈/53概念与语法单选，其余为动态同步题，严格去重！
-      const mpTarget = Math.min(pubPool.length, Math.max(1, Math.floor(n * 0.35)));
+      // 动态题库（数学、英语）：约 40% 混入同年级同出版社的黄冈/53概念、填空、阅读、听力题，其余为动态同步题！
+      const mpTarget = Math.min(pubPool.length, Math.max(1, Math.floor(n * 0.4)));
       for (let i = 0; i < pubPool.length && out.length < mpTarget; i++) {
-        const r = pubPool[i].raw;
-        const key = r.q + '|' + (r.listen || '');
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(finalize(r, subject, unitId));
+        tryPush(pubPool[i].raw, unitId, false);
       }
 
       let tries = 0;
-      const maxTries = Math.max(80, n * 25);
+      const maxTries = Math.max(90, n * 30);
       while (out.length < n && tries < maxTries) {
         tries++;
-        const r = rawQuestion(subject, unitId);
+        const r = rawQuestion(subject, unitId, usedTopics);
         if (!r) break;
-        const key = r.q + '|' + (r.listen || '');
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(finalize(r, subject, unitId));
+        tryPush(r, unitId, tries > maxTries * 0.65);
       }
-      // 若仍不足 n 题，用剩余的同年级多版本大题库或年级定制动态数学题补齐
-      for (let j = mpTarget; j < pubPool.length && out.length < n; j++) {
-        const r2 = pubPool[j].raw;
-        const key2 = r2.q + '|' + (r2.listen || '');
-        if (seen.has(key2)) continue;
-        seen.add(key2);
-        out.push(finalize(r2, subject, unitId));
+      // 数学若仍不足，用同年级定制动态应用题补足（永不重复）
+      if (out.length < n && subject === 'math' && window.MULTI_PUB_BANK && MULTI_PUB_BANK.genDynamicMath) {
+        for (let dt = 0; dt < 15 && out.length < n; dt++) {
+          const dm = MULTI_PUB_BANK.genDynamicMath(curPub.code, curGrade);
+          tryPush(dm, unitId, true);
+        }
       }
+      // 若仍不足 n 题，从剩余同年级多版本大题库补齐
+      for (let j = 0; j < pubPool.length && out.length < n; j++) {
+        tryPush(pubPool[j].raw, unitId, true);
+      }
+      saveRecentKeys(pickedKeys);
       return shuffle(out);
     },
     /** 每日作业：当前单元为主，约 1/5 复习之前单元，严格不重复 */
