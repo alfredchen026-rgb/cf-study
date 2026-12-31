@@ -5438,7 +5438,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     return obj;
   }
 
-  /** AI 拍照检查孩子的纸质作业（支持 1~6 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
+  /** AI 拍照检查孩子的纸质作业（支持 1~9 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
   function cleanMathText(str) {
     let s = String(str == null ? '' : str);
     // 1. \frac{a}{b} / \dfrac{a}{b} / \tfrac{a}{b} => a/b（循环处理嵌套分数）
@@ -5756,7 +5756,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.76';
+  var APP_VER = 'v2.0.77';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -6892,7 +6892,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
     const addDdFiles = async files => {
       if (!files || !files.length) return;
       for (const f of Array.from(files)) {
-        if (ddImages.length >= 6) { UI.toast('最多同时上传 6 张照片'); break; }
+        if (ddImages.length >= 9) { UI.toast('最多同时上传 9 张照片'); break; }
         try { ddImages.push(await AIHelper.compressImage(f, 1200, 0.8)); } catch (err) { UI.toast('读取图片失败：' + err.message); }
       }
       renderDdPreviews();

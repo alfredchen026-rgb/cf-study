@@ -1122,8 +1122,8 @@
     const stagePhotos = async (files, item) => {
       if (!files || !files.length) return;
       const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
-      const room = Math.max(0, 6 - cur.length);
-      if (!room) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      const room = Math.max(0, 9 - cur.length);
+      if (!room) { UI.toast('最多同时提交 9 张照片，请先点「✅ 拍完了，一键审核」'); return; }
       const arr = Array.from(files).slice(0, room);
       try {
         for (const f of arr) cur.push(await AIHelper.compressImage(f, 1200, 0.82));
@@ -1177,7 +1177,7 @@
     const stageDataUrl = (dataUrl, item) => {
       if (!dataUrl || !item) return;
       const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
-      if (cur.length >= 6) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      if (cur.length >= 9) { UI.toast('最多同时提交 9 张照片，请先点「✅ 拍完了，一键审核」'); return; }
       cur.push(dataUrl);
       go('homework');
     };

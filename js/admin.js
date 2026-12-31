@@ -807,7 +807,7 @@
     const addDdFiles = async files => {
       if (!files || !files.length) return;
       for (const f of Array.from(files)) {
-        if (ddImages.length >= 6) { UI.toast('最多同时上传 6 张照片'); break; }
+        if (ddImages.length >= 9) { UI.toast('最多同时上传 9 张照片'); break; }
         try { ddImages.push(await AIHelper.compressImage(f, 1200, 0.8)); } catch (err) { UI.toast('读取图片失败：' + err.message); }
       }
       renderDdPreviews();

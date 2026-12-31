@@ -349,7 +349,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     return obj;
   }
 
-  /** AI 拍照检查孩子的纸质作业（支持 1~6 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
+  /** AI 拍照检查孩子的纸质作业（支持 1~9 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
   function cleanMathText(str) {
     let s = String(str == null ? '' : str);
     // 1. \frac{a}{b} / \dfrac{a}{b} / \tfrac{a}{b} => a/b（循环处理嵌套分数）

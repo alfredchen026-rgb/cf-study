@@ -6484,7 +6484,7 @@ ${extraTxt ? '\n补充文字：\n' + extraTxt : ''}`;
     return obj;
   }
 
-  /** AI 拍照检查孩子的纸质作业（支持 1~6 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
+  /** AI 拍照检查孩子的纸质作业（支持 1~9 张照片：正反面试卷/多页作业/附课本原页），严防新旧教材错位误判 */
   function cleanMathText(str) {
     let s = String(str == null ? '' : str);
     // 1. \frac{a}{b} / \dfrac{a}{b} / \tfrac{a}{b} => a/b（循环处理嵌套分数）
@@ -13368,7 +13368,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.76';
+  var APP_VER = 'v2.0.77';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -14819,8 +14819,8 @@ ${recentChat}
     const stagePhotos = async (files, item) => {
       if (!files || !files.length) return;
       const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
-      const room = Math.max(0, 6 - cur.length);
-      if (!room) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      const room = Math.max(0, 9 - cur.length);
+      if (!room) { UI.toast('最多同时提交 9 张照片，请先点「✅ 拍完了，一键审核」'); return; }
       const arr = Array.from(files).slice(0, room);
       try {
         for (const f of arr) cur.push(await AIHelper.compressImage(f, 1200, 0.82));
@@ -14874,7 +14874,7 @@ ${recentChat}
     const stageDataUrl = (dataUrl, item) => {
       if (!dataUrl || !item) return;
       const cur = hwPhotoQueue[item.id] || (hwPhotoQueue[item.id] = []);
-      if (cur.length >= 6) { UI.toast('最多同时提交 6 张照片，请先点「✅ 拍完了，一键审核」'); return; }
+      if (cur.length >= 9) { UI.toast('最多同时提交 9 张照片，请先点「✅ 拍完了，一键审核」'); return; }
       cur.push(dataUrl);
       go('homework');
     };
