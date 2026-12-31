@@ -5379,6 +5379,7 @@ BANK.science = {
   let ttsCtx = null;
   let activeSource = null;
   let activeXhr = null;
+  let lastAudioEndAt = 0;
   const ttsBufferCache = new Map();
 
   function unlockAudioCtx() {
@@ -5474,6 +5475,7 @@ BANK.science = {
           src.connect(ctx.destination);
           activeSource = src;
           src.onended = () => {
+            lastAudioEndAt = Date.now();
             if (activeSource === src) activeSource = null;
             if (isRadio && radioOpts.last && token === playToken) {
               playRealSfx(ctx, 'assets/sfx/gti_close.m4a');
@@ -5482,7 +5484,9 @@ BANK.science = {
           };
           setEngineBadge('ms');
           if (onStart) onStart();
-          src.start(delaySec > 0 ? ctx.currentTime + delaySec : 0);
+          const wakeupLead = (delaySec <= 0 && (Date.now() - lastAudioEndAt > 2500)) ? 0.22 : 0;
+          const startAt = (delaySec > 0 ? ctx.currentTime + delaySec : (wakeupLead > 0 ? ctx.currentTime + wakeupLead : 0));
+          src.start(startAt);
         };
         if (isRadio && radioOpts.first) {
           playRealSfx(ctx, 'assets/sfx/gti_open.m4a', (dur) => launchVoice(dur > 0 ? Math.max(0.05, dur - 0.04) : 0));
@@ -5636,20 +5640,34 @@ BANK.science = {
     playStep(0);
   }
 
-  function speakSystem(text, lang, rate) {
+  function speakSystem(text, lang, rate, token, onComplete) {
+    let doneCalled = false;
+    const finish = () => {
+      if (doneCalled) return;
+      doneCalled = true;
+      if (typeof onComplete === 'function' && (token === undefined || token === playToken)) onComplete();
+    };
     if (window.AndroidBridge && window.AndroidBridge.speak) {
-      try { if (window.AndroidBridge.speak(String(text), lang, Number(rate))) return; } catch (e) {}
+      try {
+        if (window.AndroidBridge.speak(String(text), lang, Number(rate))) {
+          setTimeout(finish, Math.max(1800, String(text || '').length * 260));
+          return;
+        }
+      } catch (e) {}
     }
     if (synth) {
       const doSpeak = () => {
+        if (token !== undefined && token !== playToken) return;
         try {
           const u = new SpeechSynthesisUtterance(String(text));
           u.lang = lang;
           u.rate = lang.startsWith('zh') ? Math.min(rate || 1.0, 0.92) : rate;
           if (lang.startsWith('zh')) u.pitch = 1.05;
           const v = voiceFor(lang); if (v) u.voice = v;
+          u.onend = finish;
+          u.onerror = finish;
           synth.speak(u);
-        } catch (e) {}
+        } catch (e) { finish(); }
       };
       // iOS 10 Safari 著名 Bug：未在朗读时调用 cancel() 再立刻 speak() 会静默吞掉语音
       if (synth.speaking || synth.pending) {
@@ -5658,6 +5676,8 @@ BANK.science = {
       } else {
         doSpeak();
       }
+    } else {
+      setTimeout(finish, 1200);
     }
   }
 
@@ -5743,12 +5763,11 @@ BANK.science = {
         // 1. 微软真人神经英语 → 2. 有道美/英音 → 3. 有道句子引擎 → 4. 百度英语 → 5. 系统语音
         try {
           playChunksOnAudio(audio, [[cbEn, ydType, ydEng, bdEn]], rate < 0.75 ? 0.88 : 1.0, token, () => {
-            speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
-            if (typeof onComplete === 'function') onComplete();
+            speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88, token, onComplete);
           }, onComplete);
           return;
         } catch (e) {
-          speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
+          speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88, token, onComplete);
           return;
         }
       }
@@ -5787,8 +5806,7 @@ BANK.science = {
         ];
       });
       playChunksOnAudio(audio, urlsList, 1.0, token, fromIdx => {
-        speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
-        if (typeof onComplete === 'function') onComplete();
+        speakSystem(chunks.slice(fromIdx).join(''), lang, rate, token, onComplete);
       }, onComplete, isRadio);
     },
 
@@ -10690,9 +10708,83 @@ ${recentChat}
   };
 
   function clearDictTimers() {
+    dictState.runToken = (dictState.runToken || 0) + 1;
     if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
     if (dictState.cdTimer) { clearInterval(dictState.cdTimer); dictState.cdTimer = null; }
     if (window.Speech && Speech.stop) Speech.stop();
+  }
+
+  function fitImageForOcr(dataUrl, cb) {
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var maxSide = 960;
+        var w = img.width, h = img.height;
+        if (w > maxSide || h > maxSide) {
+          var ratio = maxSide / Math.max(w, h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        var q = 0.75;
+        var out = c.toDataURL('image/jpeg', q);
+        while (out.length > 90000 && q > 0.35) {
+          q -= 0.1;
+          out = c.toDataURL('image/jpeg', q);
+        }
+        cb(out);
+      } catch (e) { cb(dataUrl); }
+    };
+    img.onerror = function () { cb(dataUrl); };
+    img.src = dataUrl;
+  }
+
+  function runCustomListOcr(dataUrl, container) {
+    if (!dataUrl) return;
+    dictState.ocrLoading = true;
+    renderDictation(container);
+    fitImageForOcr(dataUrl, function (compressed) {
+      var url = (window.Store && Store.getSyncUrl && Store.getSyncUrl()) || 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+      var prompt = '这是一张家长拍摄的小学听写词语表或英语单词表照片。请只提取出需要听写的中文词语或英文单词，严格忽略标题、页码、序号、拼音、音标和无关说明文字。每个词语或单词单独占一行，不要加编号、不要加任何解释或 Markdown 符号。';
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'vision', prompt: prompt, images: [compressed] })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        dictState.ocrLoading = false;
+        if (j && j.ok && j.content) {
+          var lines = String(j.content)
+            .replace(/[*#`]/g, '')
+            .split(/[\n,，、;；]+/)
+            .map(function (s) {
+              return s.replace(/^\s*(?:\d+[\.、\)\s]+|[（(]\d+[)）]\s*|[①-⑳]\s*)/, '')
+                .replace(/[（(][^）)]*[）)]/g, '')
+                .trim();
+            })
+            .filter(function (s) { return s.length > 0 && s.length <= 28; });
+          if (lines.length) {
+            dictState.customText = dictState.customText && dictState.customText.trim()
+              ? (dictState.customText.trim() + '\n' + lines.join('\n'))
+              : lines.join('\n');
+            if (window.UI && UI.toast) UI.toast('✅ 已从照片识别出 ' + lines.length + ' 个听写词！');
+          } else {
+            if (window.UI && UI.toast) UI.toast('⚠️ 未在照片中识别到清晰的词语，请重新拍清楚一点');
+          }
+        } else {
+          if (window.UI && UI.toast) UI.toast('⚠️ 识图识别失败：' + ((j && j.msg) || '请稍后重试'));
+        }
+        renderDictation(container);
+      }).catch(function () {
+        dictState.ocrLoading = false;
+        if (window.UI && UI.toast) UI.toast('⚠️ 网络异常，词表识别失败');
+        renderDictation(container);
+      });
+    });
   }
 
   function buildDictItems() {
@@ -10726,46 +10818,48 @@ ${recentChat}
     }
   }
 
-  function speakDictWord(item, isEn, repIdx, onDone) {
-    if (!dictState.running || dictState.paused) return;
+  function speakDictWord(item, isEn, repIdx, myToken, onDone) {
+    if (!dictState.running || dictState.paused || myToken !== dictState.runToken) return;
     if (!window.Speech || !Speech.speak) {
-      dictState.timer = setTimeout(function () { if (onDone) onDone(); }, 900);
+      dictState.timer = setTimeout(function () { if (myToken === dictState.runToken && onDone) onDone(); }, 900);
       return;
     }
+    var cdEl = document.getElementById('dictCdHint');
+    if (cdEl) cdEl.textContent = '🔊 正在播报第 ' + (repIdx + 1) + ' / ' + dictState.repeatCnt + ' 遍…';
     var finished = false;
     var finishOnce = function (pauseMs) {
-      if (finished) return;
+      if (finished || myToken !== dictState.runToken) return;
       finished = true;
       if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
       if (!dictState.running || dictState.paused) return;
       dictState.timer = setTimeout(function () {
         dictState.timer = null;
-        if (dictState.running && !dictState.paused && onDone) onDone();
-      }, pauseMs || 550);
+        if (dictState.running && !dictState.paused && myToken === dictState.runToken && onDone) onDone();
+      }, pauseMs || 650);
     };
     // 安全兜底（极端弱网防卡死）
-    dictState.timer = setTimeout(function () { finishOnce(200); }, 10000);
+    dictState.timer = setTimeout(function () { finishOnce(200); }, 11000);
 
-    // 统一使用 0.9 清晰播报语速，确保第 2/3 遍直接命中内存缓存 0ms 瞬播无卡顿
+    // 统一直接清晰报出词语（0.9 语速），第 2/3 遍直接命中内存缓存 0ms 瞬播无卡顿
     if (isEn) {
       Speech.speak(item.word, 'en-US', 0.9, 'stinger', function () {
-        if (!dictState.running || dictState.paused) return;
+        if (!dictState.running || dictState.paused || myToken !== dictState.runToken) return;
         if (repIdx === 0 && dictState.enReadCn && item.hint) {
           if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
           dictState.timer = setTimeout(function () {
-            if (!dictState.running || dictState.paused) return;
+            if (!dictState.running || dictState.paused || myToken !== dictState.runToken) return;
             dictState.timer = setTimeout(function () { finishOnce(200); }, 9000);
             Speech.speak('意思是：' + item.hint, 'zh-CN', 0.9, 'stinger', function () {
-              finishOnce(650);
+              finishOnce(700);
             });
-          }, 350);
+          }, 380);
         } else {
-          finishOnce(600);
+          finishOnce(700);
         }
       });
     } else {
       Speech.speak(item.word, 'zh-CN', 0.9, 'stinger', function () {
-        finishOnce(650);
+        finishOnce(750);
       });
     }
   }
@@ -10773,6 +10867,7 @@ ${recentChat}
   function playCurrentDictStep(container) {
     clearDictTimers();
     if (!dictState.running || dictState.paused) return;
+    var myToken = dictState.runToken;
     if (dictState.idx >= dictState.items.length) {
       dictState.running = false;
       dictState.finished = true;
@@ -10800,18 +10895,22 @@ ${recentChat}
     var repDone = 0;
 
     var nextRep = function () {
-      if (!dictState.running || dictState.paused) return;
+      if (!dictState.running || dictState.paused || myToken !== dictState.runToken) return;
       if (repDone < dictState.repeatCnt) {
         var curRep = repDone;
         repDone++;
-        speakDictWord(item, isEn, curRep, nextRep);
+        speakDictWord(item, isEn, curRep, myToken, nextRep);
       } else {
         // 播完本词，开始书写停顿倒计时
-        if (dictState.gapSec <= 0) return; // 手动模式等待孩子点下一词
+        if (dictState.gapSec <= 0) {
+          var cdEl2 = document.getElementById('dictCdHint');
+          if (cdEl2) cdEl2.textContent = '✍️ 写完后点击下方「⏭ 下一个词」';
+          return;
+        }
         dictState.cdLeft = dictState.gapSec;
         updateDictCountdown();
         dictState.cdTimer = setInterval(function () {
-          if (!dictState.running || dictState.paused) { clearDictTimers(); return; }
+          if (!dictState.running || dictState.paused || myToken !== dictState.runToken) { clearDictTimers(); return; }
           dictState.cdLeft--;
           updateDictCountdown();
           if (dictState.cdLeft <= 0) {
@@ -10825,7 +10924,15 @@ ${recentChat}
         }, 1000);
       }
     };
-    nextRep();
+    // 首个词给音频硬件预留 220ms 唤醒缓冲，杜绝吞掉第一个字
+    if (dictState.idx === 0) {
+      dictState.timer = setTimeout(function () {
+        dictState.timer = null;
+        nextRep();
+      }, 220);
+    } else {
+      nextRep();
+    }
   }
 
   function updateDictCountdown() {
@@ -10874,7 +10981,15 @@ ${recentChat}
             '<button type="button" class="btn small ' + (dictState.sub === 'custom' ? '' : 'ghost') + '" data-dsub="custom">✏️ 自定义词表</button>' +
           '</div>' +
           (dictState.sub === 'custom'
-            ? '<textarea id="dictCustomTa" style="width:100%;min-height:84px;border-radius:12px;border:1px solid #cbd5e1;padding:10px;font-size:14px;box-sizing:border-box" placeholder="输入或粘贴要听写的词语或英文单词，用逗号或换行隔开，例如：\n鲜艳，穿戴，五彩缤纷，apple，pencil">' + esc(dictState.customText) + '</textarea>'
+            ? '<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px;align-items:center">' +
+                (isDesktopCam
+                  ? '<button type="button" class="btn small green" id="dictCustomCamBtn" ' + (dictState.ocrLoading ? 'disabled' : '') + '>📷 摄像头拍词表识别</button>'
+                  : '<label class="btn small green" style="cursor:pointer">📷 拍照上传词表（AI 识别）<input type="file" id="dictCustomPhotoIn" accept="image/*" capture="environment" class="hidden"></label>') +
+                '<label class="btn small ghost" style="cursor:pointer">🖼️ 相册选图识别<input type="file" id="dictCustomAlbumIn" accept="image/*" class="hidden"></label>' +
+                (dictState.customText && dictState.customText.trim() ? '<button type="button" class="btn small ghost" id="dictCustomClearBtn" style="color:#dc2626">🗑️ 清空</button>' : '') +
+                (dictState.ocrLoading ? '<span style="font-size:12.5px;color:#059669;font-weight:700">🤖 AI 正在识别照片中的词表，请稍候…</span>' : '') +
+              '</div>' +
+              '<textarea id="dictCustomTa" style="width:100%;min-height:96px;border-radius:12px;border:1px solid #cbd5e1;padding:10px;font-size:14px;box-sizing:border-box" placeholder="输入、粘贴或直接拍照上传词表，用逗号或换行隔开，例如：\n宽阔\n笼罩\n五彩缤纷\napple">' + esc(dictState.customText) + '</textarea>'
             : '<div style="font-size:13px;color:#475569;background:#f8fafc;border-radius:12px;padding:10px 12px;line-height:1.7">本次共 <b>' + previewList.length + '</b> 个词（开始后自动隐藏防偷看）：<br>' +
                 previewList.map(function (x) { return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;font-size:12.5px">' + esc(x.word) + (x.hint ? ' <span style="color:#64748b">(' + esc(x.hint) + ')</span>' : '') + '</span>'; }).join('') +
               '</div>') +
@@ -10889,7 +11004,7 @@ ${recentChat}
           '</div>' +
           '<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">' +
             '<span class="muted" style="font-size:13px">每词连读：</span>' +
-            [2, 3].map(function (rc) {
+            [1, 2, 3].map(function (rc) {
               return '<button type="button" class="btn small ' + (dictState.repeatCnt === rc ? '' : 'ghost') + '" data-drep="' + rc + '">读 ' + rc + ' 遍</button>';
             }).join('') +
             (dictState.sub === 'english'
@@ -10966,6 +11081,28 @@ ${recentChat}
     if (enCnChk) enCnChk.onchange = function () { dictState.enReadCn = !!enCnChk.checked; };
     var cTa = document.getElementById('dictCustomTa');
     if (cTa) cTa.oninput = function () { dictState.customText = cTa.value; };
+    var bindCustomFile = function (id) {
+      var inp = document.getElementById(id);
+      if (inp) inp.onchange = function (e) {
+        var f = e.target.files && e.target.files[0];
+        if (!f) return;
+        var fr = new FileReader();
+        fr.onload = function () { runCustomListOcr(fr.result, container); };
+        fr.readAsDataURL(f);
+      };
+    };
+    bindCustomFile('dictCustomPhotoIn');
+    bindCustomFile('dictCustomAlbumIn');
+    var cCam = document.getElementById('dictCustomCamBtn');
+    if (cCam) cCam.onclick = function () {
+      if (window.QRScan && QRScan.capturePhoto) {
+        QRScan.capturePhoto(function (dataUrl) { runCustomListOcr(dataUrl, container); }, '拍摄自定义听写词表');
+      } else {
+        if (window.UI && UI.toast) UI.toast('请使用相册选图识别词表');
+      }
+    };
+    var cClr = document.getElementById('dictCustomClearBtn');
+    if (cClr) cClr.onclick = function () { dictState.customText = ''; renderDictation(container); };
 
     var startBtn = document.getElementById('dictStartBtn');
     if (startBtn) startBtn.onclick = function () {
@@ -11045,6 +11182,7 @@ ${recentChat}
 
   function stopBedtime() {
     bedState.playing = false;
+    bedState.runToken = (bedState.runToken || 0) + 1;
     if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
     if (bedState.sleepTick) { clearInterval(bedState.sleepTick); bedState.sleepTick = null; }
     if (window.Speech && Speech.stop) Speech.stop();
@@ -11105,6 +11243,10 @@ ${recentChat}
 
   function playNextBedTrack(container) {
     if (!bedState.playing) return;
+    if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
+    if (window.Speech && Speech.stop) Speech.stop();
+    var myToken = (bedState.runToken = (bedState.runToken || 0) + 1);
+
     if (bedState.sleepDeadline > 0 && Date.now() >= bedState.sleepDeadline) {
       stopBedtime();
       awardBedtimeOnce();
@@ -11131,33 +11273,33 @@ ${recentChat}
     }
     var advanced = false;
     var goNext = function (waitMs) {
-      if (advanced || !bedState.playing) return;
+      if (advanced || !bedState.playing || myToken !== bedState.runToken) return;
       advanced = true;
       if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
       bedState.timer = setTimeout(function () {
-        if (!bedState.playing) return;
+        if (!bedState.playing || myToken !== bedState.runToken) return;
         bedState.idx++;
         playNextBedTrack(container);
-      }, waitMs || 900);
+      }, waitMs || 1200);
     };
-    // 安全兜底定时，防止弱网回调丢失
-    var maxGuard = Math.max(8000, Math.min(28000, item.text.length * 360 + 5000));
-    bedState.timer = setTimeout(function () { goNext(400); }, maxGuard);
+    // 充足的安全兜底定时（按每字 450ms + 8 秒余量），绝不提前打断古诗或长段落
+    var maxGuard = Math.max(18000, Math.min(45000, item.text.length * 450 + 8000));
+    bedState.timer = setTimeout(function () { goNext(500); }, maxGuard);
 
     if (window.Speech && Speech.speak) {
       Speech.speak(item.text, item.lang, 0.9, 'stinger', function () {
-        if (!bedState.playing) return;
+        if (!bedState.playing || myToken !== bedState.runToken) return;
         if (item.lang === 'en-US' && item.cnHint) {
           if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
           bedState.timer = setTimeout(function () {
-            if (!bedState.playing) return;
-            bedState.timer = setTimeout(function () { goNext(400); }, 10000);
+            if (!bedState.playing || myToken !== bedState.runToken) return;
+            bedState.timer = setTimeout(function () { goNext(500); }, 12000);
             Speech.speak(item.cnHint, 'zh-CN', 0.9, 'stinger', function () {
-              goNext(900);
+              goNext(1100);
             });
-          }, 400);
+          }, 420);
         } else {
-          goNext(950);
+          goNext(1300);
         }
       });
     } else {
@@ -11165,13 +11307,29 @@ ${recentChat}
     }
   }
 
+  var FALLBACK_LONG_STORY =
+    '夜幕轻轻降临，青绿色的森林披上了一层银白色的月光。小柴伙伴洗漱完，乖乖盖好暖暖的小棉被，耳朵轻轻动了动，听着窗外晚风吹过树叶发出的沙沙声。' +
+    '今晚的星星格外明亮，就像有人在深蓝色的夜空里撒了一大把会眨眼睛的小珍珠。小柴忽然发现，窗台边落着一只提着微弱萤火虫灯笼的小猫头鹰。' +
+    '小猫头鹰轻声说，小柴呀，云朵图书馆今晚要举办一场安静的星空故事会，想邀请今天认真学习的小朋友一起去散散步。' +
+    '小柴坐上一片柔软的蒲公英云朵，慢悠悠地飘进了夜空。微风凉凉的，吹在脸上像妈妈的手一样温柔。' +
+    '它们先飞过了一条会发光的银色小河，河面上倒映着弯弯的月亮，就像一把挂在水里的金色小船。小柴想起课本里写过的诗句，觉得夜晚的大自然真像一幅会呼吸的水墨画。' +
+    '飞着飞着，云朵轻轻停在了一座由棉花糖般云雾搭成的小屋前。屋檐下挂着一串风铃，风一吹，就发出叮咚叮咚的轻响，让人心里一下子平静下来。' +
+    '小屋里，松鼠管理员正把白天大家学过的生字词和新知识，一颗一颗擦拭得亮晶晶的，小心放进透明的玻璃星愿瓶里。' +
+    '松鼠笑着告诉小柴，每一个认真思考过的白天，都会在夜里悄悄长成一颗闪亮的小星星。哪怕白天遇到过一两道不会做的难题，只要睡前轻轻回想一遍，大脑就会在梦里帮你把它们整理得井井有条。' +
+    '小柴点点头，帮松鼠把最后一颗温暖的橙色小星星放进了瓶子里。星愿瓶散发出柔和的暖阳微光，照亮了整间小屋，也照得小柴眼皮微微发沉。' +
+    '故事会快结束时，猫头鹰送给小柴一片带着青草香气的月光树叶，说把它放在枕头边，夜里就会梦到最美的星空草原。' +
+    '小柴乘着蒲公英云朵，缓缓降落回温暖的小房间。它重新钻进软绵绵的被窝，把小手轻轻放在被子上，慢慢做了一次深呼吸。' +
+    '吸气，闻到夜晚清新的微风；呼气，把一整天的疲惫都轻轻送走。窗外的月光静静守护着房间，风铃不再摇晃，整片森林都进入了甜甜的梦乡。' +
+    '小柴闭上眼睛，嘴角带着安心的微笑，对自己轻轻说了一声，今天辛苦啦，晚安，好梦，明天又是充满阳光和能量的新一天。';
+
   function generateBedtimeStory(container) {
     bedState.storyLoading = true;
     renderBedtime(container);
     var g = getGrade();
+    var childName = (window.Store && Store.state && Store.state.profile && Store.state.profile.name) ? Store.state.profile.name : '小朋友';
     var ms = (window.Store && Store.state && Array.isArray(Store.state.mistakes)) ? Store.state.mistakes.slice(0, 2) : [];
-    var hint = ms.length ? ('把这两道知识悄悄融入故事里：' + ms.map(function (m) { return m.q + '(答案:' + m.a + ')'; }).join('；')) : ('融入一个小学' + g + '年级有趣的语文或科学小知识');
-    var prompt = '请为小学' + g + '年级的孩子创作一段 220 字左右的温暖睡前小故事，主角是可爱的“小柴伙伴”。' + hint + '。要求：语气温柔舒缓适合睡前听，纯中文段落，不要输出任何 Markdown 符号或标题。';
+    var hint = ms.length ? ('把这两道知识温和自然地融入故事情节中：' + ms.map(function (m) { return m.q + '(答案:' + m.a + ')'; }).join('；')) : ('巧妙融入 2 个小学' + g + '年级有趣的语文、自然或生活小知识');
+    var prompt = '请为小学' + g + '年级的「' + childName + '」创作一篇约 900～1000 字（朗读时长约 5 分钟）的完整睡前长故事，主角是温暖勇敢的“小柴伙伴”。' + hint + '。要求：1. 有完整的起承转合和舒缓的睡前氛围，画面感强、语气温柔治愈；2. 拆分为 18～24 个自然流畅的中文句子，每句 35～55 字左右，结尾引导孩子闭眼深呼吸安然入睡；3. 只输出纯中文故事正文，不要输出标题、序号或任何 Markdown 符号。';
     var url = (window.Store && Store.getSyncUrl && Store.getSyncUrl()) || 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
     fetch(url, {
       method: 'POST',
@@ -11179,21 +11337,24 @@ ${recentChat}
       body: JSON.stringify({ action: 'vision', prompt: prompt, images: [] })
     }).then(function (r) { return r.json(); }).then(function (j) {
       bedState.storyLoading = false;
-      if (j && j.ok && j.content) {
+      if (j && j.ok && j.content && String(j.content).trim().length > 180) {
         bedState.storyText = String(j.content).replace(/[*#`]/g, '').trim();
-        bedState.playlist = buildBedPlaylist();
-        bedState.idx = 0;
-        bedState.playing = true;
-        if (bedState.sleepMin > 0) bedState.sleepDeadline = Date.now() + bedState.sleepMin * 60000;
-        playNextBedTrack(container);
       } else {
-        bedState.storyText = '夜晚的森林静悄悄的，小柴伙伴盖好暖暖的小被子，看着窗外的星星。它轻轻数着今天学到的新本领，觉得自己又勇敢又聪明。晚安啦，愿你今夜做个甜甜的好梦！';
-        renderBedtime(container);
+        bedState.storyText = FALLBACK_LONG_STORY;
       }
+      bedState.playlist = buildBedPlaylist();
+      bedState.idx = 0;
+      bedState.playing = true;
+      if (bedState.sleepMin > 0) bedState.sleepDeadline = Date.now() + bedState.sleepMin * 60000;
+      playNextBedTrack(container);
     }).catch(function () {
       bedState.storyLoading = false;
-      bedState.storyText = '夜晚的星空闪闪发亮，小柴伙伴趴在柔软的小枕头上，回顾着今天认真学习的点点滴滴，嘴角露出了微笑。晚安，明天见！';
-      renderBedtime(container);
+      bedState.storyText = FALLBACK_LONG_STORY;
+      bedState.playlist = buildBedPlaylist();
+      bedState.idx = 0;
+      bedState.playing = true;
+      if (bedState.sleepMin > 0) bedState.sleepDeadline = Date.now() + bedState.sleepMin * 60000;
+      playNextBedTrack(container);
     });
   }
 
@@ -13094,7 +13255,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.70';
+  var APP_VER = 'v2.0.71';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 

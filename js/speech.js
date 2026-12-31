@@ -31,6 +31,7 @@
   let ttsCtx = null;
   let activeSource = null;
   let activeXhr = null;
+  let lastAudioEndAt = 0;
   const ttsBufferCache = new Map();
 
   function unlockAudioCtx() {
@@ -126,6 +127,7 @@
           src.connect(ctx.destination);
           activeSource = src;
           src.onended = () => {
+            lastAudioEndAt = Date.now();
             if (activeSource === src) activeSource = null;
             if (isRadio && radioOpts.last && token === playToken) {
               playRealSfx(ctx, 'assets/sfx/gti_close.m4a');
@@ -134,7 +136,9 @@
           };
           setEngineBadge('ms');
           if (onStart) onStart();
-          src.start(delaySec > 0 ? ctx.currentTime + delaySec : 0);
+          const wakeupLead = (delaySec <= 0 && (Date.now() - lastAudioEndAt > 2500)) ? 0.22 : 0;
+          const startAt = (delaySec > 0 ? ctx.currentTime + delaySec : (wakeupLead > 0 ? ctx.currentTime + wakeupLead : 0));
+          src.start(startAt);
         };
         if (isRadio && radioOpts.first) {
           playRealSfx(ctx, 'assets/sfx/gti_open.m4a', (dur) => launchVoice(dur > 0 ? Math.max(0.05, dur - 0.04) : 0));
@@ -288,20 +292,34 @@
     playStep(0);
   }
 
-  function speakSystem(text, lang, rate) {
+  function speakSystem(text, lang, rate, token, onComplete) {
+    let doneCalled = false;
+    const finish = () => {
+      if (doneCalled) return;
+      doneCalled = true;
+      if (typeof onComplete === 'function' && (token === undefined || token === playToken)) onComplete();
+    };
     if (window.AndroidBridge && window.AndroidBridge.speak) {
-      try { if (window.AndroidBridge.speak(String(text), lang, Number(rate))) return; } catch (e) {}
+      try {
+        if (window.AndroidBridge.speak(String(text), lang, Number(rate))) {
+          setTimeout(finish, Math.max(1800, String(text || '').length * 260));
+          return;
+        }
+      } catch (e) {}
     }
     if (synth) {
       const doSpeak = () => {
+        if (token !== undefined && token !== playToken) return;
         try {
           const u = new SpeechSynthesisUtterance(String(text));
           u.lang = lang;
           u.rate = lang.startsWith('zh') ? Math.min(rate || 1.0, 0.92) : rate;
           if (lang.startsWith('zh')) u.pitch = 1.05;
           const v = voiceFor(lang); if (v) u.voice = v;
+          u.onend = finish;
+          u.onerror = finish;
           synth.speak(u);
-        } catch (e) {}
+        } catch (e) { finish(); }
       };
       // iOS 10 Safari 著名 Bug：未在朗读时调用 cancel() 再立刻 speak() 会静默吞掉语音
       if (synth.speaking || synth.pending) {
@@ -310,6 +328,8 @@
       } else {
         doSpeak();
       }
+    } else {
+      setTimeout(finish, 1200);
     }
   }
 
@@ -395,12 +415,11 @@
         // 1. 微软真人神经英语 → 2. 有道美/英音 → 3. 有道句子引擎 → 4. 百度英语 → 5. 系统语音
         try {
           playChunksOnAudio(audio, [[cbEn, ydType, ydEng, bdEn]], rate < 0.75 ? 0.88 : 1.0, token, () => {
-            speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
-            if (typeof onComplete === 'function') onComplete();
+            speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88, token, onComplete);
           }, onComplete);
           return;
         } catch (e) {
-          speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88);
+          speakSystem(cleanEn, lang, rate < 0.75 ? 0.65 : 0.88, token, onComplete);
           return;
         }
       }
@@ -439,8 +458,7 @@
         ];
       });
       playChunksOnAudio(audio, urlsList, 1.0, token, fromIdx => {
-        speakSystem(chunks.slice(fromIdx).join(''), lang, rate);
-        if (typeof onComplete === 'function') onComplete();
+        speakSystem(chunks.slice(fromIdx).join(''), lang, rate, token, onComplete);
       }, onComplete, isRadio);
     },
 
