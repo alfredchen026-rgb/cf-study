@@ -1210,7 +1210,7 @@
       const img = new Image();
       img.onload = () => {
         try {
-          const maxSide = 960;
+          const maxSide = 1280;
           let w = img.width, h = img.height;
           if (w > maxSide || h > maxSide) {
             const r = maxSide / Math.max(w, h);
@@ -1221,8 +1221,8 @@
           const ctx = c.getContext('2d');
           ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
-          let q = 0.72, out = c.toDataURL('image/jpeg', q);
-          while (out.length > 86000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+          let q = 0.78, out = c.toDataURL('image/jpeg', q);
+          while (out.length > 88000 && q > 0.35) { q -= 0.08; out = c.toDataURL('image/jpeg', q); }
           resolve(out);
         } catch (e) { resolve(dataUrl); }
       };

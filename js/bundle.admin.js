@@ -5772,7 +5772,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.79';
+  var APP_VER = 'v2.0.80';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -7043,9 +7043,101 @@ ${lessonHint ? lessonHint + '\n' : ''}
     // 自动加载待复核作业照片 + 绑定放大查看 / 判正确 / 打回订正按钮
     const docCodeNow = Store.cloudDocCode ? Store.cloudDocCode() : Store.getFamilyCode();
     const syncUrlNow = Store.cloudSyncUrl ? Store.cloudSyncUrl() : 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+    const openLightbox = (src) => {
+      const old = document.getElementById('pPhotoLightbox');
+      if (old) old.remove();
+      let scale = 1, rot = 0, tx = 0, ty = 0;
+      const ov = document.createElement('div');
+      ov.id = 'pPhotoLightbox';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.95);display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none';
+      ov.innerHTML = `
+        <div style="flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:rgba(15,23,42,.85);color:#fff;gap:8px;flex-wrap:wrap">
+          <div style="font-size:13px;color:#cbd5e1" id="lbZoomLbl">100% · 双指捏合/双击放大 · 单指拖动</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" id="lbRotBtn" style="border:none;border-radius:10px;padding:7px 12px;background:#334155;color:#fff;font-size:13px;font-weight:700;cursor:pointer">↻ 旋转90°</button>
+            <button type="button" id="lbZoomIn" style="border:none;border-radius:10px;padding:7px 12px;background:#2563eb;color:#fff;font-size:13px;font-weight:700;cursor:pointer">🔍+</button>
+            <button type="button" id="lbZoomOut" style="border:none;border-radius:10px;padding:7px 12px;background:#334155;color:#fff;font-size:13px;font-weight:700;cursor:pointer">🔍-</button>
+            <button type="button" id="lbResetBtn" style="border:none;border-radius:10px;padding:7px 12px;background:#334155;color:#fff;font-size:13px;font-weight:700;cursor:pointer">重置</button>
+            <button type="button" id="lbCloseBtn" style="border:none;border-radius:10px;padding:7px 14px;background:#dc2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer">✕ 关闭</button>
+          </div>
+        </div>
+        <div id="lbStage" style="flex:1;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;cursor:grab">
+          <img id="lbImg" src="${esc(src)}" draggable="false" style="max-width:96vw;max-height:84vh;transform-origin:center center;transition:transform .08s linear;will-change:transform;pointer-events:none">
+        </div>`;
+      document.body.appendChild(ov);
+      const imgEl = document.getElementById('lbImg');
+      const stage = document.getElementById('lbStage');
+      const lbl = document.getElementById('lbZoomLbl');
+      const apply = (smooth) => {
+        scale = Math.max(0.6, Math.min(6, scale));
+        imgEl.style.transition = smooth ? 'transform .16s ease' : 'none';
+        imgEl.style.transform = `translate3d(${tx}px,${ty}px,0) scale(${scale}) rotate(${rot}deg)`;
+        if (lbl) lbl.textContent = `${Math.round(scale * 100)}% · 双指捏合/双击放大 · 单指拖动`;
+      };
+      document.getElementById('lbCloseBtn').onclick = () => ov.remove();
+      document.getElementById('lbRotBtn').onclick = () => { rot = (rot + 90) % 360; apply(true); };
+      document.getElementById('lbZoomIn').onclick = () => { scale = Math.min(6, scale * 1.45); apply(true); };
+      document.getElementById('lbZoomOut').onclick = () => { scale = Math.max(0.6, scale / 1.45); if (scale <= 1.05) { tx = 0; ty = 0; } apply(true); };
+      document.getElementById('lbResetBtn').onclick = () => { scale = 1; rot = 0; tx = 0; ty = 0; apply(true); };
+
+      let dragging = false, sx = 0, sy = 0, otx = 0, oty = 0;
+      let pinchDist0 = 0, pinchScale0 = 1, lastTap = 0;
+      const dist2 = (t1, t2) => Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+
+      stage.addEventListener('touchstart', e => {
+        if (e.touches.length === 2) {
+          dragging = false;
+          pinchDist0 = dist2(e.touches[0], e.touches[1]);
+          pinchScale0 = scale;
+        } else if (e.touches.length === 1) {
+          const now = Date.now();
+          if (now - lastTap < 280) {
+            scale = scale > 1.3 ? 1 : 2.6;
+            if (scale === 1) { tx = 0; ty = 0; }
+            apply(true);
+            lastTap = 0;
+            return;
+          }
+          lastTap = now;
+          dragging = true;
+          sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+          otx = tx; oty = ty;
+        }
+      }, { passive: true });
+      stage.addEventListener('touchmove', e => {
+        if (e.cancelable) e.preventDefault();
+        if (e.touches.length === 2 && pinchDist0 > 10) {
+          scale = pinchScale0 * (dist2(e.touches[0], e.touches[1]) / pinchDist0);
+          apply(false);
+        } else if (e.touches.length === 1 && dragging) {
+          tx = otx + (e.touches[0].clientX - sx);
+          ty = oty + (e.touches[0].clientY - sy);
+          apply(false);
+        }
+      }, { passive: false });
+      stage.addEventListener('touchend', () => { dragging = false; pinchDist0 = 0; });
+
+      stage.addEventListener('mousedown', e => {
+        dragging = true; sx = e.clientX; sy = e.clientY; otx = tx; oty = ty;
+        stage.style.cursor = 'grabbing';
+      });
+      stage.addEventListener('mousemove', e => {
+        if (!dragging) return;
+        tx = otx + (e.clientX - sx); ty = oty + (e.clientY - sy);
+        apply(false);
+      });
+      stage.addEventListener('mouseup', () => { dragging = false; stage.style.cursor = 'grab'; });
+      stage.addEventListener('dblclick', () => { scale = scale > 1.3 ? 1 : 2.6; if (scale === 1) { tx = 0; ty = 0; } apply(true); });
+      stage.addEventListener('wheel', e => {
+        e.preventDefault();
+        scale *= (e.deltaY < 0 ? 1.18 : 0.85);
+        if (scale <= 1.05) { tx = 0; ty = 0; }
+        apply(false);
+      }, { passive: false });
+    };
     const bindZoomImgs = (root) => {
       (root || document).querySelectorAll('[data-zoom-src]').forEach(img => {
-        img.onclick = () => UI.modal(`<div style="text-align:center"><img src="${img.dataset.zoomSrc}" style="max-width:100%;max-height:76vh;border-radius:10px"><div style="margin-top:12px"><button type="button" class="p-btn sm primary" onclick="UI.close()">关闭放大图</button></div></div>`);
+        img.onclick = () => openLightbox(img.dataset.zoomSrc);
       });
     };
     bindZoomImgs(document);
