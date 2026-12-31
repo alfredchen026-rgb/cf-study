@@ -566,6 +566,7 @@
   const routes = {};
   function go(route, arg) {
     if (activeTimer) { clearInterval(activeTimer); activeTimer = null; }
+    if (window.AudioStudy && AudioStudy.stopAll) AudioStudy.stopAll();
     Speech.stop();
     document.querySelectorAll('#nav a, #mobileNav a').forEach(a => a.classList.toggle('active', a.dataset.route === route));
     const v = $('#view'); v.scrollTop = 0;
@@ -640,7 +641,8 @@
         <div class="row space"><b>🎖️ ${Course.semester().label}军衔：${lv.name}（本学期战功 ${fmt(lv.seasonPts)} 分）</b><span class="muted">${lv.next ? '距离晋升 ' + lv.next[1] + ' 还差 ' + fmt(lv.next[0] - lv.seasonPts) + ' 分' : '已晋升本学期最高军衔！'}</span></div>
         <div class="progress" style="margin-top:8px"><div style="width:${pct}%"></div></div>
       </div>
-      ${window.WeekendMonopoly ? WeekendMonopoly.renderBannerHtml() : ''}`;
+      ${window.WeekendMonopoly ? WeekendMonopoly.renderBannerHtml() : ''}
+      ${window.AudioStudy ? AudioStudy.renderBannerHtml() : ''}`;
     v.querySelectorAll('[data-pick-child]').forEach(b => b.onclick = async () => {
       UI.toast('🔄 正在切换孩子档案...');
       await Store.switchChild(b.dataset.pickChild);
@@ -659,6 +661,8 @@
       };
     }
     if ($('#openWeekendMonoBtn')) $('#openWeekendMonoBtn').onclick = () => go('monopoly');
+    if ($('#openDictationBtn')) $('#openDictationBtn').onclick = () => go('dictation');
+    if ($('#openBedtimeBtn')) $('#openBedtimeBtn').onclick = () => go('bedtime');
     $('#heroSwitch').onclick = () => UI.chooseAvatar();
 
     const pinMeta = {
@@ -1749,6 +1753,16 @@
   routes.monopoly = v => {
     if (window.WeekendMonopoly) WeekendMonopoly.render(v);
     else v.innerHTML = '<div class="card">周末大富翁副本加载中…</div>';
+  };
+
+  routes.dictation = v => {
+    if (window.AudioStudy) AudioStudy.renderDictation(v);
+    else v.innerHTML = '<div class="card">AI 自动报听写模块加载中…</div>';
+  };
+
+  routes.bedtime = v => {
+    if (window.AudioStudy) AudioStudy.renderBedtime(v);
+    else v.innerHTML = '<div class="card">睡前磨耳朵模块加载中…</div>';
   };
 
   /* ================= 赏金与军衔（积分中心） ================= */
