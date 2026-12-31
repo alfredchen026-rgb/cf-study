@@ -189,11 +189,21 @@
 
   function buildDictItems() {
     if (dictState.sub === 'custom') {
-      var raw = String(dictState.customText || '').split(/[\n,，、;；]+/);
+      // 先按换行/标点/制表符/连续2个以上空格拆段；含中文的段落再按任意空格拆分（兼顾「优秀 如此」与英文短语）
+      var raw = String(dictState.customText || '').split(/[\n,，、;；\t]+|\s{2,}/);
       var arr = [];
       for (var i = 0; i < raw.length; i++) {
-        var t = raw[i].trim();
-        if (t) arr.push({ word: t, hint: '' });
+        var seg = raw[i].trim();
+        if (!seg) continue;
+        if (/[\u4e00-\u9fa5]/.test(seg)) {
+          var subParts = seg.split(/\s+/);
+          for (var j = 0; j < subParts.length; j++) {
+            var w = subParts[j].trim();
+            if (w) arr.push({ word: w, hint: '' });
+          }
+        } else {
+          arr.push({ word: seg, hint: '' });
+        }
       }
       return arr;
     }
@@ -389,7 +399,10 @@
                 (dictState.customText && dictState.customText.trim() ? '<button type="button" class="btn small ghost" id="dictCustomClearBtn" style="color:#dc2626">🗑️ 清空</button>' : '') +
                 (dictState.ocrLoading ? '<span style="font-size:12.5px;color:#059669;font-weight:700">🤖 AI 正在识别照片中的词表，请稍候…</span>' : '') +
               '</div>' +
-              '<textarea id="dictCustomTa" style="width:100%;min-height:96px;border-radius:12px;border:1px solid #cbd5e1;padding:10px;font-size:14px;box-sizing:border-box" placeholder="输入、粘贴或直接拍照上传词表，用逗号或换行隔开，例如：\n宽阔\n笼罩\n五彩缤纷\napple">' + esc(dictState.customText) + '</textarea>'
+              '<textarea id="dictCustomTa" style="width:100%;min-height:96px;border-radius:12px;border:1px solid #cbd5e1;padding:10px;font-size:14px;box-sizing:border-box" placeholder="输入、粘贴或直接拍照上传词表，用空格、逗号或换行隔开，例如：\n优秀 如此 五彩缤纷\napple   banana">' + esc(dictState.customText) + '</textarea>' +
+              '<div id="dictCustomPreview" style="font-size:12.5px;color:#475569;margin-top:6px">' +
+                (previewList.length ? ('✅ 已自动拆分为 <b>' + previewList.length + '</b> 个词：' + previewList.map(function (x) { return '<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 7px;background:#f1f5f9;border-radius:6px">' + esc(x.word) + '</span>'; }).join('')) : '提示：中文词语用空格、逗号或换行隔开都会自动拆分逐个报读') +
+              '</div>'
             : '<div style="font-size:13px;color:#475569;background:#f8fafc;border-radius:12px;padding:10px 12px;line-height:1.7">本次共 <b>' + previewList.length + '</b> 个词（开始后自动隐藏防偷看）：<br>' +
                 previewList.map(function (x) { return '<span style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;font-size:12.5px">' + esc(x.word) + (x.hint ? ' <span style="color:#64748b">(' + esc(x.hint) + ')</span>' : '') + '</span>'; }).join('') +
               '</div>') +
@@ -480,7 +493,16 @@
     var enCnChk = document.getElementById('dictEnCnChk');
     if (enCnChk) enCnChk.onchange = function () { dictState.enReadCn = !!enCnChk.checked; };
     var cTa = document.getElementById('dictCustomTa');
-    if (cTa) cTa.oninput = function () { dictState.customText = cTa.value; };
+    if (cTa) cTa.oninput = function () {
+      dictState.customText = cTa.value;
+      var pv = document.getElementById('dictCustomPreview');
+      if (pv) {
+        var ls = buildDictItems();
+        pv.innerHTML = ls.length
+          ? ('✅ 已自动拆分为 <b>' + ls.length + '</b> 个词：' + ls.map(function (x) { return '<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 7px;background:#f1f5f9;border-radius:6px">' + esc(x.word) + '</span>'; }).join(''))
+          : '提示：中文词语用空格、逗号或换行隔开都会自动拆分逐个报读';
+      }
+    };
     var bindCustomFile = function (id) {
       var inp = document.getElementById(id);
       if (inp) inp.onchange = function (e) {
