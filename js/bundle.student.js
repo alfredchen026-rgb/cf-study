@@ -10789,21 +10789,12 @@ ${recentChat}
 
   function buildDictItems() {
     if (dictState.sub === 'custom') {
-      // 先按换行/标点/制表符/连续2个以上空格拆段；含中文的段落再按任意空格拆分（兼顾「优秀 如此」与英文短语）
-      var raw = String(dictState.customText || '').split(/[\n,，、;；\t]+|\s{2,}/);
+      // 中英文统一按空格、换行、逗号、分号、顿号自动逐词拆分（如 red blue -> red / blue）
+      var raw = String(dictState.customText || '').split(/[\s,，、;；]+/);
       var arr = [];
       for (var i = 0; i < raw.length; i++) {
-        var seg = raw[i].trim();
-        if (!seg) continue;
-        if (/[\u4e00-\u9fa5]/.test(seg)) {
-          var subParts = seg.split(/\s+/);
-          for (var j = 0; j < subParts.length; j++) {
-            var w = subParts[j].trim();
-            if (w) arr.push({ word: w, hint: '' });
-          }
-        } else {
-          arr.push({ word: seg, hint: '' });
-        }
+        var w = raw[i].trim();
+        if (w) arr.push({ word: w, hint: '' });
       }
       return arr;
     }
@@ -13289,7 +13280,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.73';
+  var APP_VER = 'v2.0.74';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 

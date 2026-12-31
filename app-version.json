@@ -1,7 +1,7 @@
 {
-  "version": 73,
-  "versionName": "v2.0.73",
-  "summary": "1. AI 自动报听写播报中及听写完成页顶部新增「⬅ 返回听写页」按钮，随时一键返回修改词表或节奏设置（保留已输入的自定义词表）",
+  "version": 74,
+  "versionName": "v2.0.74",
+  "summary": "1. 自定义听写词表中英文统一按任意空格/换行/逗号逐词拆分（如「red blue」自动拆成 red 和 blue 两个独立单词报读）",
   "files": [
     "index.html",
     "admin.html",
