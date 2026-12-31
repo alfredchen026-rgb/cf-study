@@ -6539,18 +6539,20 @@ ${lessonHint ? lessonHint + '\n' : ''}
 - 只有当明显传错了大科目（例如要求数学却拍了英语/语文，或拍了空白页、桌面、玩具、完全糊掉看不清）时，才判【🚫 照片不符】。
 - 【核心红线 · 新版教材防幻觉铁律】：2025 年新版教材的课号（如第 21 课、第 22 课）与旧版不同！${isCopyTask ? '本次是【抄写/默写/词语抄录】作业，**严禁仅凭你记忆中的旧版课本第几课去判定“抄错课文/内容不符”**！如果孩子附拍了课本原页，严格以孩子拍的课本原页为唯一标准逐字核对；若未附课本页，则默认孩子抄的课文就是正确版本，重点检查错别字、漏字、标点、是否抄写完整和字迹工整度！' : '若孩子同时拍了试卷正反面或多页，请综合全部页面统一评判，不要只看第一页就下结论；若遇到课号或教辅题号，以照片里实际印出的题目为准！'}
 
-【第二步·先独立推导验算再逐题批改（严防常识误判！）】：
-- 每道题必须先在心里独立算出/推导出标准答案，再与孩子手写答案比对，绝不能凭第一眼直觉判错！
+【第二步·双栏核对防乌龙铁律（严禁误判好孩子！）】：
+- 若照片横拍或倾斜，务必先在脑中旋转扶正后再辨认孩子手写的字母（A/B/C/D）、数字与汉字；如果局部反光模糊拿不准，宁可提醒“略模糊请正拍”，绝不草率判错！
+- 每道题必须先独立严格推导出标准答案，再仔细看清孩子手写的答案，将「孩子手写答案」与「标准答案」逐一比对；**如果两者等价或一致，严禁判错！**
+- **凡是要判某题错，点评里必须明确写清“孩子写了X，正确应为/思路提示…”**，绝不能出现自己算出的结论和孩子答案一致却判错的乌龙！
 - 特别警惕小学高频陷阱：
   1) 科学/地理风向题：**风向是风吹来的方向，与红旗/树叶/烟飘向相反**（例如红旗向东飘 → 风从西来 → 刮西风是对的！）；
-  2) 数学计算与应用题必须逐位验算；
+  2) 数学分数/截绳题（如“一根绳截成两段，第二段占全长的 1/4”，则第一段占 1-1/4=3/4 > 1/4，第一段一定更长）、计算与应用题必须逐位验算；
   3) 填空题孩子若多写了题干括号外已有的单位（如括号后已有“风/厘米”，孩子写了“西风/5厘米”），应判为正确！
-请用**简短点睛**的方式输出（总字数控制在 150 字以内），严格按下面 3 行格式：
+请用**简短点睛**的方式输出（总字数控制在 200 字以内），严格按下面 3 行格式：
 1. 结论：开头必须且只能四选一：【✅ 全对】、【⚠️ 部分错误】、【❌ 错题较多】或【🚫 照片不符】。
 2. 点评：
    - 若【🚫 照片不符】：1句话指出实际拍成了什么，提醒重拍正确科目作业；
    - 若【✅ 全对】：只用 1~2 句具体表扬亮点；
-   - 若有错题：只用 1~2 句简要点出第几页/第几题错在哪里并给思路提示（不要直接甩答案）。
+   - 若有错题：点出第几题、孩子手写了什么、错在哪里并给思路提示（不要直接甩最终答案）。
 3. 🌟 鼓励：写 1 句温暖鼓励或提醒${gl}孩子的话（会用语音朗读给孩子听）。
 【格式要求】：严禁输出任何 LaTeX 公式代码（绝对不要出现 $、\\frac、\\times 等符号），分数请直接写 1/3 或“三分之一”，乘除直接写 ×、÷！`;
 
@@ -13384,7 +13386,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.80';
+  var APP_VER = 'v2.0.81';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -14731,13 +14733,14 @@ ${recentChat}
       if (!q || !q.length) return '';
       return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b">
         <div class="row space" style="flex-wrap:wrap;margin-bottom:6px">
-          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（试卷正反面/多页/课本原页可继续连拍）</span>
+          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（若照片歪了点下方「↻ 扶正」，AI 批改更准！）</span>
           <button type="button" class="btn small green" data-audit-id="${esc(itemId)}" data-audit-extra="${isExtra ? '1' : '0'}">✅ 拍完了，一键审核（共 ${q.length} 张）</button>
         </div>
         <div class="row" style="flex-wrap:wrap">
-          ${q.map((u, qi) => `<div style="position:relative;display:inline-block;margin:0 8px 4px 0">
-            <img src="${u}" alt="已拍${qi + 1}" style="width:54px;height:54px;object-fit:cover;border-radius:7px;border:1.5px solid #cbd5e1;display:block">
-            <button type="button" data-del-q="${esc(itemId)}" data-del-qi="${qi}" style="position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:18px;padding:0;cursor:pointer">×</button>
+          ${q.map((u, qi) => `<div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;margin:0 10px 6px 0;gap:4px">
+            <img src="${u}" alt="已拍${qi + 1}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1.5px solid #cbd5e1;display:block">
+            <button type="button" data-rot-q="${esc(itemId)}" data-rot-qi="${qi}" style="border:none;border-radius:6px;background:#2563eb;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;cursor:pointer">↻ 扶正</button>
+            <button type="button" data-del-q="${esc(itemId)}" data-del-qi="${qi}" style="position:absolute;top:-5px;right:-5px;width:19px;height:19px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:19px;padding:0;cursor:pointer">×</button>
           </div>`).join('')}
         </div>
       </div>`;
@@ -15004,6 +15007,29 @@ ${recentChat}
     v.querySelectorAll('[data-cam-extra]').forEach(b => b.onclick = () => {
       const item = plan.extra.find(x => x.id === b.dataset.camExtra);
       if (item && window.QRScan && QRScan.capturePhoto) QRScan.capturePhoto(url => stageDataUrl(url, item), '电脑摄像头拍作业：' + item.text.slice(0, 16));
+    });
+    const rotateDataUrl90 = (dataUrl) => new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.height; c.height = img.width;
+          const ctx = c.getContext('2d');
+          ctx.translate(c.width / 2, c.height / 2);
+          ctx.rotate(Math.PI / 2);
+          ctx.drawImage(img, -img.width / 2, -img.height / 2);
+          resolve(c.toDataURL('image/jpeg', 0.85));
+        } catch (e) { resolve(dataUrl); }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+    v.querySelectorAll('[data-rot-q]').forEach(b => b.onclick = async () => {
+      const q = hwPhotoQueue[b.dataset.rotQ];
+      const qi = Number(b.dataset.rotQi);
+      if (!q || !q[qi]) return;
+      q[qi] = await rotateDataUrl90(q[qi]);
+      go('homework');
     });
     v.querySelectorAll('[data-del-q]').forEach(b => b.onclick = () => {
       const id = b.dataset.delQ, qi = Number(b.dataset.delQi);
