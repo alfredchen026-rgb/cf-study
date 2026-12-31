@@ -6,7 +6,120 @@
   const subName = s => C.semesters.up.subjects[s].name;
   const fmt = x => Points.fmt(x);
 
+  const ADMIN_LOCAL_VER = 82;
   const REMEMBER_PIN_KEY = 'cf_admin_remember_pin_v1';
+  const knownPendingIds = new Set();
+  let pendingInited = false;
+  let webUpdating = false;
+
+  /** 清脆双音提示铃声（iPhone Safari 解锁后自动发声，零外部音频依赖） */
+  function playNotifyBeep() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      const now = ctx.currentTime;
+      [[880, 0, 0.14], [1174.66, 0.16, 0.22]].forEach(pair => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pair[0], now + pair[1]);
+        gain.gain.setValueAtTime(0.001, now + pair[1]);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + pair[1] + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + pair[1] + pair[2]);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + pair[1]);
+        osc.stop(now + pair[1] + pair[2] + 0.02);
+      });
+    } catch (e) {}
+  }
+
+  /** 检查孩子是否提交了新的作业复核：更新标题角标 + 响铃 + 顶部提醒条 + 系统通知 */
+  function checkNewPendingReviews(triggerAlert) {
+    try {
+      const plan = Store.plan();
+      const list = [].concat(plan.school || [], plan.extra || []).filter(x => x && x.parentReview && x.parentReview.status === 'pending');
+      document.title = list.length ? `(${list.length} 待复核) 家长指挥官 · 三角洲特训营` : '家长指挥官 · 三角洲特训营';
+      if (!pendingInited) {
+        list.forEach(x => knownPendingIds.add(x.parentReview.appealId || x.id));
+        pendingInited = true;
+        return;
+      }
+      const fresh = list.filter(x => !knownPendingIds.has(x.parentReview.appealId || x.id));
+      fresh.forEach(x => knownPendingIds.add(x.parentReview.appealId || x.id));
+      if (fresh.length && triggerAlert) {
+        playNotifyBeep();
+        if (navigator.vibrate) try { navigator.vibrate([160, 80, 160]); } catch (e) {}
+        const firstText = fresh[0].text ? String(fresh[0].text).slice(0, 18) : '作业';
+        UI.toast(`🔔 孩子刚提交了 ${fresh.length} 项作业复核：「${firstText}」，请及时审核！`);
+        if (window.Notification && Notification.permission === 'granted') {
+          try {
+            new Notification('🔔 孩子提交了作业复核', {
+              body: `待复核：${firstText}（共 ${list.length} 项待审核）`,
+              tag: 'cf-parent-review'
+            });
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+
+  /** iPhone / Web 家长端带进度条自动热更新（无需杀后台或清缓存） */
+  async function checkAdminWebUpdate() {
+    if (webUpdating || (window.AndroidBridge && AndroidBridge.checkUpdateNow)) return;
+    try {
+      const r = await fetch('app-version.json?_=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const info = await r.json();
+      const remoteVer = Number(info && info.version) || 0;
+      if (remoteVer <= ADMIN_LOCAL_VER) return;
+      const tried = Number(sessionStorage.getItem('cf_admin_upd_ver') || '0');
+      if (tried === remoteVer) return;
+      webUpdating = true;
+      sessionStorage.setItem('cf_admin_upd_ver', String(remoteVer));
+
+      const ov = document.createElement('div');
+      ov.id = 'adminUpdOverlay';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(15,23,42,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px';
+      ov.innerHTML = `<div style="width:100%;max-width:340px;background:#fff;border-radius:20px;padding:22px 20px;box-shadow:0 20px 50px rgba(0,0,0,.3);text-align:center">
+        <div style="font-size:32px;margin-bottom:6px">🚀</div>
+        <div style="font-size:17px;font-weight:800;color:#0f172a">发现新版本 ${esc(info.versionName || ('v2.0.' + remoteVer))}</div>
+        <div style="font-size:12.5px;color:#64748b;margin:6px 0 14px;line-height:1.5;max-height:76px;overflow-y:auto;text-align:left;white-space:pre-wrap">${esc(info.summary || '正在自动更新家长端资源…')}</div>
+        <div style="height:10px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-bottom:8px">
+          <div id="adminUpdBar" style="height:100%;width:18%;background:linear-gradient(90deg,#2563eb,#10b981);transition:width .28s ease"></div>
+        </div>
+        <div id="adminUpdLbl" style="font-size:12.5px;font-weight:700;color:#2563eb">正在准备更新 18%…</div>
+      </div>`;
+      document.body.appendChild(ov);
+      const setProg = (pct, txt) => {
+        const b = document.getElementById('adminUpdBar');
+        const l = document.getElementById('adminUpdLbl');
+        if (b) b.style.width = pct + '%';
+        if (l) l.textContent = txt + ' ' + pct + '%';
+      };
+
+      setProg(35, '正在清理旧版缓存…');
+      if (window.caches && caches.keys) {
+        try {
+          const ks = await caches.keys();
+          await Promise.all(ks.map(k => caches.delete(k)));
+        } catch (e) {}
+      }
+      setProg(68, '正在拉取最新家长端程序…');
+      try { await fetch('js/bundle.admin.js?v=' + remoteVer, { cache: 'reload' }); } catch (e) {}
+      setProg(92, '正在校验最新页面…');
+      try { await fetch('admin.html?v=' + remoteVer + '&_=' + Date.now(), { cache: 'reload' }); } catch (e) {}
+      setProg(100, '更新完成，即将自动刷新！');
+      setTimeout(() => {
+        const base = location.origin + location.pathname;
+        location.replace(base + '?v=' + remoteVer + '&_t=' + Date.now());
+      }, 450);
+    } catch (e) {
+      webUpdating = false;
+    }
+  }
   function getCurPinHash() {
     return (Store.state && Store.state.settings && Store.state.settings.parentPinHash) || '';
   }
@@ -329,6 +442,7 @@
           <button type="button" class="p-icon-btn plus" id="addChildBtn" title="添加双胞胎 / 第二个孩子" aria-label="添加孩子">${ICO.plus}</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
+          <button type="button" class="p-icon-btn soft" id="headerSyncBtn" title="立即刷新最新数据与复核申请" aria-label="刷新数据">🔄</button>
           ${(window.AndroidBridge && AndroidBridge.isUnifiedApp && AndroidBridge.isUnifiedApp()) ? '<button type="button" class="p-btn sm soft-blue" id="toStudentBtn" style="height:34px;padding:0 10px;border-radius:999px;font-size:12px">👦 孩子端</button>' : ''}
           <button type="button" class="p-icon-btn soft" id="chgPinBtn" title="修改家长密码" aria-label="修改密码">${ICO.key}</button>
           <button type="button" class="p-icon-btn dark" id="lockBtn" title="立即锁定退出" aria-label="锁定退出">${ICO.lock}</button>
@@ -803,6 +917,13 @@
     };
 
     $('#lockBtn').onclick = () => { saveRememberedPin(false); unlocked = false; render(); };
+    if ($('#headerSyncBtn')) $('#headerSyncBtn').onclick = async () => {
+      UI.toast('🔄 正在同步最新作业与复核状态…');
+      await Store.sync(false);
+      checkNewPendingReviews(true);
+      checkAdminWebUpdate();
+      render();
+    };
     if ($('#toStudentBtn')) $('#toStudentBtn').onclick = () => AndroidBridge.openRole('student');
     if ($('#toggleDefRoleBtn')) $('#toggleDefRoleBtn').onclick = () => {
       const cur = AndroidBridge.getDefaultRole ? AndroidBridge.getDefaultRole() : 'student';
@@ -1369,6 +1490,7 @@
     if (!Store.hasPin()) return renderSetup();
     if (!unlocked && isRememberedPinValid()) unlocked = true;
     if (!unlocked) return renderLogin();
+    checkNewPendingReviews(false);
     renderPanel();
   }
   function isUserTyping() {
@@ -1379,6 +1501,7 @@
   }
   Store.onSync((st, updated) => {
     if (!updated) return;
+    if (unlocked) checkNewPendingReviews(true);
     // 未解锁且登录框/设密框已在页面上时，绝不因后台云同步重绘 DOM 导致密码输入被清空
     if (!unlocked) {
       const pinBox = document.getElementById('pinIn');
@@ -1391,5 +1514,27 @@
     if (isUserTyping() || modalOpen) return;
     render();
   });
+
+  // 自动后台轮询（每 12 秒静默同步一次，孩子一提交复核家长端立刻响铃提示，无需杀后台重进！）
+  const silentAutoPoll = () => {
+    if (document.hidden || !unlocked || isUserTyping()) return;
+    const modalEl = document.getElementById('modal');
+    if (modalEl && !modalEl.classList.contains('hidden')) return;
+    if (document.getElementById('pPhotoLightbox')) return;
+    Store.sync(false);
+  };
+  setInterval(silentAutoPoll, 12000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      silentAutoPoll();
+      checkAdminWebUpdate();
+    }
+  });
+  window.addEventListener('focus', () => { silentAutoPoll(); });
+  window.addEventListener('pageshow', () => { silentAutoPoll(); checkAdminWebUpdate(); });
+  // 自动检测 iPhone / Web 新版本（打开 2 秒后检查一次，之后每 3 分钟检查一次）
+  setTimeout(checkAdminWebUpdate, 2000);
+  setInterval(checkAdminWebUpdate, 180000);
+
   render();
 })();

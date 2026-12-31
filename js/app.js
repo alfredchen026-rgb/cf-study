@@ -1018,13 +1018,12 @@
       if (!q || !q.length) return '';
       return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b">
         <div class="row space" style="flex-wrap:wrap;margin-bottom:6px">
-          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（若照片歪了点下方「↻ 扶正」，AI 批改更准！）</span>
+          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（已自动扶正，多页可继续连拍）</span>
           <button type="button" class="btn small green" data-audit-id="${esc(itemId)}" data-audit-extra="${isExtra ? '1' : '0'}">✅ 拍完了，一键审核（共 ${q.length} 张）</button>
         </div>
         <div class="row" style="flex-wrap:wrap">
-          ${q.map((u, qi) => `<div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;margin:0 10px 6px 0;gap:4px">
-            <img src="${u}" alt="已拍${qi + 1}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1.5px solid #cbd5e1;display:block">
-            <button type="button" data-rot-q="${esc(itemId)}" data-rot-qi="${qi}" style="border:none;border-radius:6px;background:#2563eb;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;cursor:pointer">↻ 扶正</button>
+          ${q.map((u, qi) => `<div style="position:relative;display:inline-block;margin:0 8px 4px 0">
+            <img src="${u}" alt="已拍${qi + 1}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;border:1.5px solid #cbd5e1;display:block">
             <button type="button" data-del-q="${esc(itemId)}" data-del-qi="${qi}" style="position:absolute;top:-5px;right:-5px;width:19px;height:19px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:19px;padding:0;cursor:pointer">×</button>
           </div>`).join('')}
         </div>
@@ -1292,29 +1291,6 @@
     v.querySelectorAll('[data-cam-extra]').forEach(b => b.onclick = () => {
       const item = plan.extra.find(x => x.id === b.dataset.camExtra);
       if (item && window.QRScan && QRScan.capturePhoto) QRScan.capturePhoto(url => stageDataUrl(url, item), '电脑摄像头拍作业：' + item.text.slice(0, 16));
-    });
-    const rotateDataUrl90 = (dataUrl) => new Promise(resolve => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const c = document.createElement('canvas');
-          c.width = img.height; c.height = img.width;
-          const ctx = c.getContext('2d');
-          ctx.translate(c.width / 2, c.height / 2);
-          ctx.rotate(Math.PI / 2);
-          ctx.drawImage(img, -img.width / 2, -img.height / 2);
-          resolve(c.toDataURL('image/jpeg', 0.85));
-        } catch (e) { resolve(dataUrl); }
-      };
-      img.onerror = () => resolve(dataUrl);
-      img.src = dataUrl;
-    });
-    v.querySelectorAll('[data-rot-q]').forEach(b => b.onclick = async () => {
-      const q = hwPhotoQueue[b.dataset.rotQ];
-      const qi = Number(b.dataset.rotQi);
-      if (!q || !q[qi]) return;
-      q[qi] = await rotateDataUrl90(q[qi]);
-      go('homework');
     });
     v.querySelectorAll('[data-del-q]').forEach(b => b.onclick = () => {
       const id = b.dataset.delQ, qi = Number(b.dataset.delQi);

@@ -6187,30 +6187,142 @@ BANK.science = {
   }
 
   /** 将图片 File 压缩为合适大小的 base64 DataURL */
+  /** 读取 JPEG EXIF Orientation（1~8），用于兼容老款 iPad 4 (iOS 10.3.4) 等不自动扶正 EXIF 的设备 */
+  function readJpegExifOrientation(file) {
+    return new Promise(resolve => {
+      try {
+        const rd = new FileReader();
+        rd.onerror = () => resolve(1);
+        rd.onload = () => {
+          try {
+            const view = new DataView(rd.result);
+            if (view.byteLength < 12 || view.getUint16(0, false) !== 0xFFD8) return resolve(1);
+            let off = 2;
+            while (off + 4 < view.byteLength) {
+              const marker = view.getUint16(off, false);
+              off += 2;
+              if (marker === 0xFFE1) {
+                if (off + 8 >= view.byteLength || view.getUint32(off + 2, false) !== 0x45786966) return resolve(1);
+                const tiff = off + 8;
+                const little = view.getUint16(tiff, false) === 0x4949;
+                const ifd0 = tiff + view.getUint32(tiff + 4, little);
+                if (ifd0 + 2 >= view.byteLength) return resolve(1);
+                const tags = view.getUint16(ifd0, little);
+                for (let i = 0; i < tags; i++) {
+                  const ent = ifd0 + 2 + i * 12;
+                  if (ent + 10 >= view.byteLength) break;
+                  if (view.getUint16(ent, little) === 0x0112) {
+                    return resolve(view.getUint16(ent + 8, little) || 1);
+                  }
+                }
+                return resolve(1);
+              } else if ((marker & 0xFF00) !== 0xFF00) {
+                break;
+              } else {
+                off += view.getUint16(off, false);
+              }
+            }
+          } catch (e) {}
+          resolve(1);
+        };
+        rd.readAsArrayBuffer(file.slice(0, 65536));
+      } catch (e) { resolve(1); }
+    });
+  }
+
+  /** 智能文本行投影检测：若孩子横握设备把竖版作业本拍成 90° 歪图（纵行方差显著大于横行方差），自动顺时针扶正 90° */
+  function autoStraightenCanvas(srcCanvas) {
+    try {
+      const sw = srcCanvas.width, sh = srcCanvas.height;
+      // 仅对横向照片（宽 > 高）检测是否为竖版作业本横拍
+      if (sw <= sh * 1.08) return srcCanvas;
+      const N = 140;
+      const tmp = document.createElement('canvas');
+      tmp.width = N; tmp.height = N;
+      const tctx = tmp.getContext('2d');
+      // 取中间 76% 区域，避开桌面/边框干扰
+      tctx.drawImage(srcCanvas, sw * 0.12, sh * 0.12, sw * 0.76, sh * 0.76, 0, 0, N, N);
+      const d = tctx.getImageData(0, 0, N, N).data;
+      const rowMean = new Float32Array(N);
+      const colMean = new Float32Array(N);
+      for (let y = 0; y < N; y++) {
+        let rs = 0;
+        for (let x = 0; x < N; x++) {
+          const p = (y * N + x) * 4;
+          const lum = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+          rs += lum;
+          colMean[x] += lum;
+        }
+        rowMean[y] = rs / N;
+      }
+      for (let x = 0; x < N; x++) colMean[x] /= N;
+      const calcDiffEnergy = (arr) => {
+        let e = 0;
+        for (let i = 1; i < arr.length; i++) {
+          const diff = arr[i] - arr[i - 1];
+          e += diff * diff;
+        }
+        return e;
+      };
+      const rowEnergy = calcDiffEnergy(rowMean);
+      const colEnergy = calcDiffEnergy(colMean);
+      // 纵行黑白交替能量明显高于横行 => 文字行是竖着排的，自动顺时针旋转 90° 扶正！
+      if (colEnergy > rowEnergy * 1.25) {
+        const rot = document.createElement('canvas');
+        rot.width = sh; rot.height = sw;
+        const rctx = rot.getContext('2d');
+        rctx.translate(rot.width / 2, rot.height / 2);
+        rctx.rotate(Math.PI / 2);
+        rctx.drawImage(srcCanvas, -sw / 2, -sh / 2);
+        return rot;
+      }
+    } catch (e) {}
+    return srcCanvas;
+  }
+
   function compressImage(file, maxSide, quality) {
     maxSide = maxSide || 1200;
     quality = quality || 0.8;
-    return new Promise((resolve, reject) => {
-      const rd = new FileReader();
-      rd.onerror = () => reject(new Error('读取图片失败'));
-      rd.onload = () => {
-        const img = new Image();
-        img.onerror = () => reject(new Error('图片格式无法解析'));
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxSide || h > maxSide) {
-            if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
-            else { w = Math.round(w * maxSide / h); h = maxSide; }
-          }
-          const canvas = document.createElement('canvas');
+    const browserAutoExif = !!(window.CSS && CSS.supports && CSS.supports('image-orientation', 'from-image'));
+    return Promise.all([
+      browserAutoExif ? Promise.resolve(1) : readJpegExifOrientation(file),
+      new Promise((resolve, reject) => {
+        const rd = new FileReader();
+        rd.onerror = () => reject(new Error('读取图片失败'));
+        rd.onload = () => resolve(rd.result);
+        rd.readAsDataURL(file);
+      })
+    ]).then(([orient, dataUrl]) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('图片格式无法解析'));
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) { h = Math.round(h * maxSide / w); w = maxSide; }
+          else { w = Math.round(w * maxSide / h); h = maxSide; }
+        }
+        let canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (!browserAutoExif && (orient === 6 || orient === 8)) {
+          canvas.width = h; canvas.height = w;
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(orient === 6 ? Math.PI / 2 : -Math.PI / 2);
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        } else if (!browserAutoExif && orient === 3) {
           canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.src = rd.result;
+          ctx.translate(w / 2, h / 2);
+          ctx.rotate(Math.PI);
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+        } else {
+          canvas.width = w; canvas.height = h;
+          ctx.drawImage(img, 0, 0, w, h);
+        }
+        // 自动文本行方向扶正：横拍歪图无需孩子手动点击，软件自动扶正后再送 AI 批改
+        canvas = autoStraightenCanvas(canvas);
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
-      rd.readAsDataURL(file);
-    });
+      img.src = dataUrl;
+    }));
   }
 
   /** 将 DataURL 按字节预算压缩到云网关上限以内（< 70 KB，清晰度足够 OCR/批改） */
@@ -13386,7 +13498,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.81';
+  var APP_VER = 'v2.0.82';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -14733,13 +14845,12 @@ ${recentChat}
       if (!q || !q.length) return '';
       return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1.5px solid #f59e0b">
         <div class="row space" style="flex-wrap:wrap;margin-bottom:6px">
-          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（若照片歪了点下方「↻ 扶正」，AI 批改更准！）</span>
+          <span style="font-size:12.5px;font-weight:800;color:#92400e">📸 已拍 <b>${q.length}</b> 张（已自动扶正，多页可继续连拍）</span>
           <button type="button" class="btn small green" data-audit-id="${esc(itemId)}" data-audit-extra="${isExtra ? '1' : '0'}">✅ 拍完了，一键审核（共 ${q.length} 张）</button>
         </div>
         <div class="row" style="flex-wrap:wrap">
-          ${q.map((u, qi) => `<div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;margin:0 10px 6px 0;gap:4px">
-            <img src="${u}" alt="已拍${qi + 1}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1.5px solid #cbd5e1;display:block">
-            <button type="button" data-rot-q="${esc(itemId)}" data-rot-qi="${qi}" style="border:none;border-radius:6px;background:#2563eb;color:#fff;font-size:11px;font-weight:700;padding:2px 7px;cursor:pointer">↻ 扶正</button>
+          ${q.map((u, qi) => `<div style="position:relative;display:inline-block;margin:0 8px 4px 0">
+            <img src="${u}" alt="已拍${qi + 1}" style="width:60px;height:60px;object-fit:cover;border-radius:8px;border:1.5px solid #cbd5e1;display:block">
             <button type="button" data-del-q="${esc(itemId)}" data-del-qi="${qi}" style="position:absolute;top:-5px;right:-5px;width:19px;height:19px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:900;line-height:19px;padding:0;cursor:pointer">×</button>
           </div>`).join('')}
         </div>
@@ -15007,29 +15118,6 @@ ${recentChat}
     v.querySelectorAll('[data-cam-extra]').forEach(b => b.onclick = () => {
       const item = plan.extra.find(x => x.id === b.dataset.camExtra);
       if (item && window.QRScan && QRScan.capturePhoto) QRScan.capturePhoto(url => stageDataUrl(url, item), '电脑摄像头拍作业：' + item.text.slice(0, 16));
-    });
-    const rotateDataUrl90 = (dataUrl) => new Promise(resolve => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const c = document.createElement('canvas');
-          c.width = img.height; c.height = img.width;
-          const ctx = c.getContext('2d');
-          ctx.translate(c.width / 2, c.height / 2);
-          ctx.rotate(Math.PI / 2);
-          ctx.drawImage(img, -img.width / 2, -img.height / 2);
-          resolve(c.toDataURL('image/jpeg', 0.85));
-        } catch (e) { resolve(dataUrl); }
-      };
-      img.onerror = () => resolve(dataUrl);
-      img.src = dataUrl;
-    });
-    v.querySelectorAll('[data-rot-q]').forEach(b => b.onclick = async () => {
-      const q = hwPhotoQueue[b.dataset.rotQ];
-      const qi = Number(b.dataset.rotQi);
-      if (!q || !q[qi]) return;
-      q[qi] = await rotateDataUrl90(q[qi]);
-      go('homework');
     });
     v.querySelectorAll('[data-del-q]').forEach(b => b.onclick = () => {
       const id = b.dataset.delQ, qi = Number(b.dataset.delQi);
