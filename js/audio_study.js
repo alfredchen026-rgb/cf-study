@@ -472,12 +472,24 @@
     }
 
     container.innerHTML =
-      '<div class="row space" style="margin-bottom:12px">' +
+      '<div class="row space" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">' +
         '<div><h2 style="margin:0">✍️ AI 自动报听写</h2><div class="muted" style="font-size:12.5px">独立完成语文生字词 & 英语单词听写，写完一键拍照 AI 批改</div></div>' +
-        '<button type="button" class="btn ghost small" id="dictBackHome">⬅ 返回指挥部</button>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+          ((dictState.running || dictState.finished) ? '<button type="button" class="btn small" id="dictBackSetup">⬅ 返回听写页</button>' : '') +
+          '<button type="button" class="btn ghost small" id="dictBackHome">⬅ 返回指挥部</button>' +
+        '</div>' +
       '</div>' +
       bodyHtml;
 
+    var backSetupBtn = document.getElementById('dictBackSetup');
+    if (backSetupBtn) backSetupBtn.onclick = function () {
+      clearDictTimers();
+      dictState.running = false;
+      dictState.finished = false;
+      dictState.paused = false;
+      dictState.reveal = false;
+      renderDictation(container);
+    };
     var backBtn = document.getElementById('dictBackHome');
     if (backBtn) backBtn.onclick = function () { clearDictTimers(); dictState.running = false; if (window.go) go('home'); };
 
