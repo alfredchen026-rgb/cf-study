@@ -320,15 +320,25 @@
     getAccent() { return accent; },
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
 
-    /** 后台静默预加载并解码下一轮微软真人语音，确保多角色接力对话 0 延迟不落兜底 */
-    prefetch(text, role) {
+    /** 后台静默预加载并解码下一轮微软真人语音（支持中/英文），确保听写与多角色接力 0 延迟不卡顿 */
+    prefetch(text, role, lang) {
       const clean = stripEmojiSafe(text);
-      if (!clean || !ttsCtx) return;
-      const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
-      const zhRate = zhRole === 'wolf' ? 4 : -4;
+      if (!clean) return;
+      const ctx = ttsCtx || unlockAudioCtx();
+      if (!ctx) return;
+      const isEn = lang ? String(lang).startsWith('en') : !/[\u4e00-\u9fa5]/.test(clean);
       const CB_TTS = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync?action=tts';
-      const chunk = clean.length > 75 ? clean.slice(0, 75) : clean;
-      const url = CB_TTS + '&role=' + zhRole + '&rate=' + zhRate + '&text=' + encodeURIComponent(chunk);
+      let url = '';
+      if (isEn) {
+        const cleanEn = clean.replace(/[’‘]/g, "'");
+        const enRole = accent === 'uk' ? 'en_gb' : 'en_us';
+        url = CB_TTS + '&role=' + enRole + '&rate=-5&text=' + encodeURIComponent(cleanEn);
+      } else {
+        const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
+        const zhRate = zhRole === 'wolf' ? 4 : -4;
+        const chunk = clean.length > 75 ? clean.slice(0, 75) : clean;
+        url = CB_TTS + '&role=' + zhRole + '&rate=' + zhRate + '&text=' + encodeURIComponent(chunk);
+      }
       if (ttsBufferCache.has(url)) return;
       try {
         const xhr = new XMLHttpRequest();
@@ -336,10 +346,10 @@
         xhr.responseType = 'arraybuffer';
         xhr.timeout = 9000;
         xhr.onload = () => {
-          if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300 || !ttsCtx) return;
+          if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300 || !ctx) return;
           try {
-            ttsCtx.decodeAudioData(xhr.response.slice(0), (audioBuf) => {
-              if (ttsBufferCache.size >= 60) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
+            ctx.decodeAudioData(xhr.response.slice(0), (audioBuf) => {
+              if (ttsBufferCache.size >= 80) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
               ttsBufferCache.set(url, audioBuf);
             }, () => {});
           } catch (e) {}

@@ -310,6 +310,100 @@
     return `<div class="${sizeCls === 'pet-img' ? 'pet-card-dock-ico' : 'pet-dex-ico'}">${card.ico}</div>`;
   }
 
+  const PET_POS_KEY = 'cf_pet_pos_v1';
+
+  function applySavedPetPos(dock) {
+    if (!dock) return;
+    try {
+      const raw = localStorage.getItem(PET_POS_KEY);
+      if (!raw) return;
+      const pos = JSON.parse(raw);
+      if (typeof pos.left !== 'number' || typeof pos.top !== 'number') return;
+      const w = dock.offsetWidth || 88;
+      const h = dock.offsetHeight || 100;
+      const maxL = Math.max(6, window.innerWidth - w - 6);
+      const maxT = Math.max(6, window.innerHeight - h - 6);
+      const l = Math.max(6, Math.min(maxL, pos.left));
+      const t = Math.max(6, Math.min(maxT, pos.top));
+      dock.style.left = l + 'px';
+      dock.style.top = t + 'px';
+      dock.style.right = 'auto';
+      dock.style.bottom = 'auto';
+    } catch (e) {}
+  }
+
+  function bindPetDrag(dock) {
+    if (!dock || dock._dragBound) return;
+    dock._dragBound = true;
+    dock.style.touchAction = 'none';
+    dock.style.userSelect = 'none';
+    dock.style.webkitUserSelect = 'none';
+    dock.style.cursor = 'grab';
+
+    let dragging = false, moved = false;
+    let startX = 0, startY = 0, origL = 0, origT = 0;
+
+    function getPt(e) {
+      if (e.touches && e.touches.length) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function onStart(e) {
+      if (e.target && e.target.closest && e.target.closest('#petFoldBtn')) return;
+      if (e.type === 'mousedown' && e.button !== 0) return;
+      const pt = getPt(e);
+      const rect = dock.getBoundingClientRect();
+      dragging = true;
+      moved = false;
+      startX = pt.x;
+      startY = pt.y;
+      origL = rect.left;
+      origT = rect.top;
+      dock.style.cursor = 'grabbing';
+    }
+
+    function onMove(e) {
+      if (!dragging) return;
+      const pt = getPt(e);
+      const dx = pt.x - startX;
+      const dy = pt.y - startY;
+      if (!moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      moved = true;
+      dock._justDragged = true;
+      if (e.cancelable) e.preventDefault();
+      const w = dock.offsetWidth || 88;
+      const h = dock.offsetHeight || 100;
+      const l = Math.max(6, Math.min(window.innerWidth - w - 6, origL + dx));
+      const t = Math.max(6, Math.min(window.innerHeight - h - 6, origT + dy));
+      dock.style.left = l + 'px';
+      dock.style.top = t + 'px';
+      dock.style.right = 'auto';
+      dock.style.bottom = 'auto';
+    }
+
+    function onEnd() {
+      if (!dragging) return;
+      dragging = false;
+      dock.style.cursor = 'grab';
+      if (moved) {
+        try {
+          const rect = dock.getBoundingClientRect();
+          localStorage.setItem(PET_POS_KEY, JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }));
+        } catch (e) {}
+        setTimeout(function () { dock._justDragged = false; }, 280);
+      }
+    }
+
+    dock.addEventListener('mousedown', onStart);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+    dock.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+    window.addEventListener('resize', function () { applySavedPetPos(dock); });
+  }
+
   const Pet = {
     STAGES: STAGES,
     MAX_LV: MAX_LV,
@@ -331,14 +425,22 @@
         dock.id = 'petDock';
         document.body.appendChild(dock);
       }
+      bindPetDrag(dock);
       if (p.collapsed) {
         const miniKey = 'mini|' + (focusRemainSec > 0 ? '1' : '0');
         if (dock.dataset.renderKey === miniKey) return;
         dock.dataset.renderKey = miniKey;
         dock.className = 'pet-dock mini';
-        dock.innerHTML = `<button type="button" class="pet-mini-btn" id="petExpandBtn" title="呼出学习桌宠">🐾${focusRemainSec > 0 ? '<span id="petTimerTag" class="pet-mini-t">🍅 ' + fmtSec(focusRemainSec) + '</span>' : ''}</button>`;
+        dock.innerHTML = `<button type="button" class="pet-mini-btn" id="petExpandBtn" title="呼出学习桌宠（可按住拖动）">🐾${focusRemainSec > 0 ? '<span id="petTimerTag" class="pet-mini-t">🍅 ' + fmtSec(focusRemainSec) + '</span>' : ''}</button>`;
         const eb = document.getElementById('petExpandBtn');
-        if (eb) eb.onclick = function () { p.collapsed = false; if (window.Store) Store.save(); Pet.renderDock(); sayBubble(nextMissionTip(), 4000); };
+        if (eb) eb.onclick = function () {
+          if (dock._justDragged) return;
+          p.collapsed = false;
+          if (window.Store) Store.save();
+          Pet.renderDock();
+          sayBubble(nextMissionTip(), 4000);
+        };
+        applySavedPetPos(dock);
         return;
       }
       const aura = getActiveAura(p);
@@ -382,7 +484,11 @@
         Pet.renderDock();
       };
       const ab = document.getElementById('petAvatarBtn');
-      if (ab) ab.onclick = function () { Pet.openHouse(); };
+      if (ab) ab.onclick = function () {
+        if (dock._justDragged) return;
+        Pet.openHouse();
+      };
+      applySavedPetPos(dock);
     },
 
     mount() {

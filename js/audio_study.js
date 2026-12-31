@@ -131,28 +131,60 @@
     return list.slice(0, 12).map(function (w) { return { word: w, hint: '' }; });
   }
 
+  function prefetchDictRange(startIdx) {
+    if (!window.Speech || !Speech.prefetch) return;
+    for (var k = startIdx; k < Math.min(dictState.items.length, startIdx + 3); k++) {
+      var it = dictState.items[k];
+      if (!it || !it.word) continue;
+      var en = dictState.sub === 'english' || (dictState.sub === 'custom' && /^[a-zA-Z\s'-]+$/.test(it.word));
+      Speech.prefetch(it.word, 'stinger', en ? 'en-US' : 'zh-CN');
+      if (en && dictState.enReadCn && it.hint) {
+        Speech.prefetch('意思是：' + it.hint, 'stinger', 'zh-CN');
+      }
+    }
+  }
+
   function speakDictWord(item, isEn, repIdx, onDone) {
     if (!dictState.running || dictState.paused) return;
     if (!window.Speech || !Speech.speak) {
-      if (onDone) setTimeout(onDone, 900);
+      dictState.timer = setTimeout(function () { if (onDone) onDone(); }, 900);
       return;
     }
-    var rate = repIdx === 0 ? 0.92 : 0.72;
+    var finished = false;
+    var finishOnce = function (pauseMs) {
+      if (finished) return;
+      finished = true;
+      if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
+      if (!dictState.running || dictState.paused) return;
+      dictState.timer = setTimeout(function () {
+        dictState.timer = null;
+        if (dictState.running && !dictState.paused && onDone) onDone();
+      }, pauseMs || 550);
+    };
+    // 安全兜底（极端弱网防卡死）
+    dictState.timer = setTimeout(function () { finishOnce(200); }, 10000);
+
+    // 统一使用 0.9 清晰播报语速，确保第 2/3 遍直接命中内存缓存 0ms 瞬播无卡顿
     if (isEn) {
-      var txt = (repIdx === 1 && dictState.enReadCn && item.hint) ? (item.word) : item.word;
-      Speech.speak(txt, 'en-US', rate);
-      setTimeout(function () {
+      Speech.speak(item.word, 'en-US', 0.9, 'stinger', function () {
         if (!dictState.running || dictState.paused) return;
         if (repIdx === 0 && dictState.enReadCn && item.hint) {
-          Speech.speak('意思是：' + item.hint, 'zh-CN', 0.95);
-          setTimeout(function () { if (onDone) onDone(); }, 1800);
+          if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
+          dictState.timer = setTimeout(function () {
+            if (!dictState.running || dictState.paused) return;
+            dictState.timer = setTimeout(function () { finishOnce(200); }, 9000);
+            Speech.speak('意思是：' + item.hint, 'zh-CN', 0.9, 'stinger', function () {
+              finishOnce(650);
+            });
+          }, 350);
         } else {
-          if (onDone) onDone();
+          finishOnce(600);
         }
-      }, 1700);
+      });
     } else {
-      Speech.speak(item.word, 'zh-CN', rate);
-      setTimeout(function () { if (onDone) onDone(); }, 1800);
+      Speech.speak(item.word, 'zh-CN', 0.9, 'stinger', function () {
+        finishOnce(650);
+      });
     }
   }
 
@@ -177,6 +209,9 @@
       renderDictation(container);
       return;
     }
+
+    // 后台提前静默预加载当前及后续 2 个词，彻底消除播报网络等待与卡顿
+    prefetchDictRange(dictState.idx);
 
     var item = dictState.items[dictState.idx];
     var isEn = dictState.sub === 'english' || (dictState.sub === 'custom' && /^[a-zA-Z\s'-]+$/.test(item.word));
@@ -506,21 +541,46 @@
     }
     var item = bedState.playlist[bedState.idx];
     renderBedtime(container);
-    var estMs = Math.max(3200, Math.min(18000, item.text.length * (item.lang === 'en-US' ? 140 : 250) + 1800));
-    if (window.Speech && Speech.speak) {
-      Speech.speak(item.text, item.lang, item.lang === 'en-US' ? 0.82 : 0.88);
-      if (item.lang === 'en-US' && item.cnHint) {
-        setTimeout(function () {
-          if (bedState.playing) Speech.speak(item.cnHint, 'zh-CN', 0.9);
-        }, 1900);
-        estMs = Math.max(estMs, 4200);
-      }
+    // 提前预加载下一段音频，保证睡前磨耳朵平滑衔接无卡顿
+    if (window.Speech && Speech.prefetch && bedState.playlist[bedState.idx + 1]) {
+      var nxt = bedState.playlist[bedState.idx + 1];
+      Speech.prefetch(nxt.text, 'stinger', nxt.lang);
+      if (nxt.lang === 'en-US' && nxt.cnHint) Speech.prefetch(nxt.cnHint, 'stinger', 'zh-CN');
     }
-    bedState.timer = setTimeout(function () {
-      if (!bedState.playing) return;
-      bedState.idx++;
-      playNextBedTrack(container);
-    }, estMs);
+    var advanced = false;
+    var goNext = function (waitMs) {
+      if (advanced || !bedState.playing) return;
+      advanced = true;
+      if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
+      bedState.timer = setTimeout(function () {
+        if (!bedState.playing) return;
+        bedState.idx++;
+        playNextBedTrack(container);
+      }, waitMs || 900);
+    };
+    // 安全兜底定时，防止弱网回调丢失
+    var maxGuard = Math.max(8000, Math.min(28000, item.text.length * 360 + 5000));
+    bedState.timer = setTimeout(function () { goNext(400); }, maxGuard);
+
+    if (window.Speech && Speech.speak) {
+      Speech.speak(item.text, item.lang, 0.9, 'stinger', function () {
+        if (!bedState.playing) return;
+        if (item.lang === 'en-US' && item.cnHint) {
+          if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
+          bedState.timer = setTimeout(function () {
+            if (!bedState.playing) return;
+            bedState.timer = setTimeout(function () { goNext(400); }, 10000);
+            Speech.speak(item.cnHint, 'zh-CN', 0.9, 'stinger', function () {
+              goNext(900);
+            });
+          }, 400);
+        } else {
+          goNext(950);
+        }
+      });
+    } else {
+      goNext(2000);
+    }
   }
 
   function generateBedtimeStory(container) {

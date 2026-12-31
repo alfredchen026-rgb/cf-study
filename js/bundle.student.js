@@ -5668,15 +5668,25 @@ BANK.science = {
     getAccent() { return accent; },
     setAccent(a) { accent = (a === 'uk' ? 'uk' : 'us'); localStorage.setItem('tbxx_en_accent', accent); },
 
-    /** 后台静默预加载并解码下一轮微软真人语音，确保多角色接力对话 0 延迟不落兜底 */
-    prefetch(text, role) {
+    /** 后台静默预加载并解码下一轮微软真人语音（支持中/英文），确保听写与多角色接力 0 延迟不卡顿 */
+    prefetch(text, role, lang) {
       const clean = stripEmojiSafe(text);
-      if (!clean || !ttsCtx) return;
-      const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
-      const zhRate = zhRole === 'wolf' ? 4 : -4;
+      if (!clean) return;
+      const ctx = ttsCtx || unlockAudioCtx();
+      if (!ctx) return;
+      const isEn = lang ? String(lang).startsWith('en') : !/[\u4e00-\u9fa5]/.test(clean);
       const CB_TTS = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync?action=tts';
-      const chunk = clean.length > 75 ? clean.slice(0, 75) : clean;
-      const url = CB_TTS + '&role=' + zhRole + '&rate=' + zhRate + '&text=' + encodeURIComponent(chunk);
+      let url = '';
+      if (isEn) {
+        const cleanEn = clean.replace(/[’‘]/g, "'");
+        const enRole = accent === 'uk' ? 'en_gb' : 'en_us';
+        url = CB_TTS + '&role=' + enRole + '&rate=-5&text=' + encodeURIComponent(cleanEn);
+      } else {
+        const zhRole = (role === 'weilong' || role === 'wolf' || role === 'stinger') ? role : 'stinger';
+        const zhRate = zhRole === 'wolf' ? 4 : -4;
+        const chunk = clean.length > 75 ? clean.slice(0, 75) : clean;
+        url = CB_TTS + '&role=' + zhRole + '&rate=' + zhRate + '&text=' + encodeURIComponent(chunk);
+      }
       if (ttsBufferCache.has(url)) return;
       try {
         const xhr = new XMLHttpRequest();
@@ -5684,10 +5694,10 @@ BANK.science = {
         xhr.responseType = 'arraybuffer';
         xhr.timeout = 9000;
         xhr.onload = () => {
-          if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300 || !ttsCtx) return;
+          if (xhr.status !== 200 || !xhr.response || xhr.response.byteLength < 300 || !ctx) return;
           try {
-            ttsCtx.decodeAudioData(xhr.response.slice(0), (audioBuf) => {
-              if (ttsBufferCache.size >= 60) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
+            ctx.decodeAudioData(xhr.response.slice(0), (audioBuf) => {
+              if (ttsBufferCache.size >= 80) ttsBufferCache.delete(ttsBufferCache.keys().next().value);
               ttsBufferCache.set(url, audioBuf);
             }, () => {});
           } catch (e) {}
@@ -8724,6 +8734,100 @@ ${recentChat}
     return `<div class="${sizeCls === 'pet-img' ? 'pet-card-dock-ico' : 'pet-dex-ico'}">${card.ico}</div>`;
   }
 
+  const PET_POS_KEY = 'cf_pet_pos_v1';
+
+  function applySavedPetPos(dock) {
+    if (!dock) return;
+    try {
+      const raw = localStorage.getItem(PET_POS_KEY);
+      if (!raw) return;
+      const pos = JSON.parse(raw);
+      if (typeof pos.left !== 'number' || typeof pos.top !== 'number') return;
+      const w = dock.offsetWidth || 88;
+      const h = dock.offsetHeight || 100;
+      const maxL = Math.max(6, window.innerWidth - w - 6);
+      const maxT = Math.max(6, window.innerHeight - h - 6);
+      const l = Math.max(6, Math.min(maxL, pos.left));
+      const t = Math.max(6, Math.min(maxT, pos.top));
+      dock.style.left = l + 'px';
+      dock.style.top = t + 'px';
+      dock.style.right = 'auto';
+      dock.style.bottom = 'auto';
+    } catch (e) {}
+  }
+
+  function bindPetDrag(dock) {
+    if (!dock || dock._dragBound) return;
+    dock._dragBound = true;
+    dock.style.touchAction = 'none';
+    dock.style.userSelect = 'none';
+    dock.style.webkitUserSelect = 'none';
+    dock.style.cursor = 'grab';
+
+    let dragging = false, moved = false;
+    let startX = 0, startY = 0, origL = 0, origT = 0;
+
+    function getPt(e) {
+      if (e.touches && e.touches.length) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    function onStart(e) {
+      if (e.target && e.target.closest && e.target.closest('#petFoldBtn')) return;
+      if (e.type === 'mousedown' && e.button !== 0) return;
+      const pt = getPt(e);
+      const rect = dock.getBoundingClientRect();
+      dragging = true;
+      moved = false;
+      startX = pt.x;
+      startY = pt.y;
+      origL = rect.left;
+      origT = rect.top;
+      dock.style.cursor = 'grabbing';
+    }
+
+    function onMove(e) {
+      if (!dragging) return;
+      const pt = getPt(e);
+      const dx = pt.x - startX;
+      const dy = pt.y - startY;
+      if (!moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      moved = true;
+      dock._justDragged = true;
+      if (e.cancelable) e.preventDefault();
+      const w = dock.offsetWidth || 88;
+      const h = dock.offsetHeight || 100;
+      const l = Math.max(6, Math.min(window.innerWidth - w - 6, origL + dx));
+      const t = Math.max(6, Math.min(window.innerHeight - h - 6, origT + dy));
+      dock.style.left = l + 'px';
+      dock.style.top = t + 'px';
+      dock.style.right = 'auto';
+      dock.style.bottom = 'auto';
+    }
+
+    function onEnd() {
+      if (!dragging) return;
+      dragging = false;
+      dock.style.cursor = 'grab';
+      if (moved) {
+        try {
+          const rect = dock.getBoundingClientRect();
+          localStorage.setItem(PET_POS_KEY, JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }));
+        } catch (e) {}
+        setTimeout(function () { dock._justDragged = false; }, 280);
+      }
+    }
+
+    dock.addEventListener('mousedown', onStart);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+    dock.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+    window.addEventListener('resize', function () { applySavedPetPos(dock); });
+  }
+
   const Pet = {
     STAGES: STAGES,
     MAX_LV: MAX_LV,
@@ -8745,14 +8849,22 @@ ${recentChat}
         dock.id = 'petDock';
         document.body.appendChild(dock);
       }
+      bindPetDrag(dock);
       if (p.collapsed) {
         const miniKey = 'mini|' + (focusRemainSec > 0 ? '1' : '0');
         if (dock.dataset.renderKey === miniKey) return;
         dock.dataset.renderKey = miniKey;
         dock.className = 'pet-dock mini';
-        dock.innerHTML = `<button type="button" class="pet-mini-btn" id="petExpandBtn" title="呼出学习桌宠">🐾${focusRemainSec > 0 ? '<span id="petTimerTag" class="pet-mini-t">🍅 ' + fmtSec(focusRemainSec) + '</span>' : ''}</button>`;
+        dock.innerHTML = `<button type="button" class="pet-mini-btn" id="petExpandBtn" title="呼出学习桌宠（可按住拖动）">🐾${focusRemainSec > 0 ? '<span id="petTimerTag" class="pet-mini-t">🍅 ' + fmtSec(focusRemainSec) + '</span>' : ''}</button>`;
         const eb = document.getElementById('petExpandBtn');
-        if (eb) eb.onclick = function () { p.collapsed = false; if (window.Store) Store.save(); Pet.renderDock(); sayBubble(nextMissionTip(), 4000); };
+        if (eb) eb.onclick = function () {
+          if (dock._justDragged) return;
+          p.collapsed = false;
+          if (window.Store) Store.save();
+          Pet.renderDock();
+          sayBubble(nextMissionTip(), 4000);
+        };
+        applySavedPetPos(dock);
         return;
       }
       const aura = getActiveAura(p);
@@ -8796,7 +8908,11 @@ ${recentChat}
         Pet.renderDock();
       };
       const ab = document.getElementById('petAvatarBtn');
-      if (ab) ab.onclick = function () { Pet.openHouse(); };
+      if (ab) ab.onclick = function () {
+        if (dock._justDragged) return;
+        Pet.openHouse();
+      };
+      applySavedPetPos(dock);
     },
 
     mount() {
@@ -10597,28 +10713,60 @@ ${recentChat}
     return list.slice(0, 12).map(function (w) { return { word: w, hint: '' }; });
   }
 
+  function prefetchDictRange(startIdx) {
+    if (!window.Speech || !Speech.prefetch) return;
+    for (var k = startIdx; k < Math.min(dictState.items.length, startIdx + 3); k++) {
+      var it = dictState.items[k];
+      if (!it || !it.word) continue;
+      var en = dictState.sub === 'english' || (dictState.sub === 'custom' && /^[a-zA-Z\s'-]+$/.test(it.word));
+      Speech.prefetch(it.word, 'stinger', en ? 'en-US' : 'zh-CN');
+      if (en && dictState.enReadCn && it.hint) {
+        Speech.prefetch('意思是：' + it.hint, 'stinger', 'zh-CN');
+      }
+    }
+  }
+
   function speakDictWord(item, isEn, repIdx, onDone) {
     if (!dictState.running || dictState.paused) return;
     if (!window.Speech || !Speech.speak) {
-      if (onDone) setTimeout(onDone, 900);
+      dictState.timer = setTimeout(function () { if (onDone) onDone(); }, 900);
       return;
     }
-    var rate = repIdx === 0 ? 0.92 : 0.72;
+    var finished = false;
+    var finishOnce = function (pauseMs) {
+      if (finished) return;
+      finished = true;
+      if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
+      if (!dictState.running || dictState.paused) return;
+      dictState.timer = setTimeout(function () {
+        dictState.timer = null;
+        if (dictState.running && !dictState.paused && onDone) onDone();
+      }, pauseMs || 550);
+    };
+    // 安全兜底（极端弱网防卡死）
+    dictState.timer = setTimeout(function () { finishOnce(200); }, 10000);
+
+    // 统一使用 0.9 清晰播报语速，确保第 2/3 遍直接命中内存缓存 0ms 瞬播无卡顿
     if (isEn) {
-      var txt = (repIdx === 1 && dictState.enReadCn && item.hint) ? (item.word) : item.word;
-      Speech.speak(txt, 'en-US', rate);
-      setTimeout(function () {
+      Speech.speak(item.word, 'en-US', 0.9, 'stinger', function () {
         if (!dictState.running || dictState.paused) return;
         if (repIdx === 0 && dictState.enReadCn && item.hint) {
-          Speech.speak('意思是：' + item.hint, 'zh-CN', 0.95);
-          setTimeout(function () { if (onDone) onDone(); }, 1800);
+          if (dictState.timer) { clearTimeout(dictState.timer); dictState.timer = null; }
+          dictState.timer = setTimeout(function () {
+            if (!dictState.running || dictState.paused) return;
+            dictState.timer = setTimeout(function () { finishOnce(200); }, 9000);
+            Speech.speak('意思是：' + item.hint, 'zh-CN', 0.9, 'stinger', function () {
+              finishOnce(650);
+            });
+          }, 350);
         } else {
-          if (onDone) onDone();
+          finishOnce(600);
         }
-      }, 1700);
+      });
     } else {
-      Speech.speak(item.word, 'zh-CN', rate);
-      setTimeout(function () { if (onDone) onDone(); }, 1800);
+      Speech.speak(item.word, 'zh-CN', 0.9, 'stinger', function () {
+        finishOnce(650);
+      });
     }
   }
 
@@ -10643,6 +10791,9 @@ ${recentChat}
       renderDictation(container);
       return;
     }
+
+    // 后台提前静默预加载当前及后续 2 个词，彻底消除播报网络等待与卡顿
+    prefetchDictRange(dictState.idx);
 
     var item = dictState.items[dictState.idx];
     var isEn = dictState.sub === 'english' || (dictState.sub === 'custom' && /^[a-zA-Z\s'-]+$/.test(item.word));
@@ -10972,21 +11123,46 @@ ${recentChat}
     }
     var item = bedState.playlist[bedState.idx];
     renderBedtime(container);
-    var estMs = Math.max(3200, Math.min(18000, item.text.length * (item.lang === 'en-US' ? 140 : 250) + 1800));
-    if (window.Speech && Speech.speak) {
-      Speech.speak(item.text, item.lang, item.lang === 'en-US' ? 0.82 : 0.88);
-      if (item.lang === 'en-US' && item.cnHint) {
-        setTimeout(function () {
-          if (bedState.playing) Speech.speak(item.cnHint, 'zh-CN', 0.9);
-        }, 1900);
-        estMs = Math.max(estMs, 4200);
-      }
+    // 提前预加载下一段音频，保证睡前磨耳朵平滑衔接无卡顿
+    if (window.Speech && Speech.prefetch && bedState.playlist[bedState.idx + 1]) {
+      var nxt = bedState.playlist[bedState.idx + 1];
+      Speech.prefetch(nxt.text, 'stinger', nxt.lang);
+      if (nxt.lang === 'en-US' && nxt.cnHint) Speech.prefetch(nxt.cnHint, 'stinger', 'zh-CN');
     }
-    bedState.timer = setTimeout(function () {
-      if (!bedState.playing) return;
-      bedState.idx++;
-      playNextBedTrack(container);
-    }, estMs);
+    var advanced = false;
+    var goNext = function (waitMs) {
+      if (advanced || !bedState.playing) return;
+      advanced = true;
+      if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
+      bedState.timer = setTimeout(function () {
+        if (!bedState.playing) return;
+        bedState.idx++;
+        playNextBedTrack(container);
+      }, waitMs || 900);
+    };
+    // 安全兜底定时，防止弱网回调丢失
+    var maxGuard = Math.max(8000, Math.min(28000, item.text.length * 360 + 5000));
+    bedState.timer = setTimeout(function () { goNext(400); }, maxGuard);
+
+    if (window.Speech && Speech.speak) {
+      Speech.speak(item.text, item.lang, 0.9, 'stinger', function () {
+        if (!bedState.playing) return;
+        if (item.lang === 'en-US' && item.cnHint) {
+          if (bedState.timer) { clearTimeout(bedState.timer); bedState.timer = null; }
+          bedState.timer = setTimeout(function () {
+            if (!bedState.playing) return;
+            bedState.timer = setTimeout(function () { goNext(400); }, 10000);
+            Speech.speak(item.cnHint, 'zh-CN', 0.9, 'stinger', function () {
+              goNext(900);
+            });
+          }, 400);
+        } else {
+          goNext(950);
+        }
+      });
+    } else {
+      goNext(2000);
+    }
   }
 
   function generateBedtimeStory(container) {
@@ -12918,7 +13094,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.69';
+  var APP_VER = 'v2.0.70';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
