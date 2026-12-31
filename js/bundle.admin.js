@@ -5756,7 +5756,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.75';
+  var APP_VER = 'v2.0.76';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -6323,6 +6323,11 @@ ${lessonHint ? lessonHint + '\n' : ''}
       </div>`;
     }
 
+    const prevMain = document.querySelector('#adminApp .p-main');
+    const savedMainTop = prevMain ? prevMain.scrollTop : 0;
+    const adminRootEl = $('#adminApp');
+    const savedAppTop = adminRootEl ? adminRootEl.scrollTop : 0;
+
     $('#adminApp').innerHTML = `<div class="p-shell">
       <header class="p-header">
         <div class="p-child-pills">
@@ -6428,7 +6433,10 @@ ${lessonHint ? lessonHint + '\n' : ''}
           <div class="p-card" style="display:flex;flex-direction:column;gap:10px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <div style="font-size:15px;font-weight:700">学校清单 <span class="num" style="font-size:12.5px;font-weight:500;color:#94a3b8">${schoolDone}/${plan.school.length}</span></div>
-              ${children.length > 1 && (plan.school.length || plan.extra.length) ? `<button type="button" class="p-btn sm soft-blue" id="broadcastNowBtn">同步给其他孩子</button>` : ''}
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                ${plan.school.length > 1 ? `<button type="button" class="p-btn sm soft-red" id="clearAllSchoolBtn">清空全部</button>` : ''}
+                ${children.length > 1 && (plan.school.length || plan.extra.length) ? `<button type="button" class="p-btn sm soft-blue" id="broadcastNowBtn">同步给其他孩子</button>` : ''}
+              </div>
             </div>
             <div>
               ${plan.school.map(x => `<div class="p-list-item">
@@ -6950,6 +6958,27 @@ ${lessonHint ? lessonHint + '\n' : ''}
       if (Store.markPlanDeleted) Store.markPlanDeleted(id);
       Store.save(); render();
     });
+    if ($('#clearAllSchoolBtn')) $('#clearAllSchoolBtn').onclick = () => {
+      const p = Store.plan();
+      if (!p.school.length) return;
+      UI.modal(`<h3 style="margin-top:0">确认清空今日学校作业？</h3>
+        <div style="color:#64748b;font-size:13.5px;margin-bottom:16px">将一次性清空今日清单中的全部 <b>${p.school.length}</b> 条学校作业（不影响课外拓展清单）。</div>
+        <div class="row" style="justify-content:flex-end;gap:10px">
+          <button type="button" class="p-btn sm soft" onclick="UI.close()">取消</button>
+          <button type="button" class="p-btn sm soft-red" id="confirmClearSchBtn">确认清空</button>
+        </div>`);
+      $('#confirmClearSchBtn').onclick = () => {
+        p.school.forEach(x => { if (x && x.id && Store.markPlanDeleted) Store.markPlanDeleted(x.id); });
+        p.school = [];
+        Store.save();
+        UI.close();
+        UI.toast('已清空今日学校作业清单');
+        render();
+      };
+    };
+    const nextMain = document.querySelector('#adminApp .p-main');
+    if (nextMain && savedMainTop > 0) nextMain.scrollTop = savedMainTop;
+    if (adminRootEl && savedAppTop > 0) adminRootEl.scrollTop = savedAppTop;
     document.querySelectorAll('[data-del-extra]').forEach(b => b.onclick = () => {
       const id = b.dataset.delExtra;
       const p = Store.plan();
