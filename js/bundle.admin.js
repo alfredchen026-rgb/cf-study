@@ -5756,7 +5756,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.77';
+  var APP_VER = 'v2.0.78';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -6091,6 +6091,24 @@ ${lessonHint ? lessonHint + '\n' : ''}
   const subName = s => C.semesters.up.subjects[s].name;
   const fmt = x => Points.fmt(x);
 
+  const REMEMBER_PIN_KEY = 'cf_admin_remember_pin_v1';
+  function getCurPinHash() {
+    return (Store.state && Store.state.settings && Store.state.settings.parentPinHash) || '';
+  }
+  function isRememberedPinValid() {
+    try {
+      const saved = localStorage.getItem(REMEMBER_PIN_KEY) || '';
+      const cur = getCurPinHash();
+      return !!(saved && cur && saved === cur);
+    } catch (e) { return false; }
+  }
+  function saveRememberedPin(enable) {
+    try {
+      if (enable && getCurPinHash()) localStorage.setItem(REMEMBER_PIN_KEY, getCurPinHash());
+      else localStorage.removeItem(REMEMBER_PIN_KEY);
+    } catch (e) {}
+  }
+
   let unlocked = false;
   let idleTimer = null;
   let ddImages = [];
@@ -6136,6 +6154,8 @@ ${lessonHint ? lessonHint + '\n' : ''}
   function resetIdle() {
     if (!unlocked) return;
     if (idleTimer) clearTimeout(idleTimer);
+    // 已勾选本机「记住密码」时，不再 10 分钟自动锁屏打断家长使用
+    if (isRememberedPinValid()) return;
     idleTimer = setTimeout(() => { unlocked = false; render(); UI.toast('超过 10 分钟未操作，已自动锁定'); }, 10 * 60 * 1000);
   }
   ['click', 'keydown', 'mousemove'].forEach(ev => document.addEventListener(ev, resetIdle, { passive: true }));
@@ -6171,6 +6191,10 @@ ${lessonHint ? lessonHint + '\n' : ''}
       <p style="color:#64748b;font-size:13.5px;margin:0 0 18px">请输入家长密码解锁（连续输错 3 次将锁定 5 分钟）。</p>
       <div style="display:flex;flex-direction:column;gap:12px">
         <input type="password" id="pinIn" class="p-input" style="font-size:18px;letter-spacing:3px;text-align:center" placeholder="输入家长密码" autocomplete="off">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:#334155;cursor:pointer;user-select:none">
+          <input type="checkbox" id="rememberPinChk" checked style="width:17px;height:17px;accent-color:#2563eb">
+          <span>记住密码（本机下次免输，点右上角 🔒 可随时退出）</span>
+        </label>
         <div id="err" style="color:#dc2626;font-size:13px;min-height:18px"></div>
         <button class="p-btn primary" id="loginBtn" style="width:100%">解锁进入</button>
         ${(window.AndroidBridge && AndroidBridge.isUnifiedApp && AndroidBridge.isUnifiedApp()) ? '<button type="button" class="p-btn soft" id="backStudentLoginBtn" style="width:100%">← 返回孩子作业端</button>' : ''}
@@ -6178,8 +6202,15 @@ ${lessonHint ? lessonHint + '\n' : ''}
     </div></div>`;
     const tryLogin = () => {
       const res = Store.verifyPin($('#pinIn').value);
-      if (res.ok) { unlocked = true; resetIdle(); render(); }
-      else { $('#err').textContent = res.msg; $('#pinIn').value = ''; $('#pinIn').focus(); }
+      if (res.ok) {
+        const rem = !!($('#rememberPinChk') && $('#rememberPinChk').checked);
+        saveRememberedPin(rem);
+        unlocked = true;
+        resetIdle();
+        render();
+      } else {
+        $('#err').textContent = res.msg; $('#pinIn').value = ''; $('#pinIn').focus();
+      }
     };
     $('#loginBtn').onclick = tryLogin;
     if ($('#backStudentLoginBtn')) $('#backStudentLoginBtn').onclick = () => AndroidBridge.openRole('student');
@@ -6806,7 +6837,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
       renderPanel();
     };
 
-    $('#lockBtn').onclick = () => { unlocked = false; render(); };
+    $('#lockBtn').onclick = () => { saveRememberedPin(false); unlocked = false; render(); };
     if ($('#toStudentBtn')) $('#toStudentBtn').onclick = () => AndroidBridge.openRole('student');
     if ($('#toggleDefRoleBtn')) $('#toggleDefRoleBtn').onclick = () => {
       const cur = AndroidBridge.getDefaultRole ? AndroidBridge.getDefaultRole() : 'student';
@@ -7224,6 +7255,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
 
   function render() {
     if (!Store.hasPin()) return renderSetup();
+    if (!unlocked && isRememberedPinValid()) unlocked = true;
     if (!unlocked) return renderLogin();
     renderPanel();
   }

@@ -13368,7 +13368,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.77';
+  var APP_VER = 'v2.0.78';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
