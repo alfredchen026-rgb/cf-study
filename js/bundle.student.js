@@ -350,13 +350,27 @@
                 if (isSec) recoveredLocal = true;
               } else {
                 const cur = map.get(it.id);
-                const mergedDone = !!(cur.done || it.done);
+                const curPr = cur.parentReview || null;
+                const itPr = it.parentReview || null;
+                const prTs = function (pr) { return pr ? Math.max(Number(pr.reviewedAt) || 0, Number(pr.submittedAt) || 0) : 0; };
+                let winPr = curPr;
+                if (prTs(itPr) > prTs(curPr)) {
+                  winPr = Object.assign({}, itPr);
+                  if (isSec) recoveredLocal = true;
+                }
+                let mergedDone = !!(cur.done || it.done);
+                if (winPr && winPr.status === 'approved') mergedDone = true;
+                else if (winPr && winPr.status === 'rejected' && (Number(winPr.reviewedAt) || 0) >= Math.max(Number(cur.updatedAt) || 0, Number(it.updatedAt) || 0)) {
+                  mergedDone = false;
+                }
                 if (mergedDone && !cur.done && isSec) recoveredLocal = true;
-                map.set(it.id, Object.assign({}, cur, {
+                const mergedObj = Object.assign({}, cur, {
                   done: mergedDone,
                   feedback: cur.feedback || it.feedback || '',
                   fromDate: cur.fromDate || it.fromDate || ''
-                }));
+                });
+                if (winPr) mergedObj.parentReview = winPr;
+                map.set(it.id, mergedObj);
               }
             });
           };
@@ -1146,6 +1160,8 @@
       } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
     },
     uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
+    cloudDocCode() { return cloudDocCode(); },
+    cloudSyncUrl() { return CLOUDBASE_URL; },
 
     /** 家长密码哈希（带固定盐值，不存明文） */
     hashPin(pin) {
@@ -13368,7 +13384,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.78';
+  var APP_VER = 'v2.0.79';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -14644,6 +14660,7 @@ ${recentChat}
 
   /* ================= 每日作战作业（先完成签到与课本预复习 → 学校作业 → 拓展作业 → 同步巩固） ================= */
   const hwPhotoQueue = {}; // itemId -> [dataUrl, ...] 多图连拍暂存队列（支持试卷正反面/多页/附课本页拍完后一键审核）
+  const hwLastAuditPhotos = {}; // itemId -> [dataUrl, ...] 最近一次 AI 批改用过的照片（方便 AI 误判时一键转发给家长复核）
   routes.homework = (v, section) => {
     Points.updateCompletion();
     const day = Store.day(), rate = Points.syncQuizRate(), plan = Store.plan();
@@ -14687,6 +14704,27 @@ ${recentChat}
       </details>`;
     };
 
+    const renderParentReviewBar = (item) => {
+      const pr = item && item.parentReview;
+      if (!pr || !pr.status) return '';
+      if (pr.status === 'pending') {
+        return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;font-size:13px;color:#92400e">
+          <b>⏳ 已提交家长复核</b>（已附 ${pr.photoCount || 0} 张照片${pr.aiFeedback ? ' + AI 批改记录' : ''}），请等待爸爸/妈妈在家长端审核…
+        </div>`;
+      }
+      if (pr.status === 'approved') {
+        return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7;font-size:13px;color:#065f46">
+          <b>✅ 家长复核已判正确：</b>${esc(pr.parentNote || '确认全对，已记分！')}
+        </div>`;
+      }
+      if (pr.status === 'rejected') {
+        return `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fca5a5;font-size:13px;color:#991b1b">
+          <b>↩️ 家长已打回订正：</b>${esc(pr.parentNote || '请对照错题修改后重新拍照提交！')}
+        </div>`;
+      }
+      return '';
+    };
+
     const isDesktopCam = !/Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent || '') && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     const renderQueueBox = (itemId, isExtra) => {
       const q = hwPhotoQueue[itemId];
@@ -14720,9 +14758,10 @@ ${recentChat}
                 ? `<button type="button" class="btn small green" style="margin:0 6px 4px 0" data-cam-school="${item.id}">📸 摄像头拍一张</button>`
                 : `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-school="${item.id}"></label>`}
               <label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ ${isDesktopCam ? '本地选图' : '相册多选'}<input type="file" accept="image/*" multiple class="hidden" data-photo-school="${item.id}"></label>
-              ${item.done ? '<span class="pill green">已通过</span>' : `<button class="btn small ghost" data-pass-school="${item.id}" style="margin:0 0 4px 0">✔ 家长验收</button>`}
+              ${item.done ? '<span class="pill green">已通过</span>' : `<button type="button" class="btn small orange" data-submit-parent-school="${item.id}" style="margin:0 6px 4px 0">${(item.parentReview && item.parentReview.status === 'pending') ? '⏳ 家长审核中' : '👨‍👩‍👧 提交家长'}</button><button class="btn small ghost" data-pass-school="${item.id}" style="margin:0 0 4px 0">✔ 家长验收</button>`}
             </div>
           </div>
+          ${renderParentReviewBar(item)}
           ${renderQueueBox(item.id, false)}
           ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`).join('')}
@@ -14746,10 +14785,11 @@ ${recentChat}
               ${validAct && schoolAllDone ? `<button class="btn small orange" data-go-act="${validAct}" data-go-sub="${esc(item.subject || '')}" style="margin:0 6px 4px 0">⚡ 去练习</button>` : ''}
               ${schoolAllDone && !item.done ? `${isDesktopCam
                 ? `<button type="button" class="btn small green" style="margin:0 6px 4px 0" data-cam-extra="${item.id}">📸 摄像头拍一张</button>`
-                : `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label>`}<label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ ${isDesktopCam ? '本地选图' : '相册选图'}<input type="file" accept="image/*" multiple class="hidden" data-photo-extra="${item.id}"></label><button class="btn small ghost" data-pass-extra="${item.id}" style="margin:0 0 4px 0">✔ 验收领赏金</button>` : ''}
+                : `<label class="btn small green" style="margin:0 6px 4px 0">📸 拍一张<input type="file" accept="image/*" capture="environment" class="hidden" data-photo-extra="${item.id}"></label>`}<label class="btn small ghost" style="margin:0 6px 4px 0">🖼️ ${isDesktopCam ? '本地选图' : '相册选图'}<input type="file" accept="image/*" multiple class="hidden" data-photo-extra="${item.id}"></label><button type="button" class="btn small orange" data-submit-parent-extra="${item.id}" style="margin:0 6px 4px 0">${(item.parentReview && item.parentReview.status === 'pending') ? '⏳ 家长审核中' : '👨‍👩‍👧 提交家长'}</button><button class="btn small ghost" data-pass-extra="${item.id}" style="margin:0 0 4px 0">✔ 验收领赏金</button>` : ''}
               ${item.done ? '<span class="pill green">已完成</span>' : ''}
             </div>
           </div>
+          ${renderParentReviewBar(item)}
           ${renderQueueBox(item.id, true)}
           ${renderFbFold(item.feedback, 'AI 教官批改', item)}
         </div>`;
@@ -14837,6 +14877,7 @@ ${recentChat}
       try {
         const sLabel = (C.semesters.up.subjects[item.subject] && subName(item.subject)) || item.subject || '综合';
         const fb = await AIHelper.checkHomeworkPhoto(item.text, sLabel, dataUrls, item.subject);
+        hwLastAuditPhotos[item.id] = dataUrls.slice();
         item.feedback = fb;
         delete hwPhotoQueue[item.id];
         const mismatch = /照片不符|科目不符|内容不符|传错|不是.{0,6}作业|空白|未完成|未作答/.test(fb);
@@ -14878,6 +14919,84 @@ ${recentChat}
       cur.push(dataUrl);
       go('homework');
     };
+    const compressForAppeal = (dataUrl) => new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxSide = 960;
+          let w = img.width, h = img.height;
+          if (w > maxSide || h > maxSide) {
+            const r = maxSide / Math.max(w, h);
+            w = Math.round(w * r); h = Math.round(h * r);
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          let q = 0.72, out = c.toDataURL('image/jpeg', q);
+          while (out.length > 86000 && q > 0.35) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+          resolve(out);
+        } catch (e) { resolve(dataUrl); }
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+
+    const submitToParentReview = async (item, isExtra) => {
+      if (!item) return;
+      const fcode = Store.cloudDocCode ? Store.cloudDocCode() : Store.getFamilyCode();
+      if (!fcode) { UI.toast('请先扫码绑定家庭，才能提交给家长端审核哦！'); return; }
+      const rawPhotos = (hwPhotoQueue[item.id] && hwPhotoQueue[item.id].length)
+        ? hwPhotoQueue[item.id].slice()
+        : (hwLastAuditPhotos[item.id] ? hwLastAuditPhotos[item.id].slice() : []);
+      if (!rawPhotos.length && !item.feedback) {
+        UI.toast('请先拍至少 1 张作业照片，再点击「👨‍👩‍👧 提交家长」哦！');
+        return;
+      }
+      UI.modal(`<h3>📤 正在提交给家长端审核…</h3><div class="muted">正在上传 ${rawPhotos.length} 张作业照片与 AI 批改记录，请稍候…</div>`);
+      try {
+        const appealId = Store.uid();
+        const syncUrl = Store.cloudSyncUrl ? Store.cloudSyncUrl() : 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+        let uploaded = 0;
+        for (let i = 0; i < Math.min(9, rawPhotos.length); i++) {
+          const small = await compressForAppeal(rawPhotos[i]);
+          const r = await fetch(syncUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'appeal_photo', code: fcode, appealId, idx: uploaded, img: small })
+          });
+          if (r.ok) uploaded++;
+        }
+        item.parentReview = {
+          status: 'pending',
+          appealId,
+          photoCount: uploaded,
+          aiFeedback: item.feedback || '',
+          submittedAt: Date.now(),
+          parentNote: '',
+          reviewedAt: 0,
+          isExtra: !!isExtra
+        };
+        delete hwPhotoQueue[item.id];
+        Store.save();
+        UI.close();
+        UI.toast('✅ 已发给家长端！家长审核通过后会立刻同步给你并记分');
+        go('homework');
+      } catch (err) {
+        UI.close();
+        UI.toast('❌ 提交失败：' + (err && err.message ? err.message : err));
+      }
+    };
+    v.querySelectorAll('[data-submit-parent-school]').forEach(b => b.onclick = () => {
+      const it = plan.school.find(x => x.id === b.dataset.submitParentSchool);
+      submitToParentReview(it, false);
+    });
+    v.querySelectorAll('[data-submit-parent-extra]').forEach(b => b.onclick = () => {
+      const it = plan.extra.find(x => x.id === b.dataset.submitParentExtra);
+      submitToParentReview(it, true);
+    });
+
     v.querySelectorAll('[data-cam-school]').forEach(b => b.onclick = () => {
       const item = plan.school.find(x => x.id === b.dataset.camSchool);
       if (item && window.QRScan && QRScan.capturePhoto) QRScan.capturePhoto(url => stageDataUrl(url, item), '电脑摄像头拍作业：' + item.text.slice(0, 16));

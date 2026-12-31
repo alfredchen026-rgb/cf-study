@@ -350,13 +350,27 @@
                 if (isSec) recoveredLocal = true;
               } else {
                 const cur = map.get(it.id);
-                const mergedDone = !!(cur.done || it.done);
+                const curPr = cur.parentReview || null;
+                const itPr = it.parentReview || null;
+                const prTs = function (pr) { return pr ? Math.max(Number(pr.reviewedAt) || 0, Number(pr.submittedAt) || 0) : 0; };
+                let winPr = curPr;
+                if (prTs(itPr) > prTs(curPr)) {
+                  winPr = Object.assign({}, itPr);
+                  if (isSec) recoveredLocal = true;
+                }
+                let mergedDone = !!(cur.done || it.done);
+                if (winPr && winPr.status === 'approved') mergedDone = true;
+                else if (winPr && winPr.status === 'rejected' && (Number(winPr.reviewedAt) || 0) >= Math.max(Number(cur.updatedAt) || 0, Number(it.updatedAt) || 0)) {
+                  mergedDone = false;
+                }
                 if (mergedDone && !cur.done && isSec) recoveredLocal = true;
-                map.set(it.id, Object.assign({}, cur, {
+                const mergedObj = Object.assign({}, cur, {
                   done: mergedDone,
                   feedback: cur.feedback || it.feedback || '',
                   fromDate: cur.fromDate || it.fromDate || ''
-                }));
+                });
+                if (winPr) mergedObj.parentReview = winPr;
+                map.set(it.id, mergedObj);
               }
             });
           };
@@ -1146,6 +1160,8 @@
       } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
     },
     uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
+    cloudDocCode() { return cloudDocCode(); },
+    cloudSyncUrl() { return CLOUDBASE_URL; },
 
     /** 家长密码哈希（带固定盐值，不存明文） */
     hashPin(pin) {
@@ -5756,7 +5772,7 @@ ${lessonHint ? lessonHint + '\n' : ''}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.78';
+  var APP_VER = 'v2.0.79';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 
@@ -6218,6 +6234,54 @@ ${lessonHint ? lessonHint + '\n' : ''}
     $('#pinIn').focus();
   }
 
+  const appealPhotoCache = {}; // appealId -> [dataUrl, ...]
+
+  function renderPendingReviewsCard(plan, subLabel) {
+    const pending = [];
+    (plan.school || []).forEach(x => {
+      if (x && x.parentReview && x.parentReview.status === 'pending') pending.push({ item: x, isExtra: false });
+    });
+    (plan.extra || []).forEach(x => {
+      if (x && x.parentReview && x.parentReview.status === 'pending') pending.push({ item: x, isExtra: true });
+    });
+    if (!pending.length) return '';
+    return `<div class="p-card" style="display:flex;flex-direction:column;gap:12px;border:2px solid #f59e0b;background:#fffbeb">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div style="font-size:15.5px;font-weight:800;color:#b45309">🔔 孩子提交了 ${pending.length} 项作业复核（疑似 AI 误判）</div>
+        <span style="font-size:12px;color:#b45309;background:#fef3c7;padding:2px 8px;border-radius:999px;font-weight:700">待家长审核</span>
+      </div>
+      ${pending.map(({ item, isExtra }) => {
+        const pr = item.parentReview;
+        const tStr = pr.submittedAt ? new Date(pr.submittedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+        const cached = appealPhotoCache[pr.appealId];
+        return `<div style="background:#ffffff;border:1px solid #fde68a;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div style="font-size:14px;font-weight:700;color:#0f172a">
+              <span class="p-dot ${esc(item.subject)}" style="display:inline-block;margin-right:6px"></span>
+              ${esc(subLabel(item.subject))} · ${esc(item.text)}
+              <span style="font-size:11.5px;color:#64748b;font-weight:500">（${isExtra ? '拓展作业' : '学校作业'}）</span>
+            </div>
+            <span class="num" style="font-size:12px;color:#94a3b8">${tStr} 提交</span>
+          </div>
+          <div id="apPhotos_${esc(pr.appealId)}" style="display:flex;flex-wrap:wrap;gap:8px">
+            ${cached
+              ? (cached.length ? cached.map((src, pi) => `<img src="${src}" data-zoom-src="${esc(src)}" style="height:108px;border-radius:10px;border:1px solid #cbd5e1;cursor:zoom-in" title="点击放大查看">`).join('') : '<span style="font-size:12.5px;color:#94a3b8">未附照片</span>')
+              : (pr.photoCount > 0 ? `<span style="font-size:12.5px;color:#2563eb">📷 正在加载孩子拍的 ${pr.photoCount} 张作业照片…</span>` : '<span style="font-size:12.5px;color:#94a3b8">本次仅提交了 AI 批改记录（未附照片）</span>')}
+          </div>
+          ${pr.aiFeedback ? `<details open style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px">
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:#475569">🤖 AI 原始批改记录（点击展开/收起）</summary>
+            <div style="margin-top:6px;font-size:12.5px;line-height:1.6;color:#334155;white-space:pre-wrap;max-height:160px;overflow-y:auto">${esc(pr.aiFeedback)}</div>
+          </details>` : ''}
+          <input type="text" class="p-input" id="apNote_${esc(item.id)}" placeholder="给孩子的批注（选填，如：AI 误判已判对 / 第3题漏写单位请订正）" style="height:38px;font-size:13px">
+          <div class="p-grid-2">
+            <button type="button" class="p-btn primary" style="background:#059669" data-ap-approve="${esc(item.id)}" data-ap-extra="${isExtra ? '1' : '0'}">✅ AI 判错了，直接判正确</button>
+            <button type="button" class="p-btn soft-red" data-ap-reject="${esc(item.id)}" data-ap-extra="${isExtra ? '1' : '0'}">↩️ 确实错了，打回订正</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
   function renderPanel() {
     const s = Store.state, st = s.settings, lv = Points.level();
     let fcode = Store.getFamilyCode();
@@ -6431,6 +6495,8 @@ ${lessonHint ? lessonHint + '\n' : ''}
               <div class="p-stat-val num" style="color:#2563eb">${fmt(s.points.balance)} 分</div>
             </div>
           </div>
+
+          ${renderPendingReviewsCard(plan, subLabel)}
 
           ${renderSpecialDetailCard(Store.today())}
 
@@ -6974,6 +7040,61 @@ ${lessonHint ? lessonHint + '\n' : ''}
         $('#ddParseMsg').innerHTML = '<span style="color:#dc2626">' + esc(err.message) + '</span>';
       }
     };
+    // 自动加载待复核作业照片 + 绑定放大查看 / 判正确 / 打回订正按钮
+    const docCodeNow = Store.cloudDocCode ? Store.cloudDocCode() : Store.getFamilyCode();
+    const syncUrlNow = Store.cloudSyncUrl ? Store.cloudSyncUrl() : 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
+    const bindZoomImgs = (root) => {
+      (root || document).querySelectorAll('[data-zoom-src]').forEach(img => {
+        img.onclick = () => UI.modal(`<div style="text-align:center"><img src="${img.dataset.zoomSrc}" style="max-width:100%;max-height:76vh;border-radius:10px"><div style="margin-top:12px"><button type="button" class="p-btn sm primary" onclick="UI.close()">关闭放大图</button></div></div>`);
+      });
+    };
+    bindZoomImgs(document);
+    [].concat(plan.school || [], plan.extra || []).forEach(it => {
+      const pr = it && it.parentReview;
+      if (!pr || pr.status !== 'pending' || !pr.appealId || !pr.photoCount || appealPhotoCache[pr.appealId] || !docCodeNow) return;
+      fetch(syncUrlNow + '?action=appeal_photos&code=' + encodeURIComponent(docCodeNow) + '&appealId=' + encodeURIComponent(pr.appealId) + '&count=' + pr.photoCount + '&_=' + Date.now(), { cache: 'no-store' })
+        .then(r => r.json())
+        .then(d => {
+          const photos = (d && d.ok && Array.isArray(d.photos)) ? d.photos : [];
+          appealPhotoCache[pr.appealId] = photos;
+          const box = document.getElementById('apPhotos_' + pr.appealId);
+          if (box) {
+            box.innerHTML = photos.length
+              ? photos.map(src => `<img src="${src}" data-zoom-src="${esc(src)}" style="height:108px;border-radius:10px;border:1px solid #cbd5e1;cursor:zoom-in" title="点击放大查看">`).join('')
+              : '<span style="font-size:12.5px;color:#94a3b8">未能加载到照片</span>';
+            bindZoomImgs(box);
+          }
+        }).catch(() => {});
+    });
+    const handleReviewDecision = (id, isExtra, approve) => {
+      const p = Store.plan();
+      const list = isExtra ? p.extra : p.school;
+      const it = list.find(x => x.id === id);
+      if (!it) return;
+      const noteEl = document.getElementById('apNote_' + id);
+      const note = noteEl ? noteEl.value.trim() : '';
+      it.parentReview = Object.assign({}, it.parentReview || {}, {
+        status: approve ? 'approved' : 'rejected',
+        parentNote: note || (approve ? '家长复核确认全对（AI 误判已纠正）' : '家长复核确认有错，请订正后重新拍照提交'),
+        reviewedAt: Date.now()
+      });
+      it.updatedAt = Date.now();
+      if (approve) {
+        it.done = true;
+        it.verdict = 'all_right';
+        if (isExtra) Points.extraTaskDone(Store.today(), it.id, it.text);
+        else Points.checkSchoolPlan(Store.today());
+      } else {
+        it.done = false;
+        it.verdict = 'needs_correction';
+      }
+      Store.save();
+      UI.toast(approve ? '✅ 已判正确并自动给孩子记分！' : '↩️ 已打回订正，孩子端将立刻收到提示');
+      render();
+    };
+    document.querySelectorAll('[data-ap-approve]').forEach(b => b.onclick = () => handleReviewDecision(b.dataset.apApprove, b.dataset.apExtra === '1', true));
+    document.querySelectorAll('[data-ap-reject]').forEach(b => b.onclick = () => handleReviewDecision(b.dataset.apReject, b.dataset.apExtra === '1', false));
+
     document.querySelectorAll('[data-done-school]').forEach(b => b.onclick = () => {
       const p = Store.plan();
       const it = p.school.find(x => x.id === b.dataset.doneSchool);

@@ -349,13 +349,27 @@
                 if (isSec) recoveredLocal = true;
               } else {
                 const cur = map.get(it.id);
-                const mergedDone = !!(cur.done || it.done);
+                const curPr = cur.parentReview || null;
+                const itPr = it.parentReview || null;
+                const prTs = function (pr) { return pr ? Math.max(Number(pr.reviewedAt) || 0, Number(pr.submittedAt) || 0) : 0; };
+                let winPr = curPr;
+                if (prTs(itPr) > prTs(curPr)) {
+                  winPr = Object.assign({}, itPr);
+                  if (isSec) recoveredLocal = true;
+                }
+                let mergedDone = !!(cur.done || it.done);
+                if (winPr && winPr.status === 'approved') mergedDone = true;
+                else if (winPr && winPr.status === 'rejected' && (Number(winPr.reviewedAt) || 0) >= Math.max(Number(cur.updatedAt) || 0, Number(it.updatedAt) || 0)) {
+                  mergedDone = false;
+                }
                 if (mergedDone && !cur.done && isSec) recoveredLocal = true;
-                map.set(it.id, Object.assign({}, cur, {
+                const mergedObj = Object.assign({}, cur, {
                   done: mergedDone,
                   feedback: cur.feedback || it.feedback || '',
                   fromDate: cur.fromDate || it.fromDate || ''
-                }));
+                });
+                if (winPr) mergedObj.parentReview = winPr;
+                map.set(it.id, mergedObj);
               }
             });
           };
@@ -1145,6 +1159,8 @@
       } catch (e) { return { ok: false, msg: '网络错误：' + e.message }; }
     },
     uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); },
+    cloudDocCode() { return cloudDocCode(); },
+    cloudSyncUrl() { return CLOUDBASE_URL; },
 
     /** 家长密码哈希（带固定盐值，不存明文） */
     hashPin(pin) {
