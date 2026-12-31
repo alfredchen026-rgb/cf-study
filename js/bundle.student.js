@@ -167,6 +167,7 @@
   }
 
   let lastCloudError = '';
+  let lastPullAt = 0;
 
   /** 将 JSON 中所有非 ASCII 字符（含 4 字节 Emoji）转为纯 ASCII \uXXXX，彻底避免 Gitee 旧版 MySQL utf8 报错 */
   function toSafeJson(obj) {
@@ -324,6 +325,70 @@
         primary.points.total = Math.max(Number(primary.points.total) || 0, Number(secondary.points.total) || 0);
       }
 
+      // 作业清单双向并集保护（按 id 合并，彻底防止多端并发签到/做题覆盖家长新布置的作业或孩子已打勾的进度）
+      const delSet = new Set([].concat(
+        Array.isArray(secondary.deletedPlanIds) ? secondary.deletedPlanIds : [],
+        Array.isArray(primary.deletedPlanIds) ? primary.deletedPlanIds : []
+      ));
+      if (delSet.size) primary.deletedPlanIds = Array.from(delSet).slice(-120);
+
+      if (secondary.schoolPlan || primary.schoolPlan) {
+        const priSP = (primary.schoolPlan && typeof primary.schoolPlan === 'object') ? primary.schoolPlan : {};
+        const secSP = (secondary.schoolPlan && typeof secondary.schoolPlan === 'object') ? secondary.schoolPlan : {};
+        const mergedSP = {};
+        const allDates = new Set(Object.keys(priSP).concat(Object.keys(secSP)));
+        const mergeList = function (aList, bList) {
+          const map = new Map();
+          const order = [];
+          const ingest = function (list, isSec) {
+            if (!Array.isArray(list)) return;
+            list.forEach(function (it) {
+              if (!it || !it.id || delSet.has(it.id)) return;
+              if (!map.has(it.id)) {
+                map.set(it.id, Object.assign({}, it));
+                order.push(it.id);
+                if (isSec) recoveredLocal = true;
+              } else {
+                const cur = map.get(it.id);
+                const mergedDone = !!(cur.done || it.done);
+                if (mergedDone && !cur.done && isSec) recoveredLocal = true;
+                map.set(it.id, Object.assign({}, cur, {
+                  done: mergedDone,
+                  feedback: cur.feedback || it.feedback || '',
+                  fromDate: cur.fromDate || it.fromDate || ''
+                }));
+              }
+            });
+          };
+          ingest(aList, false);
+          ingest(bList, true);
+          return order.map(function (id) { return map.get(id); });
+        };
+        allDates.forEach(function (d) {
+          const a = priSP[d], b = secSP[d];
+          if (a && !b) {
+            mergedSP[d] = Object.assign({}, a, {
+              school: Array.isArray(a.school) ? a.school.filter(function (x) { return x && !delSet.has(x.id); }) : [],
+              extra: Array.isArray(a.extra) ? a.extra.filter(function (x) { return x && !delSet.has(x.id); }) : []
+            });
+          } else if (!a && b) {
+            mergedSP[d] = Object.assign({}, b, {
+              school: Array.isArray(b.school) ? b.school.filter(function (x) { return x && !delSet.has(x.id); }) : [],
+              extra: Array.isArray(b.extra) ? b.extra.filter(function (x) { return x && !delSet.has(x.id); }) : []
+            });
+            if (mergedSP[d].school.length) recoveredLocal = true;
+          } else if (a && b) {
+            mergedSP[d] = Object.assign({}, b, a, {
+              school: mergeList(a.school, b.school),
+              extra: mergeList(a.extra, b.extra),
+              schoolAwarded: !!(a.schoolAwarded || b.schoolAwarded),
+              extraAwarded: Object.assign({}, b.extraAwarded || {}, a.extraAwarded || {})
+            });
+          }
+        });
+        primary.schoolPlan = mergedSP;
+      }
+
       // 桌宠与卡库并集保护：已抽到的卡片等级、永久军衔形态绝不回退
       if (secondary.pet && primary.pet) {
         const sp = secondary.pet, pp = primary.pet;
@@ -364,6 +429,22 @@
     if (fcode) {
       try {
         notifySync('syncing', false);
+        // 推送前防覆盖护盾：距上次拉取超 15 秒时先快速拉一次云端并做双向并集合并，彻底杜绝旧缓存设备覆盖家长刚布置的作业！
+        if (!force && (Date.now() - lastPullAt > 15000)) {
+          try {
+            const preRes = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
+            if (preRes.ok) {
+              const preData = await preRes.json();
+              if (preData && preData.ok && preData.state && preData.state.version) {
+                state = mergeHistorySafe(state, preData.state);
+                delete state._recoveredLocal;
+                state.updatedAt = Math.max(Number(state.updatedAt) || 0, Number(preData.state.updatedAt) || 0) + 1;
+                localStorage.setItem(storageKey(), JSON.stringify(state));
+                lastPullAt = Date.now();
+              }
+            }
+          } catch (e) {}
+        }
         compactStateForSync(state);
         delete state._recoveredLocal;
         const res = await fetch(CLOUDBASE_URL, {
@@ -371,7 +452,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code: fcode, state, force: !!force })
         });
-        if (res.ok) { lastCloudError = ''; notifySync('cloud', false); return true; }
+        if (res.ok) { lastCloudError = ''; lastPullAt = Date.now(); notifySync('cloud', false); return true; }
         if (res.status === 409) {
           const data = await res.json().catch(() => ({}));
           if (data && data.state && data.state.version) {
@@ -477,6 +558,7 @@
         const res = await fetch(CLOUDBASE_URL + '?code=' + encodeURIComponent(fcode) + '&_=' + Date.now(), { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
+        lastPullAt = Date.now();
         const remote = (data && data.ok && data.state) ? data.state : null;
         const localTs = state.updatedAt || 0;
         const remoteTs = (remote && remote.updatedAt) ? remote.updatedAt : 0;
@@ -966,6 +1048,12 @@
         text: x.text || '',
         action: x.action || ''
       }));
+    },
+    markPlanDeleted(id) {
+      if (!id) return;
+      if (!Array.isArray(state.deletedPlanIds)) state.deletedPlanIds = [];
+      if (state.deletedPlanIds.indexOf(id) === -1) state.deletedPlanIds.push(id);
+      if (state.deletedPlanIds.length > 120) state.deletedPlanIds = state.deletedPlanIds.slice(-120);
     },
     plan(date) {
       const today = todayStr();
@@ -13280,7 +13368,7 @@ ${recentChat}
  */
 (function () {
   var BETA_FEEDBACK_ENABLED = true;
-  var APP_VER = 'v2.0.74';
+  var APP_VER = 'v2.0.75';
   var CLOUDBASE_URL = 'https://xiaozhushou-d0g1s4hkm6957151d-1461930884.ap-shanghai.app.tcloudbase.com/cf-sync';
   var errCache = {};
 

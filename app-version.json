@@ -1,7 +1,7 @@
 {
-  "version": 74,
-  "versionName": "v2.0.74",
-  "summary": "1. 自定义听写词表中英文统一按任意空格/换行/逗号逐词拆分（如「red blue」自动拆成 red 和 blue 两个独立单词报读）",
+  "version": 75,
+  "versionName": "v2.0.75",
+  "summary": "1. 重磅修复多端同步可能覆盖家长新布置作业的隐患：升级 schoolPlan 按作业 ID 双向并集合并 + 删除墓碑标记 + 推送前自动预拉取合并护盾，彻底杜绝另一台设备签到/做题把早上布置的作业冲掉",
   "files": [
     "index.html",
     "admin.html",

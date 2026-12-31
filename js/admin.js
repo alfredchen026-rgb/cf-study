@@ -860,11 +860,16 @@
       render();
     });
     document.querySelectorAll('[data-del-school]').forEach(b => b.onclick = () => {
-      const p = Store.plan(); p.school = p.school.filter(x => x.id !== b.dataset.delSchool); Store.save(); render();
+      const id = b.dataset.delSchool;
+      const p = Store.plan(); p.school = p.school.filter(x => x.id !== id);
+      if (Store.markPlanDeleted) Store.markPlanDeleted(id);
+      Store.save(); render();
     });
     document.querySelectorAll('[data-del-extra]').forEach(b => b.onclick = () => {
+      const id = b.dataset.delExtra;
       const p = Store.plan();
-      p.extra = p.extra.filter(x => x.id !== b.dataset.delExtra);
+      p.extra = p.extra.filter(x => x.id !== id);
+      if (Store.markPlanDeleted) Store.markPlanDeleted(id);
       Store.saveExtraTemplate(p.extra);
       Store.save(); render();
     });
