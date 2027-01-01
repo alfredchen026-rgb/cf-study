@@ -6,7 +6,7 @@
   const subName = s => C.semesters.up.subjects[s].name;
   const fmt = x => Points.fmt(x);
 
-  const ADMIN_LOCAL_VER = 82;
+  const ADMIN_LOCAL_VER = 83;
   const REMEMBER_PIN_KEY = 'cf_admin_remember_pin_v1';
   const knownPendingIds = new Set();
   let pendingInited = false;

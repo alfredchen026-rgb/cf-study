@@ -223,6 +223,11 @@
   var game = null;
   var parentPreviewUnlocked = false;
   var overviewMode = false;
+  var arenaMounted = false;
+  var renderedOwners = {};
+  var lastModalSig = '';
+  var lastRollCubeVal = -1;
+  var camAnimId = 0;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -459,25 +464,46 @@
       rewardSummary: null
     };
     setFullscreen(true);
+    arenaMounted = false;
     renderArena();
-    setTimeout(centerCameraOnPlayer, 80);
+    setTimeout(function () { centerCameraOnPlayer(true); }, 60);
   }
 
-  function centerCameraOnPlayer() {
+  function centerCameraOnPlayer(instant) {
     if (!game || overviewMode) return;
     var vp = document.getElementById('monoViewport');
     if (!vp) return;
     var p1 = game.players[0];
     var node = BOARD[p1.pos];
     if (!node) return;
-    var tx = Math.max(0, node.x - vp.clientWidth / 2);
-    var ty = Math.max(0, node.y - vp.clientHeight / 2);
-    try {
-      if (vp.scrollTo) vp.scrollTo({ left: tx, top: ty, behavior: 'smooth' });
-      else { vp.scrollLeft = tx; vp.scrollTop = ty; }
-    } catch (e) {
-      vp.scrollLeft = tx; vp.scrollTop = ty;
+    var maxL = Math.max(0, WORLD_W - vp.clientWidth);
+    var maxT = Math.max(0, WORLD_H - vp.clientHeight);
+    var tx = Math.max(0, Math.min(maxL, Math.round(node.x - vp.clientWidth / 2)));
+    var ty = Math.max(0, Math.min(maxT, Math.round(node.y - vp.clientHeight / 2)));
+    if (camAnimId && window.cancelAnimationFrame) {
+      cancelAnimationFrame(camAnimId);
+      camAnimId = 0;
     }
+    var sx = vp.scrollLeft;
+    var sy = vp.scrollTop;
+    if (instant || !window.requestAnimationFrame || (Math.abs(tx - sx) < 4 && Math.abs(ty - sy) < 4)) {
+      vp.scrollLeft = tx;
+      vp.scrollTop = ty;
+      return;
+    }
+    var startTs = 0;
+    var dur = 420;
+    function step(ts) {
+      if (!game || overviewMode) { camAnimId = 0; return; }
+      if (!startTs) startTs = ts;
+      var p = Math.min(1, (ts - startTs) / dur);
+      var ease = 1 - Math.pow(1 - p, 3);
+      vp.scrollLeft = Math.round(sx + (tx - sx) * ease);
+      vp.scrollTop = Math.round(sy + (ty - sy) * ease);
+      if (p < 1) camAnimId = requestAnimationFrame(step);
+      else camAnimId = 0;
+    }
+    camAnimId = requestAnimationFrame(step);
   }
 
   function triggerSimultaneousRoll() {
@@ -555,7 +581,7 @@
     }, 95);
   }
 
-  // 2. 逐格原地 DOM 更新抛物线跳跃动画（绝不重建整页 DOM，彻底杜绝画面晃动！）
+  // 2. 逐格原地 GPU transform 更新抛物线跳跃动画（绝不重建整页 DOM、绝不触发回流，彻底杜绝 iPad 闪屏！）
   function updatePawnsInPlace() {
     if (!game) return;
     var byPos = {};
@@ -573,13 +599,14 @@
         var off = arr.length === 1 ? [0, -14] : offsets[i % 4];
         var el = document.getElementById('monoPawn_' + p.id);
         if (el) {
-          el.style.left = (node.x + off[0]) + 'px';
-          el.style.top = (node.y + off[1]) + 'px';
-          el.classList.remove('hopping');
-          if (p.hopping) {
-            void el.offsetWidth;
-            el.classList.add('hopping');
-          }
+          var tf = 'translate3d(' + (node.x + off[0]) + 'px,' + (node.y + off[1]) + 'px,0)';
+          el.style.webkitTransform = tf;
+          el.style.transform = tf;
+          el.style.zIndex = String(p.id === 'p1' ? 35 : 22 + i);
+          if (p.hopping) el.classList.add('hopping');
+          else el.classList.remove('hopping');
+          if (p.flying) el.classList.add('flying');
+          else el.classList.remove('flying');
         }
         var statEl = document.getElementById('monoHudStat_' + p.id);
         if (statEl) {
@@ -595,11 +622,9 @@
   function runHoppingAnimation(rolls) {
     if (!game) return;
     game.phase = 'moving';
-    // 先关闭骰子弹窗，保留视口滚动位置不动
-    var diceOv = document.getElementById('monoDiceOverlay');
-    if (diceOv) diceOv.style.display = 'none';
-    var rollBtn = document.getElementById('monoRollBtn');
-    if (rollBtn) rollBtn.disabled = true;
+    // 先原地关闭骰子弹窗与更新底栏，绝不重建地图 DOM
+    updateModalInPlace();
+    updateDockInPlace();
 
     var maxSteps = 0;
     for (var s = 0; s < rolls.length; s++) if (rolls[s] > maxSteps) maxSteps = rolls[s];
@@ -621,13 +646,22 @@
         }
       }
       updatePawnsInPlace();
-      centerCameraOnPlayer();
+      centerCameraOnPlayer(false);
+
+      // 480ms 时自然移除 hopping 类，给浏览器留出 100ms 缓冲再进入下一跳，彻底告别同步 offsetWidth 闪屏
+      setTimeout(function () {
+        if (!game) return;
+        for (var j2 = 0; j2 < game.players.length; j2++) {
+          game.players[j2].hopping = false;
+          var pel = document.getElementById('monoPawn_' + game.players[j2].id);
+          if (pel) pel.classList.remove('hopping');
+        }
+      }, 480);
 
       setTimeout(function () {
         if (!game) return;
-        for (var j2 = 0; j2 < game.players.length; j2++) game.players[j2].hopping = false;
         if (stepDone >= maxSteps || someoneFinished) {
-          setTimeout(resolveLanding, 520);
+          setTimeout(resolveLanding, 420);
         } else {
           doOneHop();
         }
@@ -876,10 +910,249 @@
     '</svg>';
   }
 
-  function renderArena() {
-    var container = document.getElementById('view');
-    if (!container || !game) return;
+  function updateNodesInPlace() {
+    if (!game) return;
+    for (var i = 0; i < BOARD.length; i++) {
+      var ownerId = game.owners[i] || '';
+      if (renderedOwners[i] === ownerId) continue;
+      renderedOwners[i] = ownerId;
+      var el = document.getElementById('monoNode_' + i);
+      if (!el) continue;
+      var n = BOARD[i];
+      var owner = ownerId ? game.players.find(function (x) { return x.id === ownerId; }) : null;
+      el.className = 'mono-node t-' + n.type + (owner ? ' is-owned' : '');
+      el.style.borderColor = owner ? owner.color : n.color;
+      var flagEl = el.querySelector('.mono-n-flag');
+      if (owner) {
+        if (!flagEl) {
+          flagEl = document.createElement('span');
+          flagEl.className = 'mono-n-flag';
+          el.insertBefore(flagEl, el.firstChild);
+        }
+        flagEl.style.background = owner.color;
+        flagEl.textContent = '🚩' + owner.tag;
+      } else if (flagEl) {
+        flagEl.parentNode.removeChild(flagEl);
+      }
+      var subEl = el.querySelector('.mono-n-sub');
+      if (subEl) {
+        subEl.textContent = owner ? ('🚩' + owner.tag + ' ' + owner.name) : n.badgeTxt;
+        subEl.style.background = owner ? owner.color : (n.color + '1c');
+        subEl.style.color = owner ? '#fff' : n.color;
+      }
+    }
+  }
+
+  function updateOverviewScale() {
+    var vp = document.getElementById('monoViewport');
+    var wd = document.getElementById('monoWorld');
+    if (!vp || !wd) return;
+    vp.classList.toggle('overview', !!overviewMode);
+    if (overviewMode) {
+      var scale = Math.min((vp.clientWidth - 10) / WORLD_W, (vp.clientHeight - 10) / WORLD_H);
+      var tf = 'scale(' + Math.max(0.24, scale).toFixed(3) + ') translateZ(0)';
+      wd.style.webkitTransform = tf;
+      wd.style.transform = tf;
+      wd.style.webkitTransformOrigin = 'top left';
+      wd.style.transformOrigin = 'top left';
+    } else {
+      wd.style.webkitTransform = 'translateZ(0)';
+      wd.style.transform = 'translateZ(0)';
+    }
+  }
+
+  function updateDockInPlace() {
+    if (!game) return;
     var p1 = game.players[0];
+    var progEl = document.getElementById('monoDockProg');
+    if (progEl) progEl.textContent = '环岛进度 ' + Math.round(((p1.pos + 1) / 64) * 100) + '%';
+    var msgEl = document.getElementById('monoDockMsgText');
+    if (msgEl) msgEl.textContent = game.floatTip || game.banner || '';
+    var frzBtn = document.getElementById('monoUseFreeze');
+    if (frzBtn) {
+      frzBtn.textContent = '❄️ 冰冻(' + p1.items.freeze + ')';
+      frzBtn.disabled = (p1.items.freeze <= 0 || game.phase !== 'roll');
+      frzBtn.classList.toggle('on', game.armedItem === 'freeze');
+    }
+    var magBtn = document.getElementById('monoUseMagnet');
+    if (magBtn) {
+      magBtn.textContent = '🧲 吸金(' + p1.items.magnet + ')';
+      magBtn.disabled = (p1.items.magnet <= 0 || game.phase !== 'roll');
+      magBtn.classList.toggle('on', game.armedItem === 'magnet');
+    }
+    var rollBtn = document.getElementById('monoRollBtn');
+    if (rollBtn) rollBtn.disabled = (game.phase !== 'roll');
+    if (lastRollCubeVal !== game.diceVal) {
+      lastRollCubeVal = game.diceVal;
+      var cubeEl = document.getElementById('monoRollCube');
+      if (cubeEl) cubeEl.innerHTML = diceFaceHtml(game.diceVal);
+    }
+    var rollTxt = document.getElementById('monoRollText');
+    if (rollTxt) rollTxt.textContent = game.phase === 'roll' ? '掷骰子' : (game.phase === 'moving' ? '跳跃前进…' : '本回合中');
+    var tvBtn = document.getElementById('monoToggleView');
+    if (tvBtn) tvBtn.textContent = overviewMode ? '🎯 跟随' : '🗺️ 全景';
+    var sfxBtn = document.getElementById('monoSfxBtn');
+    if (sfxBtn) {
+      var on = MonoSFX.isOn();
+      sfxBtn.textContent = on ? '🔊 音效开' : '🔇 静音';
+      sfxBtn.style.background = on ? '#1d4ed8' : '#475569';
+    }
+  }
+
+  function updateModalInPlace() {
+    var root = document.getElementById('monoModalRoot');
+    if (!root || !game) return;
+
+    // 1. 3D 骰子弹窗（翻滚 -> 落地原地更新，绝不闪屏）
+    if (game.dicePopup) {
+      var dSig = 'dice';
+      root.style.background = 'rgba(15,23,42,.55)';
+      if (lastModalSig !== dSig) {
+        lastModalSig = dSig;
+        root.innerHTML =
+          '<div class="mono-dice-stage">' +
+            '<div class="mono-big-die ' + (game.dicePopup.rolling ? 'rolling' : 'landed') + '" id="monoBigDieFace">' + diceFaceHtml(game.dicePopup.val) + '</div>' +
+            '<div class="mono-dice-sub" id="monoDiceSub">' + esc(game.dicePopup.sub) + '</div>' +
+          '</div>';
+      } else {
+        var faceBox = document.getElementById('monoBigDieFace');
+        if (faceBox) {
+          faceBox.className = 'mono-big-die ' + (game.dicePopup.rolling ? 'rolling' : 'landed');
+          faceBox.innerHTML = diceFaceHtml(game.dicePopup.val);
+        }
+        var subBox = document.getElementById('monoDiceSub');
+        if (subBox) subBox.textContent = game.dicePopup.sub || '';
+      }
+      root.classList.add('is-open');
+      return;
+    }
+
+    root.style.background = '';
+
+    // 2. 福利格 / 宝箱格弹窗
+    if (game.phase === 'event' && game.pendingEvent) {
+      var ev = game.pendingEvent;
+      var eSig = 'event:' + game.turnNo + ':' + ev.title;
+      if (lastModalSig !== eSig) {
+        lastModalSig = eSig;
+        root.innerHTML = '<div class="mono-qbox">' +
+          '<h3 style="margin:0 0 8px">' + esc(ev.title) + '</h3>' +
+          '<div style="font-size:15px;font-weight:700;color:#1e293b;margin-bottom:12px;line-height:1.6">' + esc(ev.detail) + '</div>' +
+          (ev.botLines && ev.botLines.length
+            ? '<div class="mono-bot-log"><div style="font-size:12px;color:#64748b;margin-bottom:4px">📢 本回合其他玩家动态：</div>' + ev.botLines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>'
+            : '') +
+          '<div style="text-align:right;margin-top:14px"><button type="button" class="btn" id="monoContinueBtn">✅ 知道了，继续前进</button></div>' +
+        '</div>';
+        var contEv = document.getElementById('monoContinueBtn');
+        if (contEv) contEv.onclick = continueAfterModal;
+      }
+      root.classList.add('is-open');
+      return;
+    }
+
+    // 3. 答题弹窗（作答前后都在同一卡片内原地更新，零重建零闪屏！）
+    if (game.phase === 'quiz' && game.pendingQ) {
+      var pq = game.pendingQ;
+      var q = pq.qObj;
+      var qBaseSig = 'quiz:' + game.turnNo + ':' + pq.tile.idx;
+      if (lastModalSig !== qBaseSig) {
+        lastModalSig = qBaseSig;
+        root.innerHTML = '<div class="mono-qbox" id="monoQuizBox">' +
+          '<div class="row space" style="margin-bottom:10px">' +
+            '<span class="mono-qtag">' + esc(q.tag) + '</span>' +
+            '<span class="pill" style="background:#eff6ff;color:#2563eb">不限时 · 认真作答</span>' +
+          '</div>' +
+          (pq.tollOwner ? '<div style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:13px;font-weight:700">🚧 闯入 ' + pq.tollOwner.tag + ' ' + esc(pq.tollOwner.name) + ' 的领地！答对免过路费，答错需支付 150 局内战币！</div>' : '') +
+          '<div class="mono-qtext">' + esc(q.q) + '</div>' +
+          '<div class="mono-opts">' + q.o.map(function (opt, oi) {
+            return '<button type="button" class="btn ghost mono-opt-btn" data-mopt="' + oi + '">' + ['A', 'B', 'C', 'D'][oi] + '. ' + esc(opt) + '</button>';
+          }).join('') + '</div>' +
+          '<div id="monoQuizResultWrap"></div>' +
+        '</div>';
+        root.querySelectorAll('[data-mopt]').forEach(function (b) {
+          b.onclick = function () { answerQuestion(Number(b.dataset.mopt)); };
+        });
+      }
+      if (pq.answered) {
+        root.querySelectorAll('[data-mopt]').forEach(function (b) {
+          var oi = Number(b.dataset.mopt);
+          b.disabled = true;
+          if (oi === q.a) b.className = 'btn mono-opt-btn';
+          else if (oi === pq.picked) b.className = 'btn red mono-opt-btn';
+          else b.className = 'btn ghost mono-opt-btn';
+        });
+        var resWrap = document.getElementById('monoQuizResultWrap');
+        if (resWrap && !resWrap.dataset.filled) {
+          resWrap.dataset.filled = '1';
+          resWrap.innerHTML =
+            '<div class="mono-qres" style="white-space:pre-line">' + esc(pq.resultText) +
+              (pq.shortcutMsg ? '<div style="color:#d97706;margin-top:6px;font-weight:800">' + esc(pq.shortcutMsg) + '</div>' : '') +
+            '</div>' +
+            (pq.botLines && pq.botLines.length
+              ? '<div class="mono-bot-log"><div style="font-size:12px;color:#64748b;margin-bottom:4px">📢 本回合其他玩家同步结算：</div>' + pq.botLines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>'
+              : '') +
+            '<div style="text-align:right;margin-top:14px"><button type="button" class="btn" id="monoContinueBtn">✅ 看懂了，继续下一回合 ➡</button></div>';
+          var contQ = document.getElementById('monoContinueBtn');
+          if (contQ) contQ.onclick = continueAfterModal;
+        }
+      }
+      root.classList.add('is-open');
+      return;
+    }
+
+    // 4. 完赛结算弹窗
+    if (game.phase === 'finished' && game.rewardSummary) {
+      var fSig = 'finished:' + game.turnNo;
+      if (lastModalSig !== fSig) {
+        lastModalSig = fSig;
+        var rs = game.rewardSummary;
+        root.innerHTML = '<div class="mono-qbox" style="text-align:center">' +
+          '<div style="font-size:44px">🏆</div>' +
+          '<h2 style="margin:6px 0 4px">环岛冲线！第 ' + rs.rank + ' 名！</h2>' +
+          '<div style="font-size:13px;color:#64748b;margin-bottom:12px">' + esc(rs.reason) + '</div>' +
+          '<div class="mono-reward-box">' +
+            (rs.pts > 0
+              ? '<div class="mono-rw-big">⭐ 本局实发特战积分：<b>+' + rs.pts.toFixed(2) + ' 分</b></div>' +
+                '<div style="font-size:13px;color:#78350f;margin-top:6px;line-height:1.6">' +
+                  '🏅 固定名次奖励：<b>+' + rs.rankPts.toFixed(2) + ' 分</b><br>' +
+                  '💰 局内战币折算（' + rs.coins + ' ÷ 2000）：<b>+' + rs.coinPts.toFixed(2) + ' 分</b>' +
+                '</div>' +
+                '<div class="mono-rw-big" style="color:#7c3aed;margin-top:6px">🔮 实发能量球：<b>+' + rs.balls + ' 颗</b></div>' +
+                '<div style="font-size:12px;color:#92400e;margin-top:6px">已自动存入你的特战积分与卡库（本局答题正确率 ' + rs.acc + '%）</div>'
+              : '<div style="font-size:14px;font-weight:700;color:#475569">' + esc(rs.capMsg) + '（本局战币 ' + rs.coins + ' · 正确率 ' + rs.acc + '%）</div>') +
+          '</div>' +
+          '<div style="text-align:left;background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:14px">' +
+            rs.sorted.map(function (p, idx) {
+              return '<div style="padding:4px 0;font-size:13.5px;display:flex;justify-content:space-between"><span>第 ' + (idx + 1) + ' 名 · <b style="color:' + p.color + '">' + p.tag + ' ' + esc(p.name) + '</b></span><span>进度 ' + Math.round(((p.pos + 1) / 64) * 100) + '% · 💰 ' + p.coins + '战币</span></div>';
+            }).join('') +
+          '</div>' +
+          '<div class="row" style="justify-content:center">' +
+            '<button type="button" class="btn" id="monoReplayBtn" style="margin-right:8px">🎲 再跑一圈</button>' +
+            '<button type="button" class="btn ghost" id="monoExitArenaBtn">返回大厅</button>' +
+          '</div>' +
+        '</div>';
+        var exitBtn = document.getElementById('monoExitArenaBtn');
+        if (exitBtn) exitBtn.onclick = exitArena;
+        var repBtn = document.getElementById('monoReplayBtn');
+        if (repBtn) repBtn.onclick = function () { startMatch(game.mode, game.players.length, localStorage.getItem('cf_mono_piece') || 'shiba'); };
+      }
+      root.classList.add('is-open');
+      return;
+    }
+
+    // 5. 无弹窗：仅隐藏持久化遮罩层，绝不动地图
+    if (lastModalSig !== '') {
+      lastModalSig = '';
+      root.classList.remove('is-open');
+      root.innerHTML = '';
+    }
+  }
+
+  function mountArena(container) {
+    var p1 = game.players[0];
+    renderedOwners = {};
+    lastModalSig = '';
+    lastRollCubeVal = -1;
 
     var hudHtml = game.players.map(function (p) {
       var pct = Math.round(((p.pos + 1) / 64) * 100);
@@ -892,152 +1165,53 @@
       '</div>';
     }).join('');
 
-    // 64 个去数字编号、带柔和动漫贴图与领地旗帜的路点卡片
     var nodesHtml = BOARD.map(function (n) {
-      var ownerId = game.owners[n.idx];
-      var owner = ownerId ? game.players.find(function (x) { return x.id === ownerId; }) : null;
-      var cls = 'mono-node t-' + n.type + (owner ? ' is-owned' : '');
-      var subText = owner ? ('🚩' + owner.tag + ' ' + owner.name) : n.badgeTxt;
-      var subStyle = owner ? ('background:' + owner.color + ';color:#fff') : ('background:' + n.color + '1c;color:' + n.color);
-      return '<div class="' + cls + '" style="left:' + n.x + 'px;top:' + n.y + 'px;border-color:' + (owner ? owner.color : n.color) + '">' +
-        (owner ? '<span class="mono-n-flag" style="background:' + owner.color + '">🚩' + owner.tag + '</span>' : '') +
+      renderedOwners[n.idx] = '';
+      return '<div id="monoNode_' + n.idx + '" class="mono-node t-' + n.type + '" style="left:' + n.x + 'px;top:' + n.y + 'px;border-color:' + n.color + '">' +
         '<div class="mono-n-top">' + tileStickerSvg(n) + '<span class="mono-n-lbl">' + n.name + '</span></div>' +
-        '<div class="mono-n-sub" style="' + subStyle + '">' + esc(subText) + '</div>' +
+        '<div class="mono-n-sub" style="background:' + n.color + '1c;color:' + n.color + '">' + esc(n.badgeTxt) + '</div>' +
       '</div>';
     }).join('');
 
-    // 棋子层（带固定 ID 支持原地丝滑跳跃，绝不晃屏）
-    var byPos = {};
-    game.players.forEach(function (p) {
-      if (!byPos[p.pos]) byPos[p.pos] = [];
-      byPos[p.pos].push(p);
-    });
-    var offsets = [[-18, -18], [18, -18], [-18, 16], [18, 16]];
-    var pawnsHtml = '';
-    Object.keys(byPos).forEach(function (posKey) {
-      var arr = byPos[posKey];
-      var node = BOARD[Number(posKey)];
-      for (var i = 0; i < arr.length; i++) {
-        var p = arr[i];
-        var off = arr.length === 1 ? [0, -14] : offsets[i % 4];
-        pawnsHtml += '<div id="monoPawn_' + p.id + '" class="mono-pawn ' + (p.id === 'p1' ? 'is-me' : '') + (p.hopping ? ' hopping' : '') + (p.flying ? ' flying' : '') + '" style="left:' + (node.x + off[0]) + 'px;top:' + (node.y + off[1]) + 'px;z-index:' + (p.id === 'p1' ? 35 : 22 + i) + '">' +
+    var pawnsHtml = game.players.map(function (p, i) {
+      return '<div id="monoPawn_' + p.id + '" class="mono-pawn ' + (p.id === 'p1' ? 'is-me' : '') + '" style="z-index:' + (p.id === 'p1' ? 35 : 22 + i) + '">' +
+        '<div class="mono-pawn-inner">' +
           (p.id === 'p1' ? '<div class="mono-me-arrow">▼ 你</div>' : '') +
           '<div class="mono-pawn-name" style="background:' + p.color + '">' + p.tag + ' ' + esc(p.name) + '</div>' +
           '<div class="mono-pawn-ring" style="border-color:' + p.color + ';box-shadow:0 0 12px ' + p.ring + '"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '"></div>' +
           '<div class="mono-pawn-shadow"></div>' +
-        '</div>';
-      }
-    });
-
-    // 弹窗层
-    var modalHtml = '';
-    if (game.dicePopup) {
-      modalHtml = '<div class="mono-overlay" id="monoDiceOverlay" style="background:rgba(15,23,42,.55)">' +
-        '<div class="mono-dice-stage">' +
-          '<div class="mono-big-die ' + (game.dicePopup.rolling ? 'rolling' : 'landed') + '" id="monoBigDieFace">' + diceFaceHtml(game.dicePopup.val) + '</div>' +
-          '<div class="mono-dice-sub">' + esc(game.dicePopup.sub) + '</div>' +
         '</div>' +
       '</div>';
-    } else if (game.phase === 'event' && game.pendingEvent) {
-      var ev = game.pendingEvent;
-      modalHtml = '<div class="mono-overlay"><div class="mono-qbox">' +
-        '<h3 style="margin:0 0 8px">' + esc(ev.title) + '</h3>' +
-        '<div style="font-size:15px;font-weight:700;color:#1e293b;margin-bottom:12px;line-height:1.6">' + esc(ev.detail) + '</div>' +
-        (ev.botLines && ev.botLines.length
-          ? '<div class="mono-bot-log"><div style="font-size:12px;color:#64748b;margin-bottom:4px">📢 本回合其他玩家动态：</div>' + ev.botLines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>'
-          : '') +
-        '<div style="text-align:right;margin-top:14px"><button type="button" class="btn" id="monoContinueBtn">✅ 知道了，继续前进</button></div>' +
-      '</div></div>';
-    } else if (game.phase === 'quiz' && game.pendingQ) {
-      var pq = game.pendingQ;
-      var q = pq.qObj;
-      modalHtml = '<div class="mono-overlay"><div class="mono-qbox">' +
-        '<div class="row space" style="margin-bottom:10px">' +
-          '<span class="mono-qtag">' + esc(q.tag) + '</span>' +
-          '<span class="pill" style="background:#eff6ff;color:#2563eb">不限时 · 认真作答</span>' +
-        '</div>' +
-        (pq.tollOwner ? '<div style="margin-bottom:10px;padding:8px 10px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:13px;font-weight:700">🚧 闯入 ' + pq.tollOwner.tag + ' ' + esc(pq.tollOwner.name) + ' 的领地！答对免过路费，答错需支付 150 局内战币！</div>' : '') +
-        '<div class="mono-qtext">' + esc(q.q) + '</div>' +
-        '<div class="mono-opts">' + q.o.map(function (opt, oi) {
-          var cls = 'btn ghost';
-          if (pq.answered) {
-            if (oi === q.a) cls = 'btn';
-            else if (oi === pq.picked) cls = 'btn red';
-          }
-          return '<button type="button" class="' + cls + ' mono-opt-btn" data-mopt="' + oi + '" ' + (pq.answered ? 'disabled' : '') + '>' + ['A', 'B', 'C', 'D'][oi] + '. ' + esc(opt) + '</button>';
-        }).join('') + '</div>' +
-        (pq.answered
-          ? '<div class="mono-qres" style="white-space:pre-line">' + esc(pq.resultText) +
-              (pq.shortcutMsg ? '<div style="color:#d97706;margin-top:6px;font-weight:800">' + esc(pq.shortcutMsg) + '</div>' : '') +
-            '</div>' +
-            (pq.botLines && pq.botLines.length
-              ? '<div class="mono-bot-log"><div style="font-size:12px;color:#64748b;margin-bottom:4px">📢 本回合其他玩家同步结算：</div>' + pq.botLines.map(function (l) { return '<div>' + esc(l) + '</div>'; }).join('') + '</div>'
-              : '') +
-            '<div style="text-align:right;margin-top:14px"><button type="button" class="btn" id="monoContinueBtn">✅ 看懂了，继续下一回合 ➡</button></div>'
-          : '') +
-      '</div></div>';
-    } else if (game.phase === 'finished' && game.rewardSummary) {
-      var rs = game.rewardSummary;
-      modalHtml = '<div class="mono-overlay"><div class="mono-qbox" style="text-align:center">' +
-        '<div style="font-size:44px">🏆</div>' +
-        '<h2 style="margin:6px 0 4px">环岛冲线！第 ' + rs.rank + ' 名！</h2>' +
-        '<div style="font-size:13px;color:#64748b;margin-bottom:12px">' + esc(rs.reason) + '</div>' +
-        '<div class="mono-reward-box">' +
-          (rs.pts > 0
-            ? '<div class="mono-rw-big">⭐ 本局实发特战积分：<b>+' + rs.pts.toFixed(2) + ' 分</b></div>' +
-              '<div style="font-size:13px;color:#78350f;margin-top:6px;line-height:1.6">' +
-                '🏅 固定名次奖励：<b>+' + rs.rankPts.toFixed(2) + ' 分</b><br>' +
-                '💰 局内战币折算（' + rs.coins + ' ÷ 2000）：<b>+' + rs.coinPts.toFixed(2) + ' 分</b>' +
-              '</div>' +
-              '<div class="mono-rw-big" style="color:#7c3aed;margin-top:6px">🔮 实发能量球：<b>+' + rs.balls + ' 颗</b></div>' +
-              '<div style="font-size:12px;color:#92400e;margin-top:6px">已自动存入你的特战积分与卡库（本局答题正确率 ' + rs.acc + '%）</div>'
-            : '<div style="font-size:14px;font-weight:700;color:#475569">' + esc(rs.capMsg) + '（本局战币 ' + rs.coins + ' · 正确率 ' + rs.acc + '%）</div>') +
-        '</div>' +
-        '<div style="text-align:left;background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:14px">' +
-          rs.sorted.map(function (p, idx) {
-            return '<div style="padding:4px 0;font-size:13.5px;display:flex;justify-content:space-between"><span>第 ' + (idx + 1) + ' 名 · <b style="color:' + p.color + '">' + p.tag + ' ' + esc(p.name) + '</b></span><span>进度 ' + Math.round(((p.pos + 1) / 64) * 100) + '% · 💰 ' + p.coins + '战币</span></div>';
-          }).join('') +
-        '</div>' +
-        '<div class="row" style="justify-content:center">' +
-          '<button type="button" class="btn" id="monoReplayBtn" style="margin-right:8px">🎲 再跑一圈</button>' +
-          '<button type="button" class="btn ghost" id="monoExitArenaBtn">返回大厅</button>' +
-        '</div>' +
-      '</div></div>';
-    }
+    }).join('');
 
     var dockHtml = '<div class="mono-dock">' +
       '<div class="mono-dock-msg">' +
-        '<span class="mono-rd-pill" id="monoDockProg">环岛进度 ' + Math.round(((p1.pos + 1) / 64) * 100) + '%</span> ' +
-        '<span>' + esc(game.floatTip || game.banner) + '</span>' +
+        '<span class="mono-rd-pill" id="monoDockProg">环岛进度 2%</span> ' +
+        '<span id="monoDockMsgText"></span>' +
       '</div>' +
       '<div class="mono-dock-ctrl">' +
         (game.players.length > 1
-          ? '<button type="button" class="mono-item-btn ' + (game.armedItem === 'freeze' ? 'on' : '') + '" id="monoUseFreeze" ' + (p1.items.freeze <= 0 || game.phase !== 'roll' ? 'disabled' : '') + '>❄️ 冰冻(' + p1.items.freeze + ')</button>' +
-            '<button type="button" class="mono-item-btn ' + (game.armedItem === 'magnet' ? 'on' : '') + '" id="monoUseMagnet" ' + (p1.items.magnet <= 0 || game.phase !== 'roll' ? 'disabled' : '') + '>🧲 吸金(' + p1.items.magnet + ')</button>'
+          ? '<button type="button" class="mono-item-btn" id="monoUseFreeze">❄️ 冰冻(' + p1.items.freeze + ')</button>' +
+            '<button type="button" class="mono-item-btn" id="monoUseMagnet">🧲 吸金(' + p1.items.magnet + ')</button>'
           : '<span class="mono-item-btn">🐾 战力 ' + p1.atk + '</span>') +
-        '<button type="button" class="mono-dice-btn" id="monoRollBtn" ' + (game.phase !== 'roll' ? 'disabled' : '') + '>' +
-          '<span class="mono-dice-cube">' + diceFaceHtml(game.diceVal) + '</span>' +
-          '<span>' + (game.phase === 'roll' ? '掷骰子' : (game.phase === 'moving' ? '跳跃前进…' : '本回合中')) + '</span>' +
+        '<button type="button" class="mono-dice-btn" id="monoRollBtn">' +
+          '<span class="mono-dice-cube" id="monoRollCube"></span>' +
+          '<span id="monoRollText">掷骰子</span>' +
         '</button>' +
-        '<button type="button" class="mono-item-btn" id="monoToggleView">' + (overviewMode ? '🎯 跟随' : '🗺️ 全景') + '</button>' +
+        '<button type="button" class="mono-item-btn" id="monoToggleView">🗺️ 全景</button>' +
       '</div>' +
     '</div>';
 
-    // 记录重绘前的地图视口滚动位置，重绘后立刻原地恢复，彻底杜绝闪回左上角找原点！
-    var oldVp = document.getElementById('monoViewport');
-    var savedL = oldVp ? oldVp.scrollLeft : -1;
-    var savedT = oldVp ? oldVp.scrollTop : -1;
-
     container.innerHTML =
-      '<div class="mono-arena">' +
+      '<div class="mono-arena" id="monoArenaRoot">' +
         '<div class="mono-topbar">' +
           '<div class="mono-hud-wrap">' + hudHtml + '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">' +
-            '<button type="button" class="mono-exit-btn" id="monoSfxBtn" style="background:' + (MonoSFX.isOn() ? '#1d4ed8' : '#475569') + '">' + (MonoSFX.isOn() ? '🔊 音效开' : '🔇 静音') + '</button>' +
+            '<button type="button" class="mono-exit-btn" id="monoSfxBtn">🔊 音效开</button>' +
             '<button type="button" class="mono-exit-btn" id="monoQuitTopBtn">退出</button>' +
           '</div>' +
         '</div>' +
-        '<div class="mono-viewport ' + (overviewMode ? 'overview' : '') + '" id="monoViewport">' +
+        '<div class="mono-viewport" id="monoViewport">' +
           '<div class="mono-world" id="monoWorld" style="width:' + WORLD_W + 'px;height:' + WORLD_H + 'px">' +
             '<img class="mono-bg-img" src="assets/monopoly/island_map.jpg" alt="动物王国海岛">' +
             buildMapSvg() +
@@ -1046,60 +1220,61 @@
           '</div>' +
         '</div>' +
         dockHtml +
-        modalHtml +
+        '<div class="mono-overlay" id="monoModalRoot"></div>' +
       '</div>';
 
-    if (!overviewMode && savedL >= 0 && savedT >= 0) {
-      var newVp = document.getElementById('monoViewport');
-      if (newVp) { newVp.scrollLeft = savedL; newVp.scrollTop = savedT; }
-    }
-
-    if (overviewMode) {
-      var vp = document.getElementById('monoViewport');
-      var wd = document.getElementById('monoWorld');
-      if (vp && wd) {
-        var scale = Math.min((vp.clientWidth - 10) / WORLD_W, (vp.clientHeight - 10) / WORLD_H);
-        wd.style.transform = 'scale(' + Math.max(0.24, scale).toFixed(3) + ')';
-        wd.style.transformOrigin = 'top left';
-      }
-    }
+    arenaMounted = true;
 
     var rollBtn = document.getElementById('monoRollBtn');
     if (rollBtn) rollBtn.onclick = triggerSimultaneousRoll;
     var sfxBtn = document.getElementById('monoSfxBtn');
-    if (sfxBtn) sfxBtn.onclick = function () { MonoSFX.toggle(); renderArena(); };
+    if (sfxBtn) sfxBtn.onclick = function () { MonoSFX.toggle(); updateDockInPlace(); };
     var quitTop = document.getElementById('monoQuitTopBtn');
     if (quitTop) quitTop.onclick = exitArena;
-    var exitBtn = document.getElementById('monoExitArenaBtn');
-    if (exitBtn) exitBtn.onclick = exitArena;
-    var repBtn = document.getElementById('monoReplayBtn');
-    if (repBtn) repBtn.onclick = function () { startMatch(game.mode, game.players.length, localStorage.getItem('cf_mono_piece') || 'shiba'); };
     var tvBtn = document.getElementById('monoToggleView');
-    if (tvBtn) tvBtn.onclick = function () { overviewMode = !overviewMode; renderArena(); if (!overviewMode) setTimeout(centerCameraOnPlayer, 60); };
+    if (tvBtn) tvBtn.onclick = function () {
+      overviewMode = !overviewMode;
+      updateOverviewScale();
+      updateDockInPlace();
+      if (!overviewMode) setTimeout(function () { centerCameraOnPlayer(false); }, 60);
+    };
     var frzBtn = document.getElementById('monoUseFreeze');
     if (frzBtn) frzBtn.onclick = function () {
-      if (p1.items.freeze <= 0 || game.phase !== 'roll') return;
-      p1.items.freeze--;
+      if (!game || game.players[0].items.freeze <= 0 || game.phase !== 'roll') return;
+      game.players[0].items.freeze--;
       game.armedItem = 'freeze';
       game.floatTip = '❄️ 已装填冰冻道具，掷骰即冻住最领先的对手！';
-      renderArena();
+      updateDockInPlace();
     };
     var magBtn = document.getElementById('monoUseMagnet');
     if (magBtn) magBtn.onclick = function () {
-      if (p1.items.magnet <= 0 || game.phase !== 'roll') return;
-      p1.items.magnet--;
+      if (!game || game.players[0].items.magnet <= 0 || game.phase !== 'roll') return;
+      game.players[0].items.magnet--;
       game.armedItem = 'magnet';
       game.floatTip = '🧲 已装填吸金磁铁，掷骰吸走首富 +120 金！';
-      renderArena();
+      updateDockInPlace();
     };
-    container.querySelectorAll('[data-mopt]').forEach(function (b) {
-      b.onclick = function () { answerQuestion(Number(b.dataset.mopt)); };
-    });
-    var contBtn = document.getElementById('monoContinueBtn');
-    if (contBtn) contBtn.onclick = continueAfterModal;
+  }
+
+  function renderArena() {
+    var container = document.getElementById('view');
+    if (!container || !game) return;
+    if (!arenaMounted || !document.getElementById('monoArenaRoot')) {
+      mountArena(container);
+    }
+    updateNodesInPlace();
+    updatePawnsInPlace();
+    updateOverviewScale();
+    updateDockInPlace();
+    updateModalInPlace();
   }
 
   function exitArena() {
+    if (camAnimId && window.cancelAnimationFrame) {
+      cancelAnimationFrame(camAnimId);
+      camAnimId = 0;
+    }
+    arenaMounted = false;
     game = null;
     setFullscreen(false);
     var v = document.getElementById('view');

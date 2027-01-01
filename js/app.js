@@ -556,7 +556,7 @@
       const typing = aeTag === 'INPUT' || aeTag === 'TEXTAREA' || aeTag === 'SELECT';
       const modalEl = document.getElementById('modal');
       const modalOpen = modalEl && !modalEl.classList.contains('hidden');
-      if (typing || modalOpen) return;
+      if (typing || modalOpen || document.body.classList.contains('mono-fullscreen')) return;
       const active = document.querySelector('#nav a.active');
       if (active && !session) go(active.dataset.route);
     }
